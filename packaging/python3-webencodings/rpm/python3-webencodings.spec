@@ -40,5 +40,5 @@ python3 setup.py install --root=%{buildroot} --prefix=%{_prefix}
 %{python3_sitelib}/webencodings-%{version}*.egg-info
 
 %changelog
-* Sun Jul 05 2026 RootGPT <emagiampa@gmail.com> - 0.5.1-1
+* Sun Jul 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 0.5.1-1
 - Packaging iniziale per SailfishOS (dipendenza di python3-html5lib)

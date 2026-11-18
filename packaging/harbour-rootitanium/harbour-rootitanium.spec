@@ -138,25 +138,25 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
-* Wed Nov 18 2026 RootGPT <emagiampa@gmail.com> - 2.9.8-1
+* Wed Nov 18 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.8-1
 - Saved images keep their file extension (jpg, png, webp...) even when the link has none
 - A second copy of the same image is saved as "name (1).jpg" instead of overwriting the first
 
-* Sun Nov 08 2026 RootGPT <emagiampa@gmail.com> - 2.9.7-1
+* Sun Nov 08 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.7-1
 - Sign-in popups from Google, Apple and Microsoft are no longer blocked and stay linked to the page that opened them
 - Stop reloading a page forever when the system keeps closing it for lack of memory
 
-* Sat Nov 07 2026 RootGPT <emagiampa@gmail.com> - 2.9.6-1
+* Sat Nov 07 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.6-1
 - A page that went black because the system closed the browser process
   (low memory, for example with Android App Support running) reloads by
   itself. If the browser engine itself was closed, a message asks to
   restart the app.
 - Failed downloads have a Retry button.
 
-* Thu Nov 05 2026 RootGPT <emagiampa@gmail.com> - 2.9.5-1
+* Thu Nov 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.5-1
 - A YouTube video sent by RooTheater goes fullscreen and plays by itself.
 
-* Thu Nov 05 2026 RootGPT <emagiampa@gmail.com> - 2.9.4-1
+* Thu Nov 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.4-1
 - The file picker for uploads shows the SD card and other external
   memory as a shortcut.
 - YouTube: with the app in the cover or the display off, the video drops
@@ -165,7 +165,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - YouTube: 720p by default in the foreground. The player can still go
   lower on a slow link, and a quality picked by hand is left alone.
 
-* Wed Nov 04 2026 RootGPT <emagiampa@gmail.com> - 2.9.3-1
+* Wed Nov 04 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.3-1
 - Revoking a site's permission now removes its push subscription from
   Foghorn right away, even with the push switch off.
 - No more generic notification from a site whose permission was revoked.
@@ -175,18 +175,18 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - The push switch and the help page explain what switching off does and
   how to stop one site or all of them.
 
-* Sun Nov 01 2026 RootGPT <emagiampa@gmail.com> - 2.9.2-2
+* Sun Nov 01 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.2-2
 - La pagina Informazioni mostra la versione giusta (2.9.2; la 2.9.2-1
   diceva ancora 2.9.1).
 
-* Sun Nov 01 2026 RootGPT <emagiampa@gmail.com> - 2.9.2-1
+* Sun Nov 01 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.2-1
 - Menu in orizzontale: le voci che non entrano nello schermo ora
   scorrono (prima "Ruota in orizzontale", Impostazioni ed Esci
   restavano fuori schermo, irraggiungibili).
 - "Nascondi scorrendo": sulle pagine appena piu' alte dello schermo
   la barra non lampeggia piu' e la pagina non torna in cima da sola.
 
-* Sat Oct 31 2026 RootGPT <emagiampa@gmail.com> - 2.9.1-1
+* Sat Oct 31 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.1-1
 - Zoom su tutti i siti: il pinch funziona anche sulle pagine che lo
   vietano (user-scalable=no, maximum-scale=1), come in Safari su iOS.
 - I siti pensati per il computer (senza viewport mobile, es.
@@ -196,14 +196,14 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - "Blocca link nascosti e pubblicita' a sorpresa" ora e' acceso di
   default (chi lo aveva spento a mano lo ritrova spento).
 
-* Sat Oct 24 2026 RootGPT <emagiampa@gmail.com> - 2.9-3
+* Sat Oct 24 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9-3
 - "Blocca link nascosti e pubblicita' a sorpresa": il video coperto da
   uno strato invisibile ora parte al primo tocco anche quando il player
   sta in un riquadro di un altro sito (prima la pubblicita' era bloccata
   ma il video non partiva). Uno strato tolto viene segnalato una volta
   per pagina.
 
-* Sat Oct 24 2026 RootGPT <emagiampa@gmail.com> - 2.9-2
+* Sat Oct 24 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9-2
 - Notifiche push nel vecchio formato aesgcm (Firebase, per esempio
   avito.ru): RooTitanium le sa leggere, appena Foghorn inoltrera' le
   intestazioni di cifratura (richiesta fatta all'autore). Fino ad allora
@@ -213,7 +213,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   appena svegliato) RooTitanium riprova invece di rinunciare, e non
   lascia registrazioni orfane in Foghorn.
 
-* Sat Oct 24 2026 RootGPT <emagiampa@gmail.com> - 2.9-1
+* Sat Oct 24 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9-1
 - Download: accanto ad "Apri" c'e' "Apri con...", che elenca le app
   adatte al tipo di file (la predefinita e' segnata).
 - Notifiche dei siti: su Jolla Home si possono espandere e hanno il
@@ -229,14 +229,14 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   quel sito. Niente popup o pagine pubblicitarie quando premi play su un
   video; se una pagina vuole portarti altrove dopo un tocco, chiede.
 
-* Tue Oct 20 2026 RootGPT <emagiampa@gmail.com> - 2.8.1-1
+* Tue Oct 20 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.8.1-1
 - Toccando una notifica push ad app chiusa si apre la pagina che il
   sito voleva mostrare (prima si apriva la sua pagina principale), e
   RooTitanium resta aperto.
 - La sveglia per una notifica push in arrivo dura pochi secondi invece
   di circa 25: l'app si richiude appena la notifica e' consegnata.
 
-* Mon Oct 19 2026 RootGPT <emagiampa@gmail.com> - 2.8-2
+* Mon Oct 19 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.8-2
 - Le pagine non passano piu' da sole alla versione desktop. Quando il
   telefono chiudeva il processo di una pagina (scheda in background da
   tempo, poca memoria, crash), alla ricarica la pagina tornava senza lo
@@ -245,7 +245,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - Notifiche push dei siti ora anche su armv7hl (motore a 32 bit
   aggiornato).
 
-* Mon Oct 19 2026 RootGPT <emagiampa@gmail.com> - 2.8-1
+* Mon Oct 19 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.8-1
 - Notifiche push dei siti (BETA, spente di default): con Foghorn
   (UnifiedPush, OpenRepos) i siti mandano notifiche anche ad app chiusa,
   senza server Google. Il contenuto e' cifrato dal sito al telefono.
@@ -260,14 +260,14 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - Swipe Indietro/Avanti e protezioni privacy di nuovo attivi anche sulla
   prima pagina di ogni sito nuovo.
 
-* Thu Oct 15 2026 RootGPT <emagiampa@gmail.com> - 2.7-2
+* Thu Oct 15 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.7-2
 - Yandex Maps: "Let's go" → "Open" lasciava una scheda bianca (il sito
   prova ad aprire l'app Android). Ora la scheda vuota si chiude e compare
   un avviso: la navigazione guidata richiede l'app Android, usare Pure Maps.
 - Ignorati in silenzio i link ad app Android aperti da un sito senza tocco
   dell'utente (Yandex Maps li tenta al caricamento del percorso).
 
-* Thu Oct 15 2026 RootGPT <emagiampa@gmail.com> - 2.7-1
+* Thu Oct 15 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.7-1
 - Notifiche dei siti: arrivano come notifiche di Sailfish (titolo, testo,
   icona e nome del sito, suono e vibrazione). Toccandole si torna alla
   scheda del sito; ad app chiusa RooTitanium si riapre sul sito.
@@ -278,7 +278,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   gia' autorizzati.
 - About: versione corretta (diceva ancora 2.5).
 
-* Thu Oct 15 2026 RootGPT <emagiampa@gmail.com> - 2.6-1
+* Thu Oct 15 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.6-1
 - Pulsante Ricarica nella barra, fra Indietro e l'indirizzo.
 - Opzione: il pulsante HOME apre la pagina iniziale in una nuova scheda.
 - User agent e Client Hints dicono la versione vera del motore
@@ -290,7 +290,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   interne (prima da Permessi siti non si tornava indietro).
 - Nuova icona in stile acciaio.
 
-* Mon Oct 12 2026 RootGPT <emagiampa@gmail.com> - 2.5-1
+* Mon Oct 12 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.5-1
 - Nuovo motore: Chromium 140 (Qt WebEngine 6.140 su Qt 6.12), con le
   correzioni di sicurezza fino a Chromium 154. Prima era Chromium 122.
   Lo stack Qt e' compilato da noi e viaggia dentro l'app come prima.
@@ -319,7 +319,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - Nuove dipendenze dichiarate: libgbm (mesa-llvmpipe-libgbm) e le altre
   librerie di sistema che il pacchetto usa; vengono installate da sole.
 
-* Sat Oct 10 2026 RootGPT <emagiampa@gmail.com> - 2.2-1
+* Sat Oct 10 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.2-1
 - Link da altre app: con RooTitanium in background il link si apre in
   una scheda nuova e l'app torna in primo piano. Le schede gia' aperte
   restano. Anche toccando l'icona con l'app aperta, ora l'app torna
@@ -338,7 +338,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   restano bloccati per sempre; riacceso, tornano a chiedere.
 - Il menu' ⋮ si apre sotto la barra invece di coprirla.
 
-* Tue Sep 29 2026 RootGPT <emagiampa@gmail.com> - 2.1-1
+* Tue Sep 29 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.1-1
 - x.com: scorrendo la timeline i post si caricano di nuovo, invece di
   fermarsi ai primi. La colpa era dell'opzione «Rifiuta cookie», che su
   ogni sito spostava lo scroll dalla finestra al corpo della pagina: i
@@ -350,7 +350,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   droidmedia dell'aarch64. Dove il telefono non lo supporta, il video passa
   da solo alla decodifica software.
 
-* Sat Sep 19 2026 RootGPT <emagiampa@gmail.com> - 2.0-1
+* Sat Sep 19 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.0-1
 - Decodifica video in hardware: i video VP9, il formato di YouTube, li
   decodifica il chip del telefono invece del processore. Misurato sul
   POCO M4 Pro con un 1080p: il 43%% di CPU del browser in meno, circa
@@ -368,13 +368,13 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   permettono di usare il decoder video del telefono.
 - Questa versione sostituisce la 1.9-9, preparata ma mai pubblicata.
 
-* Fri Sep 18 2026 RootGPT <emagiampa@gmail.com> - 1.9-4
+* Fri Sep 18 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 1.9-4
 - I video ora scorrono: il decoder leggeva il tempo di ogni fotogramma
   in un'unita' sbagliata (mille volte piu' grande), cosi' il video
   credeva di essere gia' finito e si fermava dopo pochi fotogrammi con
   l'immagine bloccata.
 
-* Fri Sep 18 2026 RootGPT <emagiampa@gmail.com> - 1.9-3
+* Fri Sep 18 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 1.9-3
 - Terzo e decisivo difetto della serie: il decoder passava un puntatore
   nullo a droidmedia quando le consegnava i dati da decodificare, e
   droidmedia ci finiva sopra. E' questo che faceva morire la pagina, non
@@ -386,7 +386,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - Tolto anche un secondo ciclo di lettura che facevamo noi in parallelo a
   quello gia' avviato da droidmedia: due lettori sullo stesso decoder.
 
-* Fri Sep 18 2026 RootGPT <emagiampa@gmail.com> - 1.9-2
+* Fri Sep 18 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 1.9-2
 - La 1.9-1 non riusciva a riprodurre i video: il decoder droidmedia si
   appoggiava a una libreria del produttore del telefono per convertire i
   fotogrammi, e su parecchi dispositivi (fra cui il POCO M4 Pro) quella
@@ -399,7 +399,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   sappiamo trattare, il decoder si tira indietro subito e il video parte
   lo stesso, come prima, senza accelerazione.
 
-* Fri Sep 18 2026 RootGPT <emagiampa@gmail.com> - 1.9-1
+* Fri Sep 18 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 1.9-1
 - Motore ricostruito con il decoder video droidmedia innestato: e' il
   primo pacchetto che lo contiene. Sotto c'e' MediaCodec di Android,
   raggiunto via droidmedia e libhybris, e il decoder si mette PRIMA dei
@@ -411,7 +411,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   video non parte o l'app si chiude riaprendo una pagina con video,
   e' qui che bisogna guardare; la 1.8-1 resta installabile a ritroso.
 
-* Thu Sep 17 2026 RootGPT <emagiampa@gmail.com> - 1.8-1
+* Thu Sep 17 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 1.8-1
 - Selezione del testo: i due pallini ora si afferrano davvero. Non era
   colpa del motore: lo strato che chiude il menu' contestuale copre
   tutto lo schermo e si mangiava il tocco prima che Chromium lo
@@ -427,7 +427,7 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
   cookie di terze parti" ora sono ACCESI di serie. Gli altri toggle
   della sezione Privacy non cambiano.
 
-* Sat Sep 06 2026 RootGPT <emagiampa@gmail.com> - 1.7-1
+* Sat Sep 06 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 1.7-1
 - Tastiera di sistema (Maliit) al posto della QtVirtualKeyboard in-app:
   il plugin input-context Qt6 e' imbarcato nel bundle (LGPLv2), la
   QtVirtualKeyboard resta come ripiego dove maliit-server manca.

@@ -61,9 +61,9 @@ install -D -m 0755 bin/node %{buildroot}%{_bindir}/node
 %{_bindir}/node
 
 %changelog
-* Thu Oct 08 2026 RootGPT <emagiampa@gmail.com> - 22.23.1-1
+* Thu Oct 08 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 22.23.1-1
 - Anche armv7hl (tarball linux-armv7l), per il motore a 32 bit.
 
-* Sun Jul 05 2026 RootGPT <emagiampa@gmail.com> - 22.23.1-1
+* Sun Jul 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 22.23.1-1
 - Repack iniziale del binario prebuilt Node.js linux-arm64 per
   soddisfare il BuildRequires di qt6-qtwebengine 6.8.3.

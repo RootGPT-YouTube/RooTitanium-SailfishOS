@@ -42,5 +42,5 @@ python3 setup.py install --root=%{buildroot} --prefix=%{_prefix}
 %{python3_sitelib}/html5lib-%{version}*.egg-info
 
 %changelog
-* Sun Jul 05 2026 RootGPT <emagiampa@gmail.com> - 1.1-1
+* Sun Jul 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 1.1-1
 - Packaging iniziale per SailfishOS (BuildRequires di qt6-qtwebengine)
