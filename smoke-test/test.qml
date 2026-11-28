@@ -169,7 +169,7 @@ Window {
 
     // versione mostrata nella pagina «Informazioni». ⚠️ Tenere allineata al campo
     // Version dello spec RPM (packaging/harbour-rootitanium/harbour-rootitanium.spec).
-    readonly property string appVersion: "2.9.8"
+    readonly property string appVersion: "2.9.9"
 
     // --- Accept-Language dei profili: derivato dal locale reale ---
     // Era fisso su italiano: siccome pilota anche navigator.languages, i siti
@@ -207,6 +207,21 @@ Window {
         incBar: "#dcd2ec", incPill: "#f6f2fb", incBg: "#ece6f5", incTab: "#d6cae9", incCard: "#e4dcf0"
     })
     // variabili CSS iniettate in <head> di ogni pagina interna: le regole usano var(--x)
+    // Pagine interne (HOME, Impostazioni, Segnalibri…): i blocchi entrano a
+    // cascata dal basso, le tessere della HOME "saltano" fuori. Solo opacity e
+    // transform: li fa il compositor di Chromium, niente layout ricalcolato.
+    readonly property string animCss: {
+        var c = '@keyframes rtIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}'
+              + '@keyframes rtPop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}'
+              + 'body>*:not(script):not(style){animation:rtIn .5s cubic-bezier(.16,1,.3,1) both}'
+              + '.grid>.tile{animation:rtPop .5s cubic-bezier(.34,1.56,.64,1) both}'
+        for (var i = 2; i <= 14; i++)
+            c += 'body>*:nth-child(' + i + '){animation-delay:' + ((i - 1) * 0.035).toFixed(3) + 's}'
+        c += 'body>*:nth-child(n+15){animation-delay:.49s}'
+        for (var j = 1; j <= 12; j++)
+            c += '.grid>.tile:nth-child(' + j + '){animation-delay:' + (0.08 + j * 0.04).toFixed(2) + 's}'
+        return c
+    }
     function themeVars() {
         return uiDark
           ? ':root{--bg:#16161c;--card:#2c2c31;--input:#1c1c22;--line:#24242c;--swoff:#3a3a44;'
@@ -217,7 +232,7 @@ Window {
             + '--fg:#1b1b20;--fg2:#33333a;--muted:#5c5c66;--muted2:#6a6a74;--faint:#9a9aa4;'
             + '--accent:#3a5fc0;--link:#1a56d0;--danger:#c0392b;--ok:#2e7d46;--pill:#e6e6ec;'
             + '--incbg:#e9e9ec;--inccard:#ffffff;--knob:#ffffff}'
-          + (cfgAnim ? '@keyframes rtIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}body{animation:rtIn .18s ease-out}' : '')
+          + (cfgAnim ? animCss : '')
     }
 
     // --- rotazione landscape ---
@@ -394,7 +409,14 @@ Window {
     property int findCur: 0
     property int findTot: 0
     // un solo handler per segnale: QML rifiuta i duplicati
-    onCurrentTabChanged: { closeFind(); videoPollSaysPlaying = false; swipeF = 0; barShow() }
+    onCurrentTabChanged: { closeFind(); videoPollSaysPlaying = false; swipeF = 0; barShow()
+                           if (cfgAnim) tabSwitchAnim.restart() }
+    ParallelAnimation {
+        id: tabSwitchAnim
+        NumberAnimation { target: pageArea; property: "opacity"; from: 0; to: 1; duration: 300; easing.type: Easing.OutCubic }
+        NumberAnimation { target: pageArea; property: "scale"; from: 0.92; to: 1; duration: 380; easing.type: Easing.OutQuint }
+        onStopped: { pageArea.opacity = 1; pageArea.scale = 1 }
+    }
     function closeFind() {
         if (!findBar.open) return
         findBar.open = false
@@ -601,11 +623,18 @@ Window {
     // Animazioni di menù, dialoghi e fogli (task 2.8 #3, richiesta utenti).
     // Spente = tutto compare e sparisce di colpo come prima.
     property bool cfgAnim: false
+    // Rasterizzazione GPU (task 3.0 #2): stato scelto all'avvio da main.cpp
+    // (automatico = spenta sulle Mali-T, che disegnano strisce sulle pagine)
+    property bool cfgGpuRaster: (typeof rtNative === "undefined") || rtNative.gpuRasterActive()
     // Notifiche push dei siti via UnifiedPush/Foghorn (task 2.8 #0), SPENTE di
     // default (decisione utente). Il valore vero sta nel file push-on di main.cpp
     // (lo legge anche la sveglia ad app chiusa): qui se ne tiene una copia.
     property bool cfgPushSites: false
     readonly property int animMs: cfgAnim ? 200 : 0
+    // Animazioni 2.9.9: l'entrata è lunga e morbida (si deve vedere), l'uscita
+    // più rapida, perché chi chiude qualcosa vuole tornare subito alla pagina
+    readonly property int animIn: cfgAnim ? 340 : 0
+    readonly property int animOut: cfgAnim ? 200 : 0
     readonly property bool barAutoHideOn: cfgBarBottom && cfgBarAutoHide
     // stato dell'auto-hide: barHide anima 0 (visibile) → 1 (nascosta)
     property bool barAutoHidden: false
@@ -792,6 +821,13 @@ Window {
                                      // processo, quindi qui si salva soltanto e il
                                      // testo del toggle avvisa "al prossimo avvio"
                                      if (typeof rtNative !== "undefined") rtNative.setStartupStoragePartitioning(on)
+                                     toast.show(win.t("Attivo al prossimo avvio dell'app",
+                                                      "Takes effect next time the app starts")) }
+        else if (k === "gpuraster"){ // flag di Chromium (task 3.0 #2): vale dal prossimo avvio.
+                                     // Si salva la scelta esplicita; il default resta
+                                     // automatico finche' l'utente non tocca la riga
+                                     cfgGpuRaster = on
+                                     if (typeof rtNative !== "undefined") rtNative.setStartupGpuRaster(v)
                                      toast.show(win.t("Attivo al prossimo avvio dell'app",
                                                       "Takes effect next time the app starts")) }
         else if (k === "dark")     { cfgDark = on;      kvSet("set_dark", v); applyViewPrefs() }
@@ -2544,7 +2580,7 @@ ${body}
                  + "if(a){var d=a.querySelector('.rad');if(d)d.classList.add('on');}})();"
         }
         var bools = ["js","cookies","popups","dnt","cookies3p","noreferrer",
-                     "storage3p","dark","startprivate","closetabs","farble","nocookie","barautohide","homenewtab","anim","swipenav","barbottom","pushsites","antihijack"]
+                     "storage3p","dark","startprivate","closetabs","farble","nocookie","barautohide","homenewtab","anim","swipenav","barbottom","pushsites","antihijack","gpuraster"]
         if (bools.indexOf(k) >= 0) {           // toggle: commuta .on e inverte l'href
             var on = v === "1"
             return "(function(){var a=document.getElementById('r_" + k + "');if(!a)return;"
@@ -2662,6 +2698,7 @@ ${sToggle("barautohide", cfgBarAutoHide, win.t("Nascondi scorrendo", "Hide while
 ${sToggle("dark", cfgDark, win.t("Forza pagine scure", "Force dark web pages"), win.t("Scurisce anche i siti dal tema chiaro (indipendente dal tema dell'app)", "Also darkens light-themed sites (independent of the app theme)"))}
 ${sToggle("swipenav", cfgSwipeNav, win.t("Swipe per Indietro e Avanti", "Swipe for Back and Forward"), win.t("Trascina dal centro della pagina: verso destra torni indietro, verso sinistra vai avanti", "Drag from the middle of the page: right goes back, left goes forward"))}
 ${sToggle("forcezoom", cfgForceZoom, win.t("Zoom su tutti i siti", "Zoom on all websites"), win.t("Allarga e rimpicciolisci con due dita anche le pagine che lo vietano", "Pinch to zoom in and out even on pages that block it"))}
+${sToggle("gpuraster", cfgGpuRaster, win.t("Disegna le pagine con la GPU", "Draw pages with the GPU"), (typeof rtNative !== "undefined" && rtNative.gpuRasterAutoOff() ? win.t("Spento in automatico su questa GPU, che disegna strisce sulle pagine. ", "Turned off automatically on this GPU, which draws stripes on pages. ") : "") + win.t("Spegnilo se le pagine mostrano strisce o riquadri sbagliati. Attivo al prossimo avvio dell'app", "Turn it off if pages show stripes or wrong blocks. Takes effect next time the app starts"))}
 ${sToggle("antihijack", cfgAntiHijack, win.t("Blocca link nascosti e pubblicità a sorpresa", "Block hidden links and surprise ads"), win.t("Un tocco apre un altro sito solo se hai toccato un link visibile verso quel sito: niente popup o pagine pubblicitarie quando premi play su un video", "A tap opens another site only if you tapped a visible link to it: no popups or ad pages when you press play on a video"))}
 <h2>${win.t("Informazioni", "About")}</h2>
 <a class="srow" href="https://about.local/"><span class="sbody"><span class="st">${win.t("Informazioni su RooTitanium", "About RooTitanium")}</span><span class="sd">${win.t("Versione, crediti e licenza", "Version, credits and license")}</span></span><span class="chev">›</span></a>
@@ -3432,10 +3469,12 @@ ${body}
 *{box-sizing:border-box} body{background:var(--bg);color:var(--fg);font-family:sans-serif;margin:0;padding:26px}
 h2{font-size:14px;color:var(--muted);font-weight:600;margin:28px 0 14px;text-transform:uppercase;letter-spacing:.6px}
 .logo{text-align:center;font-size:30px;font-weight:700;margin:18px 0 6px;color:var(--fg)}
+.logo .inf{display:inline-block;width:1.16em;height:.52em;margin:0 .03em 0 .02em;vertical-align:.02em;overflow:visible}
 .logo span{background:linear-gradient(180deg,#d3dbe3 0%,#9aa8b6 45%,#71808f 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .tile{display:flex;flex-direction:column;align-items:center;text-decoration:none;color:var(--fg2);gap:9px;position:relative;min-width:0;max-width:100%}
-.fav{width:58px;height:58px;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:25px;font-weight:700}
+.fav{width:58px;height:58px;border-radius:16px;display:flex;align-items:center;justify-content:center;color:#fff;font-size:25px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.18);transition:transform .18s cubic-bezier(.34,1.56,.64,1)}
+.tile:active .fav{transform:scale(.88)}
 .tl{font-size:13px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .empty{color:var(--faint);font-size:14px;padding:6px 2px}
 .bx{display:none;position:absolute;top:-8px;left:calc(50% + 16px);width:26px;height:26px;border-radius:50%;background:#e35b5b;color:#fff;font-size:15px;line-height:26px;text-align:center;font-weight:700;z-index:2}
@@ -3443,7 +3482,7 @@ body.edit .bx{display:block}
 body.edit .fav{opacity:.7}
 ${histCss}
 </style></head><body>
-<div class="logo">Roo<span>Titanium</span></div>
+<div class="logo" aria-label="RooTitanium">R<svg class="inf" viewBox="0 0 100 44" aria-hidden="true"><path d="M50 22C42 12 35 6 25 6 15 6 7 13 7 22s8 16 18 16c10 0 17-6 25-16s15-16 25-16c10 0 18 7 18 16s-8 16-18 16c-10 0-17-6-25-16z" fill="none" stroke="currentColor" stroke-width="11.5"/></svg><span>Titanium</span></div>
 <h2>${win.t("Preferiti", "Favorites")}</h2><div class="grid">${tiles}</div>${favsMore}
 <h2>${win.t("Cronologia", "History")}</h2>${histSection}
 <script>
@@ -3928,7 +3967,7 @@ ${histCss}
                 anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; anchors.leftMargin: 6 * win.u
                 width: 48 * win.u; height: parent.height
                 Text { anchors.centerIn: parent; text: "⌂"; color: win.pal.fg; font.pixelSize: 30 * win.u }
-                Rectangle { anchors.fill: parent; radius: width/2; color: "#ffffff"; opacity: hma.pressed ? 0.10 : 0 }
+                PressHalo { pressed: hma.pressed }
                 MouseArea { id: hma; anchors.fill: parent; onClicked: { urlbar.focus = false; if (win.cfgHomeNewTab) win.newTab(win.currentPrivate); else win.goHome(win.currentView) } }
             }
 
@@ -3960,7 +3999,7 @@ ${histCss}
                         }
                     }
                 }
-                Rectangle { anchors.fill: parent; radius: width/2; color: "#ffffff"; opacity: bma.pressed ? 0.10 : 0 }
+                PressHalo { pressed: bma.pressed }
                 MouseArea {
                     id: bma; anchors.fill: parent
                     onClicked: {
@@ -3978,24 +4017,35 @@ ${histCss}
                 width: 44 * win.u; height: parent.height
                 opacity: win.currentView ? 1.0 : 0.35
                 Canvas {
+                    id: reloadIco
                     anchors.centerIn: parent
                     width: 28 * win.u; height: 28 * win.u
                     property color fgc: win.pal.fg      // tema chiaro/scuro → ridisegna
                     onFgcChanged: requestPaint()
                     Component.onCompleted: requestPaint()
+                    // icona 2.9.9: arco di 3/4 di giro col varco in alto a destra
+                    // e punta a V tracciata (prima: triangolo pieno, sbilanciato)
                     onPaint: {
                         var c = getContext("2d"); c.reset()
-                        var s = width, r = s*0.36
-                        c.strokeStyle = win.pal.fg; c.fillStyle = win.pal.fg
-                        c.lineWidth = Math.max(1, s*0.09); c.lineCap = "round"
-                        // arco aperto in alto a destra + punta di freccia
-                        c.beginPath(); c.arc(s/2, s/2, r, -Math.PI*0.30, Math.PI*1.55); c.stroke()
-                        var a = -Math.PI*0.30, x = s/2 + r*Math.cos(a), y = s/2 + r*Math.sin(a)
-                        c.beginPath(); c.moveTo(x + s*0.13, y - s*0.13); c.lineTo(x + s*0.05, y + s*0.13); c.lineTo(x - s*0.17, y - s*0.02); c.closePath(); c.fill()
+                        var s = width, cx = s / 2, cy = s / 2, r = s * 0.34
+                        c.strokeStyle = win.pal.fg
+                        c.lineWidth = Math.max(1, s * 0.085); c.lineCap = "round"; c.lineJoin = "round"
+                        var a0 = -Math.PI * 0.18, a1 = Math.PI * 1.5   // dalle 2 alle 12, in senso orario
+                        c.beginPath(); c.arc(cx, cy, r, a0, a1, false); c.stroke()
+                        // punta: in cima all'arco, rivolta nel verso di rotazione (destra)
+                        var ex = cx, ey = cy - r, h = s * 0.15
+                        c.beginPath()
+                        c.moveTo(ex - h * 0.55, ey - h); c.lineTo(ex + h * 0.45, ey); c.lineTo(ex - h * 0.55, ey + h)
+                        c.stroke()
                     }
+                    RotationAnimation on rotation { id: reloadSpin; running: false; from: 0; to: 360; duration: 560; easing.type: Easing.OutCubic }
                 }
-                Rectangle { anchors.fill: parent; radius: width/2; color: "#ffffff"; opacity: rma.pressed ? 0.10 : 0 }
-                MouseArea { id: rma; anchors.fill: parent; onClicked: { urlbar.focus = false; if (win.currentView) win.currentView.reload() } }
+                PressHalo { pressed: rma.pressed }
+                MouseArea { id: rma; anchors.fill: parent
+                    onClicked: { urlbar.focus = false
+                                 if (!win.currentView) return
+                                 if (win.cfgAnim) reloadSpin.restart()
+                                 win.currentView.reload() } }
             }
 
             Item {
@@ -4004,7 +4054,7 @@ ${histCss}
                 width: 44 * win.u; height: parent.height
                 Column { anchors.centerIn: parent; spacing: 5 * win.u
                     Repeater { model: 3; Rectangle { width: 6*win.u; height: 6*win.u; radius: width/2; color: win.pal.fg } } }
-                Rectangle { anchors.fill: parent; radius: width/2; color: "#ffffff"; opacity: mma.pressed ? 0.10 : 0 }
+                PressHalo { pressed: mma.pressed }
                 MouseArea { id: mma; anchors.fill: parent; onClicked: menu.open = !menu.open }
             }
 
@@ -4019,7 +4069,7 @@ ${histCss}
                     color: "transparent"; border.color: win.pal.fg2; border.width: 2 * win.u
                     Text { anchors.centerIn: parent; text: tabsModel.count; color: win.pal.fg; font.pixelSize: 18 * win.u; font.bold: true }
                 }
-                Rectangle { anchors.fill: parent; radius: width/2; color: "#ffffff"; opacity: tma.pressed ? 0.10 : 0 }
+                PressHalo { pressed: tma.pressed }
                 MouseArea { id: tma; anchors.fill: parent; onClicked: { urlbar.focus = false; switcher.showPrivate = win.currentPrivate; switcher.open = true } }
             }
 
@@ -4436,7 +4486,9 @@ ${histCss}
         width: parent.width; height: toolbar.height
         visible: (open || opacity > 0) && !win.videoFS; z: 40
         opacity: open ? 1 : 0; enabled: open
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+        InOut on opacity {}
+        transform: Translate { y: findBar.open || !win.cfgAnim ? 0 : (win.cfgBarBottom ? 1 : -1) * findBar.height * 0.6
+            InOut on y { rest: 0 } }
         color: win.pal.surface
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: win.pal.border }
 
@@ -4467,15 +4519,15 @@ ${histCss}
         }
         Item { id: findPrev; anchors.right: findNextB.left; width: 46*win.u; height: parent.height
             Text { anchors.centerIn: parent; text: "▲"; color: win.pal.fg; font.pixelSize: 20*win.u }
-            Rectangle { anchors.fill: parent; radius: width/2; color: "#ffffff"; opacity: fpma.pressed ? 0.10 : 0 }
+            PressHalo { pressed: fpma.pressed }
             MouseArea { id: fpma; anchors.fill: parent; onClicked: win.findNextMatch(true) } }
         Item { id: findNextB; anchors.right: findClose.left; width: 46*win.u; height: parent.height
             Text { anchors.centerIn: parent; text: "▼"; color: win.pal.fg; font.pixelSize: 20*win.u }
-            Rectangle { anchors.fill: parent; radius: width/2; color: "#ffffff"; opacity: fnma.pressed ? 0.10 : 0 }
+            PressHalo { pressed: fnma.pressed }
             MouseArea { id: fnma; anchors.fill: parent; onClicked: win.findNextMatch(false) } }
         Item { id: findClose; anchors.right: parent.right; anchors.rightMargin: 4*win.u; width: 46*win.u; height: parent.height
             Text { anchors.centerIn: parent; text: "✕"; color: win.pal.fg; font.pixelSize: 22*win.u }
-            Rectangle { anchors.fill: parent; radius: width/2; color: "#ffffff"; opacity: fcma.pressed ? 0.10 : 0 }
+            PressHalo { pressed: fcma.pressed }
             MouseArea { id: fcma; anchors.fill: parent; onClicked: win.closeFind() } }
     }
 
@@ -4500,14 +4552,15 @@ ${histCss}
             ? toolbar.y - 8 * win.u
             : parent.height - (toolbar.y + toolbar.height) - 8 * win.u)
         width: 340 * win.u; height: Math.min(fullH, roomH)
-        color: win.pal.card; border.color: win.pal.border; border.width: 1
+        color: win.pal.card; border.color: win.pal.border; border.width: 1; radius: 16 * win.u
+        SoftShadow { r: menu.radius }
         visible: open || opacity > 0; z: 50
         opacity: open ? 1 : 0; enabled: open
         onOpenChanged: if (open) menuFlick.contentY = 0
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
-        scale: open || !win.cfgAnim ? 1 : 0.9
+        InOut on opacity {}
+        scale: open || !win.cfgAnim ? 1 : 0.55
         transformOrigin: win.cfgBarBottom ? Item.BottomRight : Item.TopRight
-        Behavior on scale { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+        InOut on scale { inEasing: Easing.OutBack }
         Flickable {
             id: menuFlick
             anchors.fill: parent; anchors.margins: 1   // il bordo resta visibile
@@ -4523,7 +4576,7 @@ ${histCss}
                 delegate: Loader {
                     width: menuCol.width
                     sourceComponent: modelData.t === "sep" ? sepComp : rowComp
-                    onLoaded: if (modelData.t !== "sep") { item.entry = modelData }
+                    onLoaded: if (modelData.t !== "sep") { item.entry = modelData; item.idx = index }
                 }
             }
         }
@@ -4548,8 +4601,23 @@ ${histCss}
     Component {
         id: rowComp
         Rectangle {
+            id: menuRow
             property var entry
+            property int idx: 0
             height: 62 * win.u; color: rma.pressed ? win.pal.line : "transparent"
+            // voci in cascata a ogni apertura del menù
+            transform: Translate { id: menuRowTr }
+            Connections { target: menu; function onOpenChanged() { if (menu.open && win.cfgAnim) menuRowIn.restart() } }
+            SequentialAnimation {
+                id: menuRowIn
+                PropertyAction { target: menuRow; property: "opacity"; value: 0 }
+                PropertyAction { target: menuRowTr; property: "x"; value: 36 * win.u }
+                PauseAnimation { duration: 40 + Math.min(menuRow.idx, 14) * 24 }
+                ParallelAnimation {
+                    NumberAnimation { target: menuRow; property: "opacity"; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: menuRowTr; property: "x"; to: 0; duration: 380; easing.type: Easing.OutQuint }
+                }
+            }
             MenuIcon { id: ic; anchors.left: parent.left; anchors.leftMargin: 22*win.u; anchors.verticalCenter: parent.verticalCenter
                 width: 32*win.u; height: 32*win.u; kind: entry ? entry.ic : "" }
             Text { anchors.left: parent.left; anchors.leftMargin: 74*win.u; anchors.right: toggleDot.left; anchors.rightMargin: 8*win.u
@@ -4614,12 +4682,13 @@ ${histCss}
         height: ctxCol.height + 16 * win.u
         x: Math.max(8*win.u, Math.min(px, appRoot.width  - width  - 8*win.u))
         y: Math.max(8*win.u, Math.min(py, appRoot.height - height - 8*win.u))
-        color: win.pal.card; border.color: win.pal.border; border.width: 1; radius: 6 * win.u
+        color: win.pal.card; border.color: win.pal.border; border.width: 1; radius: 14 * win.u
+        SoftShadow { r: ctxMenu.radius }
         visible: open || opacity > 0; z: 60
         opacity: open ? 1 : 0; enabled: open
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
-        scale: open || !win.cfgAnim ? 1 : 0.9
-        Behavior on scale { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+        InOut on opacity {}
+        scale: open || !win.cfgAnim ? 1 : 0.6
+        InOut on scale { inEasing: Easing.OutBack }
         Column {
             id: ctxCol; width: parent.width; y: 8 * win.u
             Repeater {
@@ -4662,9 +4731,9 @@ ${histCss}
         color: showPrivate ? win.pal.incBg : win.pal.bg
         visible: open || opacity > 0; z: 80
         opacity: open ? 1 : 0; enabled: open
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
-        scale: open || !win.cfgAnim ? 1 : 0.96
-        Behavior on scale { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+        InOut on opacity {}
+        scale: open || !win.cfgAnim ? 1 : 1.14
+        InOut on scale { inEasing: Easing.OutQuint }
 
         // barra superiore
         Rectangle {
@@ -4714,12 +4783,39 @@ ${histCss}
                 Repeater {
                     model: tabsModel
                     delegate: Rectangle {
+                        id: tabCard
                         visible: model.priv === switcher.showPrivate
+                        // le card arrivano dal basso una dopo l'altra
+                        transform: Translate { id: tabCardTr }
+                        Connections { target: switcher; function onOpenChanged() { if (switcher.open && win.cfgAnim) tabCardIn.restart() } }
+                        SequentialAnimation {
+                            id: tabCardIn
+                            PropertyAction { target: tabCard; property: "opacity"; value: 0 }
+                            PropertyAction { target: tabCardTr; property: "y"; value: 70 * win.u }
+                            PauseAnimation { duration: 60 + Math.min(index, 8) * 45 }
+                            ParallelAnimation {
+                                NumberAnimation { target: tabCard; property: "opacity"; to: 1; duration: 280; easing.type: Easing.OutCubic }
+                                NumberAnimation { target: tabCardTr; property: "y"; to: 0; duration: 460; easing.type: Easing.OutBack; easing.overshoot: 1.1 }
+                            }
+                        }
+                        // chiusura: la card si rimpicciolisce e svanisce, poi la scheda se ne va
+                        SequentialAnimation {
+                            id: tabCardOut
+                            ParallelAnimation {
+                                NumberAnimation { target: tabCard; property: "opacity"; to: 0; duration: 200; easing.type: Easing.InCubic }
+                                NumberAnimation { target: tabCard; property: "scale"; to: 0.7; duration: 220; easing.type: Easing.InCubic }
+                            }
+                            ScriptAction { script: { var i = index; tabCard.scale = 1; tabCard.opacity = 1; win.closeTab(i) } }
+                        }
                         width: (cardsFlow.width - 16*win.u) / 2
                         height: width * 1.35
                         radius: 12 * win.u
                         color: win.pal.surface
-                        border.color: index === win.currentTab ? win.pal.focus : win.pal.line; border.width: index === win.currentTab ? 3*win.u : 1
+                        SoftShadow { r: tabCard.radius }
+                        // bordo in un livello SOPRA l'intestazione: sul Rectangle
+                        // stesso il bordo blu della scheda attiva restava coperto in alto
+                        Rectangle { anchors.fill: parent; z: 5; radius: parent.radius; color: "transparent"
+                            border.color: index === win.currentTab ? win.pal.focus : win.pal.line; border.width: index === win.currentTab ? 3*win.u : 1 }
 
                         // header: titolo + chiudi
                         Rectangle {
@@ -4732,7 +4828,8 @@ ${histCss}
                                 anchors.verticalCenter: parent.verticalCenter; text: model.mtitle; color: win.pal.fg; font.pixelSize: 16*win.u; elide: Text.ElideRight }
                             Text { id: closeX; anchors.right: parent.right; anchors.rightMargin: 12*win.u; anchors.verticalCenter: parent.verticalCenter
                                 text: "✕"; color: win.pal.fg2; font.pixelSize: 20*win.u
-                                MouseArea { anchors.fill: parent; anchors.margins: -10*win.u; onClicked: win.closeTab(index) } }
+                                MouseArea { anchors.fill: parent; anchors.margins: -10*win.u
+                                    onClicked: { if (win.cfgAnim) { if (!tabCardOut.running) tabCardOut.start() } else win.closeTab(index) } } }
                         }
                         // corpo: url (placeholder anteprima)
                         Text {
@@ -4745,6 +4842,50 @@ ${histCss}
                 }
             }
         }
+    }
+
+    // ===================== ANIMAZIONI (2.9.9) =====================
+    // Behavior con entrata e uscita diverse: entrata lunga e decelerata (o con
+    // un piccolo rimbalzo per ciò che "salta fuori": menù, dialoghi), uscita
+    // corta e accelerata. `rest` è il valore della proprietà ad elemento aperto:
+    // si va verso di lui = entrata. targetValue lo fissa il Behavior PRIMA di
+    // far partire l'animazione, quindi durata e curva sono già quelle giuste.
+    component InOut: Behavior {
+        id: io
+        property real rest: 1
+        property int inEasing: Easing.OutQuint
+        readonly property bool entering: Math.abs(Number(io.targetValue) - io.rest) < 0.0001
+        enabled: win.cfgAnim
+        NumberAnimation {
+            duration: io.entering ? win.animIn : win.animOut
+            easing.type: io.entering ? io.inEasing : Easing.InCubic
+            easing.overshoot: 1.3
+        }
+    }
+    // ombra morbida senza effetti GPU: anelli semitrasparenti sempre più larghi,
+    // spostati un po' in basso. z negativo = disegnata SOTTO il genitore
+    component SoftShadow: Item {
+        property real r: 0
+        anchors.fill: parent; z: -1
+        Repeater {
+            model: 6
+            Rectangle {
+                readonly property real g: (index + 1) * 2.5 * win.u
+                x: -g; y: -g + (index + 1) * 1.5 * win.u
+                width: parent.width + 2 * g; height: parent.height + 2 * g
+                radius: parent.r + g; color: "#000000"; opacity: 0.05
+            }
+        }
+    }
+    // alone circolare sotto il dito per i pulsanti tondi: cresce dal centro
+    component PressHalo: Rectangle {
+        property bool pressed: false
+        anchors.fill: parent; radius: width / 2
+        color: win.pal.fg
+        opacity: pressed ? 0.14 : 0
+        scale: pressed || !win.cfgAnim ? 1 : 0.5
+        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        Behavior on scale { enabled: win.cfgAnim; NumberAnimation { duration: 300; easing.type: Easing.OutQuint } }
     }
 
     // ===================== ICONE MENU (Canvas) =====================
@@ -4859,7 +5000,7 @@ ${histCss}
         anchors.fill: parent
         visible: open || opacity > 0; z: 93
         opacity: open ? 1 : 0; enabled: open
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+        InOut on opacity {}
         Rectangle {
             anchors.fill: parent; color: "black"; opacity: 0.45
             MouseArea { anchors.fill: parent; onClicked: win.selectMenuDone(-1) }   // tap fuori = annulla
@@ -4867,7 +5008,7 @@ ${histCss}
         Rectangle {
             id: selSheet
             transform: Translate { y: selMenu.open || !win.cfgAnim ? 0 : selSheet.height
-                Behavior on y { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } } }
+                InOut on y { rest: 0 } }
             anchors.bottom: parent.bottom; width: parent.width
             height: Math.min(parent.height * 0.7, selHeader.height + selList.contentHeight + 16*win.u)
             color: win.pal.card; radius: 12*win.u
@@ -4947,9 +5088,9 @@ ${histCss}
         color: win.pal.bg
         visible: open || opacity > 0; z: 92
         opacity: open ? 1 : 0; enabled: open
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
-        transform: Translate { y: filePicker.open || !win.cfgAnim ? 0 : 40 * win.u
-            Behavior on y { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } } }
+        InOut on opacity {}
+        transform: Translate { y: filePicker.open || !win.cfgAnim ? 0 : filePicker.height * 0.3
+            InOut on y { rest: 0 } }
         onOpenChanged: if (!open) fileList.positionViewAtBeginning()
         MouseArea { anchors.fill: parent }   // foglio modale: assorbe i tap che sfuggono
 
@@ -5108,17 +5249,18 @@ ${histCss}
         color: "#99000000"
         visible: open || opacity > 0; z: 90
         opacity: open ? 1 : 0; enabled: open
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+        InOut on opacity {}
         onOpenChanged: if (open && isPrompt) jsInput.forceActiveFocus()
         MouseArea { anchors.fill: parent; onPressAndHold: {} }   // modale: blocca i gesti sotto
 
         Rectangle {
             anchors.centerIn: parent
             width: Math.min(jsDlg.width - 48*win.u, 460*win.u)
-            scale: jsDlg.open || !win.cfgAnim ? 1 : 0.92
-            Behavior on scale { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+            scale: jsDlg.open || !win.cfgAnim ? 1 : 0.7
+            InOut on scale { inEasing: Easing.OutBack }
             height: dlgCol.height + 36*win.u
             radius: 14*win.u; color: win.pal.card; border.color: win.pal.border; border.width: 1
+            SoftShadow { r: 14 * win.u }
             Column {
                 id: dlgCol
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -5167,16 +5309,17 @@ ${histCss}
         color: "#99000000"
         visible: open || opacity > 0; z: 90
         opacity: open ? 1 : 0; enabled: open
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+        InOut on opacity {}
         MouseArea { anchors.fill: parent; onPressAndHold: {} }   // modale
 
         Rectangle {
             anchors.centerIn: parent
             width: Math.min(permDlg.width - 48*win.u, 460*win.u)
-            scale: permDlg.open || !win.cfgAnim ? 1 : 0.92
-            Behavior on scale { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+            scale: permDlg.open || !win.cfgAnim ? 1 : 0.7
+            InOut on scale { inEasing: Easing.OutBack }
             height: permCol.height + 36*win.u
             radius: 14*win.u; color: win.pal.card; border.color: win.pal.border; border.width: 1
+            SoftShadow { r: 14 * win.u }
             Column {
                 id: permCol
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -5213,7 +5356,7 @@ ${histCss}
         color: "#99000000"
         visible: open || opacity > 0; z: 95
         opacity: open ? 1 : 0; enabled: open
-        Behavior on opacity { enabled: win.cfgAnim; NumberAnimation { duration: win.animMs; easing.type: Easing.OutCubic } }
+        InOut on opacity {}
         MouseArea { anchors.fill: parent; onPressAndHold: {} }   // modale
         function dismiss() {
             win.cfgFirstRunSeen = true
@@ -5223,8 +5366,11 @@ ${histCss}
         Rectangle {
             anchors.centerIn: parent
             width: Math.min(firstRunDlg.width - 48*win.u, 470*win.u)
+            scale: firstRunDlg.open || !win.cfgAnim ? 1 : 0.7
+            InOut on scale { inEasing: Easing.OutBack }
             height: frCol.height + 36*win.u
             radius: 14*win.u; color: win.pal.card; border.color: win.pal.border; border.width: 1
+            SoftShadow { r: 14 * win.u }
             Column {
                 id: frCol
                 anchors.horizontalCenter: parent.horizontalCenter
@@ -5262,7 +5408,9 @@ ${histCss}
         height: Math.max(60 * win.u, tt.paintedHeight + 28 * win.u)
         radius: Math.min(30 * win.u, height / 2)
         color: "#e6000000"; opacity: 0; visible: opacity > 0; z: 200
-        Behavior on opacity { NumberAnimation { duration: 250 } }
+        Behavior on opacity { NumberAnimation { duration: win.cfgAnim ? 320 : 250; easing.type: win.cfgAnim ? Easing.OutCubic : Easing.Linear } }
+        transform: Translate { y: win.cfgAnim ? (1 - toast.opacity) * 36 * win.u : 0 }
+        scale: win.cfgAnim ? 0.85 + 0.15 * opacity : 1
         Text { id: tt; anchors.centerIn: parent; width: toast.width - 44 * win.u
                text: toast.msg; color: "white"; font.pixelSize: 18 * win.u
                wrapMode: Text.WordWrap; horizontalAlignment: Text.AlignHCenter }

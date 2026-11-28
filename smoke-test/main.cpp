@@ -40,6 +40,10 @@
 #include <QPointingDevice>
 #include <qpa/qwindowsysteminterface.h>
 #include <QHash>
+#include <QOffscreenSurface>
+#include <QOpenGLContext>
+#include <QOpenGLFunctions>
+#include <algorithm>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <qpa/qplatformnativeinterface.h>
@@ -1465,14 +1469,65 @@ public:
     // cui nome file è un hash — sproporzionato per un booleano.
     Q_INVOKABLE void setStartupStoragePartitioning(bool on)
     {
+        writeStartupFlag(QStringLiteral("storage-partitioning"), on ? QStringLiteral("1") : QStringLiteral("0"));
+    }
+
+    // Rasterizzazione GPU (task 3.0 #2): "1" accesa, "0" spenta, "" = automatico
+    // (spenta sulle GPU note per disegnare male, vedi gpuRasterDefault). Flag di
+    // Chromium: vale dal prossimo avvio, come lo storage di terze parti.
+    Q_INVOKABLE void setStartupGpuRaster(const QString &mode)
+    {
+        writeStartupFlag(QStringLiteral("gpu-raster"), mode);
+    }
+    // Stato in uso in QUESTO processo (quello scelto all'avvio)
+    Q_INVOKABLE bool gpuRasterActive() const { return g_gpuRasterOn; }
+    Q_INVOKABLE QString gpuRenderer() const { return readStartupFlag(QStringLiteral("gpu-renderer")); }
+    Q_INVOKABLE bool gpuRasterAutoOff() const { return !gpuRasterDefault(gpuRenderer()); }
+
+    // GPU che con la rasterizzazione di Chromium disegnano strisce grigie
+    // diagonali sulle pagine (Mali-T880, Galaxy S7 edge, 28 nov 2026: senza
+    // rasterizzazione GPU la stessa pagina e' perfetta). Le Mali-T* sono
+    // Midgard: il blocklist di Chromium non le riconosce perche' sotto
+    // libhybris il vendor arriva "Unknown".
+    static bool gpuRasterDefault(const QString &renderer)
+    {
+        return !renderer.contains(QLatin1String("Mali-T"), Qt::CaseInsensitive);
+    }
+
+    static inline bool g_gpuRasterOn = true;
+
+    // File chiave=valore, una riga per chiave: si riscrive intero conservando
+    // le altre chiavi (prima conteneva una riga sola e la scrittura troncava).
+    static QString readStartupFlag(const QString &key)
+    {
+        QFile f(startupFlagsPath());
+        if (!f.open(QIODevice::ReadOnly)) return QString();
+        const QString pre = key + QLatin1Char('=');
+        for (const QString &l : QString::fromUtf8(f.readAll()).split(QLatin1Char('\n')))
+            if (l.startsWith(pre)) return l.mid(pre.size()).trimmed();
+        return QString();
+    }
+    static void writeStartupFlag(const QString &key, const QString &value)
+    {
         const QString path = startupFlagsPath();
         QDir().mkpath(QFileInfo(path).absolutePath());
+        QStringList lines;
+        {
+            QFile r(path);
+            if (r.open(QIODevice::ReadOnly))
+                lines = QString::fromUtf8(r.readAll()).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        }
+        const QString pre = key + QLatin1Char('=');
+        lines.erase(std::remove_if(lines.begin(), lines.end(),
+                                   [&](const QString &l) { return l.startsWith(pre); }),
+                    lines.end());
+        if (!value.isEmpty()) lines << pre + value;
         QFile f(path);
         if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
             qWarning() << "rtNative: non riesco a scrivere" << path;
             return;
         }
-        f.write(on ? "storage-partitioning=1\n" : "storage-partitioning=0\n");
+        f.write((lines.join(QLatin1Char('\n')) + QLatin1Char('\n')).toUtf8());
     }
 
     // Path ESPLICITO, non QStandardPaths::AppDataLocation: quello dipende da
@@ -1488,9 +1543,7 @@ public:
 
     static bool startupStoragePartitioning()
     {
-        QFile f(startupFlagsPath());
-        if (!f.open(QIODevice::ReadOnly)) return false;
-        return QString::fromLatin1(f.readAll()).contains(QLatin1String("storage-partitioning=1"));
+        return readStartupFlag(QStringLiteral("storage-partitioning")) == QLatin1String("1");
     }
 
     // --- task #3: il display non si spegne mentre un video è in play ---
@@ -1721,6 +1774,39 @@ int main(int argc, char **argv)
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QtWebEngineQuick::initialize();
     QGuiApplication app(argc, argv);
+
+    // Rasterizzazione GPU (task 3.0 #2). Qui e non prima: serve un contesto GL
+    // per leggere GL_RENDERER, e Chromium legge i flag solo quando nasce il
+    // primo profilo (caricamento del QML, piu' sotto). Il nome della GPU si
+    // chiede una volta sola e resta in startup-flags.conf.
+    {
+        QString renderer = NativeHelper::readStartupFlag(QStringLiteral("gpu-renderer"));
+        if (renderer.isEmpty()) {
+            QOffscreenSurface surf;
+            surf.create();
+            QOpenGLContext ctx;
+            if (ctx.create() && ctx.makeCurrent(&surf)) {
+                const char *r = reinterpret_cast<const char *>(ctx.functions()->glGetString(GL_RENDERER));
+                renderer = r ? QString::fromLatin1(r).simplified() : QString();
+                ctx.doneCurrent();
+            }
+            if (!renderer.isEmpty())
+                NativeHelper::writeStartupFlag(QStringLiteral("gpu-renderer"), renderer);
+        }
+        const QString mode = NativeHelper::readStartupFlag(QStringLiteral("gpu-raster"));
+        const bool on = mode == QLatin1String("1") ? true
+                      : mode == QLatin1String("0") ? false
+                      : NativeHelper::gpuRasterDefault(renderer);
+        NativeHelper::g_gpuRasterOn = on;
+        if (!on) {
+            QByteArray flags = qgetenv("QTWEBENGINE_CHROMIUM_FLAGS");
+            flags += " --disable-gpu-rasterization";
+            qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags);
+        }
+        qInfo("[rt] GPU \"%s\": rasterizzazione GPU %s (%s)", qPrintable(renderer),
+              on ? "accesa" : "spenta", mode.isEmpty() ? "automatico" : "scelta utente");
+    }
+
     // app_id Wayland = basename del .desktop INSTALLATO (harbour-rootitanium.desktop):
     // deve combaciare col nome del .desktop da cui lipstick lancia, altrimenti non
     // aggancia la finestra alla cover del launcher e mostra una cover-segnaposto

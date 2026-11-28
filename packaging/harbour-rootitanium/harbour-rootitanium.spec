@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    2.9.8
+Version:    2.9.9
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,16 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sat Nov 28 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.9-1
+- New smooth animations (Settings, Smooth animations): menus and dialogs pop in,
+  menu items and tabs slide in one after another, closing a tab shrinks its card,
+  switching tabs zooms in, internal pages fade in block by block
+- Rounded menus with soft shadows, new Reload button that spins when tapped
+- Home page logo now reads R-infinity-Titanium
+- GPU rasterisation is turned off automatically on Mali-T GPUs (for example the
+  Galaxy S7 edge), where it drew grey diagonal stripes on some pages; new switch
+  in Settings, Web pages, "Draw pages with the GPU"
+
 * Wed Nov 18 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.8-1
 - Saved images keep their file extension (jpg, png, webp...) even when the link has none
 - A second copy of the same image is saved as "name (1).jpg" instead of overwriting the first
