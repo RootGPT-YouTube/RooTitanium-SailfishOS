@@ -121,3 +121,22 @@ temporanee, poi tolte):
   sostitutivi (`web_accessible_resources/…`, visto via CDP), come in Chrome; Wikipedia passa.
   Il suo service worker cade ancora su `chrome.permissions` (P3), quindi niente popup né
   impostazioni, ma il blocco di rete con i ruleset di default funziona già.
+
+### P3 in corso: patch 0314 (WIP, 29 nov notte) — `chrome.permissions` + `commands`
+Strada scelta: NON portare chrome/browser/extensions/api/* (trascina ExtensionService, Browser,
+TabStripModel…) ma scrivere versioni ridotte nello strato di Qt, come Qt fa già per `tabs.update`:
+schema in `qtwebengine/common/extensions/api/` (+ `schema.gni`), feature in
+`extensions/common/api/_webengine_api_features.json`, funzioni in
+`qtwebengine/browser/extensions/api/<api>/<api>_api.{h,cc}` (classi `<Api><Funzione>Function`,
+registrate da sole da `function_registration`) + `source_set` e dep in quel BUILD.gn.
+- Fatto: `permissions` (getAll/contains dai permessi attivi; request concede solo il già attivo;
+  remove = false; eventi onAdded/onRemoved) e feature `commands` (schema già nel motore; tolta
+  la dipendenza `manifest:commands`, le feature di manifest di Chrome non sono caricate).
+  Build ok (5 min, con rigenerazione GN), simboli presenti.
+- Collaudo a metà: uBO Lite vero si attiva SENZA errori dell'estensione (prima: onRemoved), app
+  stabile 30 s. ⚠️ Aprendo `chrome-extension://…/dashboard.html` l'app si chiude (connessione
+  DevTools resettata, processo sparito); sotto gdb invece NON crasha ma CDP non risponde più
+  (thread principale fermo nel ciclo d'attesa, SIGINT). Da capire domani: guardare il processo
+  renderer della pagina dell'estensione (crash del renderer? `type=renderer` con gdb attaccato a
+  quello, non al browser), e se dipende da permissions.getAll o dal service worker che si sveglia.
+- Poi: `tabs.query/sendMessage/create/reload`, `action` (setIcon/getBadgeText), `scripting`.
