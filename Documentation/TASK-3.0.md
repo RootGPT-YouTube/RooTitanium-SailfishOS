@@ -79,3 +79,23 @@ gdb sul telefono + `addr2line` sulla libreria non strippata della build, CDP.
   estensione nostra a una regola, poi uBO Lite.
 - P3: `chrome.permissions` (sblocca il service worker di uBO Lite), poi `scripting`, `action`,
   `tabs` completo.
+
+### Prova con API finte (29 nov, motore attuale, profilo nato su disco)
+Copia di prova di uBO Lite (`scratch/sonde/estensioni/ubol-shim/`, mai da distribuire) con un
+modulo `rt-shim.js` importato per primo che sostituisce le API mancanti con oggetti finti e annota
+cosa viene usato. Esito: **il service worker parte** (compare in DevTools). All'avvio usa
+`permissions.onAdded/onRemoved`, `commands.onCommand`, `userScripts.configureWorld/getScripts`,
+`declarativeNetRequest.onRuleMatchedDebug` (solo debug).
+
+Inventario statico di tutto `js/` di uBO Lite, confrontato col motore:
+- ❌ `scripting`: executeScript, insertCSS, removeCSS, register/unregister/getRegisteredContentScripts
+- ⚠️ `tabs`: query, create, reload, sendMessage (c'è solo `update`)
+- ❌ `permissions`: getAll, request, onAdded, onRemoved
+- ❌ `action`: setIcon, getBadgeText
+- ❌ `windows`: create, update
+- ❌ `commands`: onCommand
+- ⚠️ `userScripts`: compilata, nascosta (in Chrome va attivata dall'utente)
+- ✅ runtime, storage, alarms, offscreen, declarativeNetRequest
+
+→ P3 = `permissions` + `scripting` + `tabs` completo + `action` (anche solo icona/badge) +
+`windows`/`commands` minimi. Il popup (`popup.html`) oggi resta vuoto: dipende da `tabs.query`.
