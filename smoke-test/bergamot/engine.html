@@ -27,11 +27,11 @@ const caricate = new Map();   // coppia -> Promise del caricamento
 
 function invia(o) { console.log('RTTR ' + JSON.stringify(o)); }
 
-function chiama(name, ...args) {
+function chiama(name, args, trasferisci) {
     return new Promise((res, rej) => {
         const id = ++nextId;
         pend.set(id, {res, rej});
-        worker.postMessage({id, name, args});
+        worker.postMessage({id, name, args}, trasferisci || []);
     });
 }
 
@@ -60,9 +60,14 @@ async function avviaMotore() {
         "self.addEventListener('message', function (e) {\n" +
         "  if (e.data && e.data.rtInit) { self.__rtWasm = e.data.wasm; self.__rtGlue = e.data.glue; e.stopImmediatePropagation(); }\n" +
         "});\n";
+    // Spazio di lavoro e lotti più piccoli di quelli di Mozilla (128 MB / 1024 parole):
+    // stessa traduzione, ~25% più veloce sul PC (misurato 29 nov). Se un giorno il worker
+    // cambia e le righe non ci sono, si va avanti coi valori suoi.
     const corpo = wt
         .replace(A, "new Response(self.__rtWasm, {headers: {'Content-Type': 'application/wasm'}})")
-        .replace(B, "self.importScripts(self.__rtGlue)");
+        .replace(B, "self.importScripts(self.__rtGlue)")
+        .replace('workspace: 128', 'workspace: 32')
+        .replace('mini-batch-words: 1024', 'mini-batch-words: 256');
     const glueUrl = URL.createObjectURL(new Blob([glue], {type: 'text/javascript'}));
     worker = new Worker(URL.createObjectURL(new Blob([preambolo + corpo], {type: 'text/javascript'})));
     worker.onmessage = (e) => {
@@ -75,7 +80,7 @@ async function avviaMotore() {
     };
     worker.onerror = (e) => invia({ev: 'worker-error', msg: String(e.message || e)});
     worker.postMessage({rtInit: 1, wasm, glue: glueUrl}, [wasm]);
-    await chiama('initialize', {useNativeIntGemm: false, cacheSize: 0});
+    await chiama('initialize', [{useNativeIntGemm: false, cacheSize: 0}]);
 }
 
 async function gunzip(buf) {
@@ -98,7 +103,8 @@ function caricaCoppia({pair, hash, vocabs}) {
         // un download troncato o corrotto si ferma qui, non nel motore.
         if (hash && (await hex(model)) !== hash) throw new Error('impronta del modello ' + pair + ' sbagliata');
         const [from, to] = pair.split('-');
-        await chiama('loadTranslationModel', {from, to}, {model, shortlist, vocabs: voc, config: {}});
+        // trasferiti, non copiati: il worker li copia comunque nella memoria del WASM
+        await chiama('loadTranslationModel', [{from, to}, {model, shortlist, vocabs: voc, config: {}}], [model, shortlist, ...voc]);
     })();
     caricate.set(pair, p);
     p.catch(() => caricate.delete(pair));
@@ -113,7 +119,7 @@ async function esegui(r) {
     for (const c of r.pairs) await caricaCoppia(c);
     const models = r.pairs.map(c => { const [from, to] = c.pair.split('-'); return {from, to}; });
     const t0 = Date.now();
-    const out = await chiama('translate', {models, texts: r.texts.map(text => ({text, html: !!r.html}))});
+    const out = await chiama('translate', [{models, texts: r.texts.map(text => ({text, html: !!r.html}))}]);
     return {texts: out.map(o => o.target.text), ms: Date.now() - t0};
 }
 

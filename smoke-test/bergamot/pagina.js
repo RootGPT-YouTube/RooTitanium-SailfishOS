@@ -82,16 +82,28 @@ function lib() {
 
     function escRe(x) { return x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
     function glossario(testo, tutto, lang) {
-        if (lang === 'de' || lang === 'lb' || !testo) return;
-        var conta = {}, m, re = /\p{Ll}[,;]? (\p{Lu}[\p{L}\d'’-]*)/gu;
-        while ((m = re.exec(testo))) conta[m[1]] = (conta[m[1]] || 0) + 1;
-        // …e che non si trovano quasi mai in minuscolo (i titoli dei riferimenti hanno
-        // le Maiuscole All'Inglese: «Development» c'è, ma «development» c'è molto di più)
-        var minus = {}, re2 = /[\p{Ll}][\p{L}\d'’-]*/gu;
-        while ((m = re2.exec(tutto))) minus[m[0]] = (minus[m[0]] || 0) + 1;
-        var nomi = Object.keys(conta).filter(function (w) {
-            return conta[w] >= 2 && w.length >= 2 && NON_NOMI.indexOf(w) < 0
-                && (minus[w.toLowerCase()] || 0) * 4 <= conta[w];
+        if (!testo) return;
+        var m, nomi = [];
+        // in tedesco tutti i sostantivi hanno la maiuscola: lì la parola singola non dice niente
+        if (lang !== 'de' && lang !== 'lb') {
+            var conta = {}, re = /\p{Ll}[,;]? (\p{Lu}[\p{L}\d'’-]*)/gu;
+            while ((m = re.exec(testo))) conta[m[1]] = (conta[m[1]] || 0) + 1;
+            // …e che non si trovano quasi mai in minuscolo (i titoli dei riferimenti hanno
+            // le Maiuscole All'Inglese: «Development» c'è, ma «development» c'è molto di più)
+            var minus = {}, re2 = /[\p{Ll}][\p{L}\d'’-]*/gu;
+            while ((m = re2.exec(tutto))) minus[m[0]] = (minus[m[0]] || 0) + 1;
+            nomi = Object.keys(conta).filter(function (w) {
+                return conta[w] >= 2 && w.length >= 2 && NON_NOMI.indexOf(w) < 0
+                    && (minus[w.toLowerCase()] || 0) * 4 <= conta[w];
+            });
+        }
+        // due o tre parole con la maiuscola di fila, a metà frase, ripetute («Sailfish OS»,
+        // «Jolla Phone»): un nome in ogni lingua, ed è l'unico segnale che vale in tedesco
+        // (lì davanti a un sostantivo comune c'è l'articolo minuscolo)
+        var cc = {}, re3 = /\p{Ll}[,;]? (\p{Lu}[\p{L}\d'’-]*(?: (?:\p{Lu}[\p{L}\d'’-]*|\d+)){1,2})(?![\p{L}\d])/gu;
+        while ((m = re3.exec(testo))) cc[m[1]] = (cc[m[1]] || 0) + 1;
+        Object.keys(cc).forEach(function (w) {
+            if (cc[w] >= 3 && NON_NOMI.indexOf(w.split(' ')[0]) < 0 && nomi.indexOf(w) < 0) nomi.push(w);
         });
         // il titolo della pagina («Sailfish OS - Wikipedia»): le sue parole con la maiuscola
         (document.title || '').split(/\s+[-–—|·:]\s+/)[0].split(/\s+/).forEach(function (w) {

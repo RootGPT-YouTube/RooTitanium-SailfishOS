@@ -2134,6 +2134,10 @@ Window {
     ]
     property var trReg: null            // models.json di Mozilla
     property bool trBusy: false
+    // generazione della traduzione in corso: cambiata pagina, il lavoro vecchio si
+    // abbandona subito e le sue risposte in ritardo non toccano più niente
+    property int trGen: 0
+    property var trBusyView: null
     property bool trEngineReady: false
     property int trSeq: 0
     property var trPend: ({})           // id richiesta → callback
@@ -2215,6 +2219,7 @@ Window {
     function trEngine(req, cb) {
         req.id = ++trSeq
         var p = trPend; p[req.id] = cb; trPend = p
+        trSpegni.restart()
         if (!trEngineReady) {
             var c = trCoda; c.push(req); trCoda = c
             trEngineLoader.active = true
@@ -2232,6 +2237,7 @@ Window {
             return
         }
         if (o.ev === "worker-error") { console.warn("[tr] worker: " + o.msg); return }
+        trSpegni.restart()
         var cb = trPend[o.id]
         if (!cb) return
         var p = trPend; delete p[o.id]; trPend = p
@@ -2283,6 +2289,9 @@ Window {
             toast.show(win.t("Traduzione non disponibile in questa versione", "Translation not available in this version")); return
         }
         trBusy = true
+        var gen = ++trGen
+        trBusyView = v
+        var url0 = "" + v.url
         trLoadLingua(function() { v.runJavaScript(trCollectJs(), function(res) {
             var info = {}
             try { info = JSON.parse(res || "{}") } catch (e) {}
@@ -2314,21 +2323,26 @@ Window {
                 }
                 trEnsureModels(specs, function(ok2, err) {
                     if (!ok2) { trBusy = false; toast.show(win.t("Scaricamento del traduttore non riuscito: ", "Translator download failed: ") + err); return }
+                    // cambiata pagina mentre si preparava (raccolta, scaricamento): niente da fare
+                    if (gen !== trGen || ("" + v.url) !== url0) { if (gen === trGen) trBusy = false; return }
                     v.rtTranslated = true
                     toast.show(win.t("Traduco la pagina (" + trLangName(src) + " → " + trLangName(tgt) + ")…",
                                      "Translating the page (" + trLangName(src) + " → " + trLangName(tgt) + ")…"))
-                    trRun(v, specs.map(function(s) { return { pair: s.pair, hash: s.hash, vocabs: s.vocabs } }), 0, info.n)
+                    trRun(v, specs.map(function(s) { return { pair: s.pair, hash: s.hash, vocabs: s.vocabs } }), 0, info.n, gen)
                 })
             })
         }) })
     }
-    function trRun(v, pairs, i, n) {
+    function trRun(v, pairs, i, n, gen) {
+        if (gen !== trGen) return
         try { if (!v || !v.rtTranslated || i >= n) { trBusy = false; return } } catch (e) { trBusy = false; return }
         v.runJavaScript(trBatchJs(i), function(res) {
+            if (gen !== trGen) return
             var texts = []
             try { texts = JSON.parse(res || "[]") } catch (e) {}
             if (!texts.length) { trBusy = false; return }
             trEngine({ op: "translate", html: true, pairs: pairs, texts: texts }, function(r) {
+                if (gen !== trGen) return
                 if (!r.ok) {
                     trBusy = false
                     toast.show(win.t("Traduzione interrotta: ", "Translation stopped: ") + r.err)
@@ -2338,7 +2352,7 @@ Window {
                     if (!v.rtTranslated) { trBusy = false; return }
                     v.runJavaScript(trApplyJs(i, r.out.texts))
                 } catch (e) { trBusy = false; return }
-                trRun(v, pairs, i + texts.length, n)
+                trRun(v, pairs, i + texts.length, n, gen)
             })
         })
     }
@@ -4598,7 +4612,10 @@ ${histCss}
                     onWindowCloseRequested: if (win.adoptPopup === webView) { var cv = webView; Qt.callLater(function() { win.closeAdopted(cv) }) }
                     // pagine caricate mentre siamo già in landscape: sincronizza lo spoof
                     onLoadingChanged: function(li) {
-                        if (li.status === WebEngineView.LoadStartedStatus) rtTranslated = false
+                        if (li.status === WebEngineView.LoadStartedStatus) {
+                            if (rtTranslated && win.trBusy && win.trBusyView === webView) { win.trGen++; win.trBusy = false }
+                            rtTranslated = false
+                        }
                         shownUrl = "" + url
                         fixZoom()
                         // ogni pagina nuova parte con la barra visibile (task 2.6 #5):
@@ -4849,6 +4866,19 @@ ${histCss}
     // ===================== «Traduci pagina»: motore nascosto =====================
     // Nasce alla prima traduzione e poi resta (modelli già in memoria per le
     // pagine successive). Non è una scheda: niente lifecycle, niente barra.
+    // Il WASM di Bergamot non restituisce mai la memoria che prende (sul POCO ~630 MB di
+    // processo con due coppie caricate, misurato 29 nov): finito di tradurre, dopo 90 s
+    // di quiete si distrugge la vista e il suo renderer termina. La traduzione dopo
+    // riparte in qualche secondo (modelli già su disco).
+    Timer {
+        id: trSpegni
+        interval: 90000
+        onTriggered: {
+            if (win.trBusy || Object.keys(win.trPend).length || win.trCoda.length) { restart(); return }
+            win.trEngineReady = false
+            trEngineLoader.active = false
+        }
+    }
     Loader {
         id: trEngineLoader
         active: false
