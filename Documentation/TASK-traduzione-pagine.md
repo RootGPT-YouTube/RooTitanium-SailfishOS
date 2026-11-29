@@ -111,3 +111,18 @@ Tenuta fuori da master apposta: la 2.9.10 (codec) resta pulita.
 - **main.cpp compila anche per armv7hl** (`scratch/qt612/build-armv7hl/smoke-traduzione/`).
 - **Installazione di prova**: `scratch/sonde/collaudo-traduzione/installa.sh installa|ripristina|log`
   (copie degli originali in `/home/debugging/2026-11-29-traduzione/`).
+
+## Esito (29 nov 2026, rilasciata nella 2.9.11-1)
+⚠️ Corregge quanto scritto sopra su `html: true`: tradurre **nodo per nodo** sul telefono dava
+una traduzione cattiva (frasi spezzate ai link: «Sailfish OS» in grassetto → «Os di pesce
+vela»). La versione rilasciata traduce **un blocco intero alla volta in `html: true`**
+(`smoke-test/bergamot/pagina.js`): al motore va un HTML ridotto a nome del tag + numero, al
+ritorno si rimettono i nodi originali. Il tag fuori posto ogni tanto è un difetto estetico
+molto minore del senso sbagliato.
+- Nomi propri nei blocchi brevi (≤60 caratteri) sostituiti da un numero che il modello copia
+  e poi rimessi; nomi = maiuscola a metà frase quasi mai in minuscolo, o 2-3 parole maiuscole
+  ripetute (l'unico segnale in tedesco).
+- Il bundle non aveva `plugins/tls`: senza, QtNetwork non apre https.
+- Il WASM non restituisce memoria (renderer del motore fino a 765 MB con due coppie): il
+  motore si distrugge dopo 90 s di quiete.
+- Collaudo e numeri in `Documentation/NOTE-2.9.11.md`.

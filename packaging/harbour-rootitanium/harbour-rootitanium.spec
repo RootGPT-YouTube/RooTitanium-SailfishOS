@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    2.9.10
+Version:    2.9.11
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,17 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sun Nov 29 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.11-1
+- New "Translate page" item in the menu: translates the page on the phone with
+  the Bergamot engine (the same used by Firefox), the page text never leaves the
+  phone. Tap it again to see the original page
+- New "Translation language" section in Settings (system language by default)
+- The translator for a language pair is downloaded once from Mozilla's servers
+  (about 26 MB per direction); pages not in English go through English
+- The visible part of the page is translated first; names of products and
+  places in short titles are kept as they are
+- The translation engine is closed after 90 seconds of inactivity to free memory
+
 * Sun Nov 29 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.10-1
 - HEVC/H.265 videos now play, decoded by the phone's hardware where droidmedia
   supports it (no software HEVC: phones without it still can't play HEVC)
