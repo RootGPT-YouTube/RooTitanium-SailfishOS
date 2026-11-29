@@ -1,0 +1,81 @@
+# RooTitanium 3.0 — task
+
+Versione «memorabile» decisa dall'utente il 29 nov 2026. Si procede a piccoli passi.
+
+## #1 — Estensioni di Chrome in RooTitanium
+
+**Obiettivo finale (utente):** far funzionare **più estensioni possibili**. Primo caso d'uso: chi
+vuole un adblocker installa l'estensione giusta e la mantiene il suo autore, non noi.
+Se per arrivarci serve portare nel motore `chrome.scripting` e `chrome.tabs`, **si fa** (utente,
+29 nov).
+
+### Cosa c'è già (verificato il 29 nov sul nostro motore 6.140)
+- Qt ≥ 6.10 ha l'API ufficiale `QWebEngineExtensionManager` (load/install/unload/uninstall/
+  setExtensionEnabled, segnali *Finished), raggiungibile anche dal profilo QML
+  (`WebEngineProfile.extensionManager`, REVISION 6.10). I simboli sono esportati dalla nostra
+  `libQt6WebEngineCore.so.6.140.0`: **la sonda non richiede di ricompilare il motore**.
+- API `chrome.*` compilate nel motore (da `gen/extensions/common/api/api_features.cc` della build
+  aarch64): `declarativeNetRequest`, `webRequest` (non bloccante), `storage`, `runtime`, `i18n`,
+  `alarms`, `offscreen`, `userScripts`. Aggiunte da Qt: `tabs` (solo la voce di feature),
+  `pdfViewerPrivate`, `resourcesPrivate`, …
+- Mancano (stanno in `chrome/browser/extensions`, che Qt non compila): `scripting`, `tabs`
+  (implementazione), `webNavigation`, `contextMenus`, `webRequestBlocking`.
+
+### Cosa NON è la strada
+- **Cromite**: le estensioni le ha sul desktop (è Chrome); su Android la FAQ dice «Does Cromite
+  support extensions in Android? No», c'è solo una patch sperimentale (nov 2025) spenta di
+  default. Il suo adblock è integrato. Niente da riusare.
+- **uBlock Origin classico (MV2)**: vuole `webRequestBlocking`, assente, e Chromium ha dismesso
+  MV2. Bersaglio realistico: **uBlock Origin Lite (MV3, declarativeNetRequest)**.
+
+### Piano a piccoli passi
+1. **Sonda (in corso, 29 nov):** caricare uBO Lite scompattato con `loadExtension`, sul POCO:
+   si carica? parte il service worker? quali API rispondono e quali no? blocca davvero
+   (misura via CDP su un sito con pubblicità)?
+2. Interfaccia mobile: elenco estensioni nelle Impostazioni, attiva/disattiva, rimuovi;
+   pagina opzioni e popup dell'estensione aperti come pagina/foglio (`chrome-extension://`).
+3. Installazione: da file `.crx`/`.zip` e, se possibile, dal Chrome Web Store (scarico del CRX
+   dall'endpoint di aggiornamento di Google); aggiornamenti.
+4. Motore: portare `chrome.scripting` (filtri cosmetici di uBO Lite e molte altre estensioni),
+   poi `chrome.tabs`, `webNavigation`, `contextMenus`. Patch al Chromium + build di ore.
+5. armv7hl e collaudo XA2.
+
+### Collegate
+- `Documentation/TASK-adblock.md` (piano precedente: blocklist di domini nell'interceptor). Se le
+  estensioni funzionano, quella diventa al più un ripiego.
+
+### Esito della sonda (29 nov 2026, POCO, motore 6.140, senza ricompilare)
+Metodo: copia di prova di `test.qml` (`scratch/sonde/estensioni/test-sonda.qml`), uBlock Origin
+Lite 2026.1127.1828 scompattato in `/home/debugging/2026-11-29-estensioni/`, log con DEBUG,
+gdb sul telefono + `addr2line` sulla libreria non strippata della build, CDP.
+
+1. ✅ **Caricamento**: `loadExtension` funziona (`loaded=true`, nessun errore).
+2. 🔴 **Crash all'attivazione col profilo QML normale.** Stack: `setExtensionEnabled` →
+   `ExtensionRegistrar::EnableExtension` → `blocklist_prefs::IsExtensionBlocklisted` →
+   `ExtensionPrefs::GetExtensionPref` → `PrefService::GetDict` (SIGSEGV). Causa (letta nel codice):
+   il profilo QML nasce in memoria e poi passa al disco; a ogni `setStorageName`/`setDataPath`
+   Qt rifà il `PrefService` e **ricrea `ExtensionPrefs`** (`profile_qt.cpp`, SetInstanceForTesting),
+   ma `ExtensionRegistrar` tiene il puntatore al vecchio, distrutto (`extension_registrar.cc:60`).
+   ✅ Con un profilo creato già su disco (`WebEngineProfilePrototype`, Qt 6.9) l'attivazione
+   riesce. Cura vera: patch al motore (il registrar rilegge `ExtensionPrefs`), perché il nostro
+   profilo principale passa da memoria a disco apposta (push/notifiche su disco).
+3. 🔴 **Il service worker di uBO Lite non parte**: «Uncaught TypeError: Cannot read properties
+   of undefined (reading 'onRemoved')» a `background.js:897` = `chrome.permissions` assente.
+4. API viste da una pagina dell'estensione: ci sono `runtime`, `storage`,
+   `declarativeNetRequest`, `alarms`, `i18n`, `offscreen`, `management`, `tabs` (solo `update`);
+   mancano `permissions`, `scripting`, `action`, `webNavigation`, `contextMenus`, `windows`,
+   `extension`, `userScripts`.
+5. 🔴 **declarativeNetRequest non blocca niente**: i ruleset statici del manifest non vengono
+   attivati (`getEnabledRulesets` = `[]`), `updateEnabledRulesets` e `updateDynamicRules` non
+   rispondono mai, le richieste a doubleclick/google-analytics passano. Causa probabile (letta nel
+   codice, NON ancora provata): Qt non chiama mai
+   `extensions::EnsureApiBrowserContextKeyedServiceFactoriesBuilt()`, quindi
+   `declarative_net_request::RulesMonitorService` non esiste.
+
+### Prossimi passi (motore, build di ore)
+- P1: patch `ExtensionRegistrar`/`ExtensionPrefs` (crash all'attivazione).
+- P2: creare i servizi delle API (almeno `RulesMonitorService`) e verificare che i ruleset
+  statici si indicizzino al caricamento di un'estensione scompattata; prova con una mini
+  estensione nostra a una regola, poi uBO Lite.
+- P3: `chrome.permissions` (sblocca il service worker di uBO Lite), poi `scripting`, `action`,
+  `tabs` completo.
