@@ -8,7 +8,7 @@
   Protocollo col QML:
     QML → qui:  runJavaScript("rtTr.req({...})")
     qui → QML:  console.log("RTTR " + JSON)     (canale già usato dall'app)
-  Richieste: {id, op:"translate", pairs:[{pair, hash, vocabs:[nomi file]}], texts:[...]}
+  Richieste: {id, op:"translate", html:bool, pairs:[{pair, hash, vocabs:[nomi file]}], texts:[...]}
              {id, op:"ping"}
   Risposte:  {id, ok:true, out:[...]} | {id, ok:false, err:"..."}
 
@@ -113,7 +113,7 @@ async function esegui(r) {
     for (const c of r.pairs) await caricaCoppia(c);
     const models = r.pairs.map(c => { const [from, to] = c.pair.split('-'); return {from, to}; });
     const t0 = Date.now();
-    const out = await chiama('translate', {models, texts: r.texts.map(text => ({text, html: false}))});
+    const out = await chiama('translate', {models, texts: r.texts.map(text => ({text, html: !!r.html}))});
     return {texts: out.map(o => o.target.text), ms: Date.now() - t0};
 }
 

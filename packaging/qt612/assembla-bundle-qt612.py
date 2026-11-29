@@ -116,6 +116,12 @@ for dp, dn, fn in os.walk(f"{SRC}/plugins"):
         else:
             print("   (plugin non piu' in 6.12, tolto)", rel)
 
+# plugins/tls/: il bundle 2.x non li aveva (prima nessuno usava https da Qt, solo
+# Chromium che ha il suo TLS). Senza, QtNetwork non apre connessioni https e
+# «Traduci pagina» non scarica né l'elenco dei traduttori né i modelli.
+os.makedirs(f"{DST}/plugins/tls", exist_ok=True)
+shutil.copy2(f"{QT}/plugins/tls/libqopensslbackend.so", f"{DST}/plugins/tls/libqopensslbackend.so")
+
 # qml/: moduli interi dal target. Un "modulo" = cartella con qmldir.
 moduli = set()
 for dp, dn, fn in os.walk(f"{SRC}/qml"):

@@ -2242,47 +2242,32 @@ Window {
     // Nodi visibili per primi, poi quelli sotto, poi quelli sopra: chi legge vede
     // tradotto subito lo schermo che ha davanti.
     property string trLinguaSrc: ""      // bergamot/lingua.js, letto una volta
+    property string trPaginaSrc: ""      // bergamot/pagina.js (raccolta per blocchi, sostituzione, ripristino)
     function trLoadLingua(cb) {
-        if (trLinguaSrc.length) { cb(); return }
-        var x = new XMLHttpRequest()
-        x.open("GET", Qt.resolvedUrl("bergamot/lingua.js"))
-        x.onreadystatechange = function() {
-            if (x.readyState !== XMLHttpRequest.DONE) return
-            // senza il file si traduce lo stesso, fidandosi di <html lang>
-            trLinguaSrc = (x.responseText && x.responseText.indexOf("function rtLingua") >= 0)
-                        ? x.responseText : "function rtLingua(){return ''}"
-            cb()
+        if (trLinguaSrc.length && trPaginaSrc.length) { cb(); return }
+        function leggi(nome, segno, ripiego, fatto) {
+            var x = new XMLHttpRequest()
+            x.open("GET", Qt.resolvedUrl("bergamot/" + nome))
+            x.onreadystatechange = function() {
+                if (x.readyState !== XMLHttpRequest.DONE) return
+                fatto((x.responseText && x.responseText.indexOf(segno) >= 0) ? x.responseText : ripiego)
+            }
+            x.send()
         }
-        x.send()
+        // senza lingua.js si traduce lo stesso, fidandosi di <html lang>
+        leggi("lingua.js", "function rtLingua", "function rtLingua(){return ''}", function(t) {
+            trLinguaSrc = t
+            leggi("pagina.js", "__rtTrLib", "", function(t2) { trPaginaSrc = t2; cb() })
+        })
     }
-    function trCollectJs() { return "(function(){" + trLinguaSrc + "\n"
-        + "if(!document.body)return '{}';"
-        + "if(window.__rtTr)window.__rtTr.gen++;"
-        + "var SKIP={SCRIPT:1,STYLE:1,NOSCRIPT:1,TEXTAREA:1,CODE:1,PRE:1,KBD:1,SAMP:1,svg:1,SVG:1,MATH:1,SELECT:1,OPTION:1,TEMPLATE:1,IFRAME:1,CANVAS:1};"
-        + "var L=/\\p{L}/u,out=[],vh=innerHeight;"
-        + "var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){"
-        + "var t=n.nodeValue;if(!t||t.trim().length<2||!L.test(t))return 2;"
-        + "for(var e=n.parentElement;e;e=e.parentElement){if(SKIP[e.tagName]||e.isContentEditable"
-        + "||e.getAttribute('translate')==='no'||e.classList.contains('notranslate'))return 2;}return 1;}});"
-        + "var n;while((n=w.nextNode())&&out.length<6000){var r=n.parentElement.getBoundingClientRect();"
-        + "out.push({n:n,d:(r.bottom>=0&&r.top<=vh)?-1:(r.top>vh?r.top:1e7-r.bottom)});}"
-        + "out.sort(function(a,b){return a.d-b.d});"
-        + "var lang=(document.documentElement.lang||'').toLowerCase().split(/[-_]/)[0];"
-        + "window.__rtTr={nodes:out.map(function(o){return o.n}),orig:out.map(function(o){return o.n.nodeValue}),gen:1};"
-        + "var det='';try{det=rtLingua(window.__rtTr.orig.slice(0,400).join(' '))}catch(e){}"
-        + "return JSON.stringify({n:out.length,lang:lang,det:det});})()" }
-    function trBatchJs(i, max) {
-        return "(function(){var t=window.__rtTr;if(!t)return '[]';var a=[],c=0;"
-             + "for(var k=" + i + ";k<t.orig.length&&a.length<" + max + "&&c<1800;k++){var s=t.orig[k].trim();a.push(s);c+=s.length;}"
-             + "return JSON.stringify(a);})()"
-    }
-    function trApplyJs(i, texts) {
-        return "(function(a){var t=window.__rtTr;if(!t)return;"
-             + "for(var k=0;k<a.length;k++){var n=t.nodes[" + i + "+k],o=t.orig[" + i + "+k];if(!n||!a[k])continue;"
-             + "var m=o.match(/^(\\s*)[\\s\\S]*?(\\s*)$/);n.nodeValue=m[1]+a[k]+m[2];}})(" + JSON.stringify(texts) + ")"
-    }
-    readonly property string trRestoreJs: "(function(){var t=window.__rtTr;if(!t)return;"
-        + "for(var k=0;k<t.nodes.length;k++)t.nodes[k].nodeValue=t.orig[k];window.__rtTr=null;})()"
+    // La parte dentro la pagina sta in bergamot/pagina.js (window.__rtTrLib): si traduce
+    // un blocco intero alla volta (paragrafo, voce, titolo) in modalità HTML, perché nodo
+    // per nodo le frasi si spezzavano ai link e la traduzione veniva male.
+    function trCollectJs() { return "(function(){" + trLinguaSrc + "\n" + trPaginaSrc + "\n"
+        + "return window.__rtTrLib?window.__rtTrLib.collect(typeof rtLingua==='function'?rtLingua:null):'{}';})()" }
+    function trBatchJs(i) { return "window.__rtTrLib?window.__rtTrLib.batch(" + i + ",12,2000):'[]'" }
+    function trApplyJs(i, texts) { return "window.__rtTrLib&&window.__rtTrLib.apply(" + i + "," + JSON.stringify(texts) + ")" }
+    readonly property string trRestoreJs: "window.__rtTrLib&&window.__rtTrLib.restore()"
 
     function translatePage() {
         var v = currentView
@@ -2339,11 +2324,11 @@ Window {
     }
     function trRun(v, pairs, i, n) {
         try { if (!v || !v.rtTranslated || i >= n) { trBusy = false; return } } catch (e) { trBusy = false; return }
-        v.runJavaScript(trBatchJs(i, 40), function(res) {
+        v.runJavaScript(trBatchJs(i), function(res) {
             var texts = []
             try { texts = JSON.parse(res || "[]") } catch (e) {}
             if (!texts.length) { trBusy = false; return }
-            trEngine({ op: "translate", pairs: pairs, texts: texts }, function(r) {
+            trEngine({ op: "translate", html: true, pairs: pairs, texts: texts }, function(r) {
                 if (!r.ok) {
                     trBusy = false
                     toast.show(win.t("Traduzione interrotta: ", "Translation stopped: ") + r.err)
