@@ -43,6 +43,19 @@ class MEDIA_EXPORT DroidVideoDecoder : public VideoDecoder {
   // Il risultato e' calcolato una volta sola per processo.
   static bool PlatformSupported();
 
+  // ⭐ «Il CHIP sa decodificare questo codec a questa risoluzione?» (29 nov 2026)
+  // Serve a MediaCapabilities (powerEfficient) e alla lista dei profili HEVC.
+  // is_supported() di droidmedia ignora la risoluzione (sul POCO risponde 1
+  // anche a 16000x16000): a dire la verita' e' create_decoder(), che a 4K
+  // restituisce NULL. Quindi si crea e si distrugge un codec senza avviarlo
+  // (~50 ms sul POCO), una volta per codec e per fascia (1080p, 1440p, 4K,
+  // oltre), con il risultato in cache. ⚠️ BLOCCA: mai sul thread principale.
+  static bool IsHardwareConfigSupported(VideoCodec codec, int width, int height);
+
+  // Versione ECONOMICA per la sola presenza del codec (is_supported, ~0,3 ms,
+  // senza risoluzione): usabile ovunque, anche sul thread principale.
+  static bool IsHardwareCodecSupported(VideoCodec codec);
+
   DroidVideoDecoder();
   DroidVideoDecoder(const DroidVideoDecoder&) = delete;
   DroidVideoDecoder& operator=(const DroidVideoDecoder&) = delete;

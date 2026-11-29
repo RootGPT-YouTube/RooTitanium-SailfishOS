@@ -5,8 +5,10 @@
 
 #include <dlfcn.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <algorithm>
+#include <atomic>
 #include <iterator>
 
 #include "base/functional/bind.h"
@@ -234,6 +236,76 @@ bool DroidVideoDecoder::PlatformSupported() {
     return true;
   }();
   return supported;
+}
+
+namespace {
+// Fascia di risoluzione: le richieste di MediaCapabilities arrivano a decine
+// (YouTube ne fa 18 per video), ma al chip interessa solo il formato massimo.
+int FasciaRisoluzione(int width, int height) {
+  const int64_t area = static_cast<int64_t>(width) * height;
+  if (area <= 1920 * 1088) return 0;
+  if (area <= 2560 * 1440) return 1;
+  if (area <= 3840 * 2160) return 2;
+  return 3;
+}
+constexpr int kLatoFascia[4][2] = {
+    {1920, 1080}, {2560, 1440}, {3840, 2160}, {7680, 4320}};
+}  // namespace
+
+// static
+bool DroidVideoDecoder::IsHardwareCodecSupported(VideoCodec codec) {
+  if (!PlatformSupported()) {
+    return false;
+  }
+  const char* mime = AndroidMimeForCodec(codec);
+  if (!mime || !*mime) {
+    return false;
+  }
+  DroidMediaCodecMetaData meta;
+  memset(&meta, 0, sizeof(meta));
+  meta.type = mime;
+  meta.width = 1920;
+  meta.height = 1080;
+  meta.fps = 30;
+  meta.flags = static_cast<DroidMediaCodecFlags>(
+      DROID_MEDIA_CODEC_HW_ONLY | DROID_MEDIA_CODEC_NO_MEDIA_BUFFER);
+  return droid_media_codec_is_supported(&meta, /*encoder=*/false);
+}
+
+// static
+bool DroidVideoDecoder::IsHardwareConfigSupported(VideoCodec codec,
+                                                  int width,
+                                                  int height) {
+  if (!IsHardwareCodecSupported(codec)) {
+    return false;
+  }
+  const int fascia = FasciaRisoluzione(width, height);
+  // Cache per processo: 0 = non ancora chiesto, 1 = si', 2 = no.
+  static std::atomic<uint8_t> cache[static_cast<int>(VideoCodec::kMaxValue) + 1]
+                                   [4];
+  std::atomic<uint8_t>& voce = cache[static_cast<int>(codec)][fascia];
+  const uint8_t noto = voce.load();
+  if (noto) {
+    return noto == 1;
+  }
+  DroidMediaCodecDecoderMetaData meta;
+  memset(&meta, 0, sizeof(meta));
+  meta.parent.type = AndroidMimeForCodec(codec);
+  meta.parent.width = kLatoFascia[fascia][0];
+  meta.parent.height = kLatoFascia[fascia][1];
+  meta.parent.fps = 30;
+  meta.parent.flags = static_cast<DroidMediaCodecFlags>(
+      DROID_MEDIA_CODEC_HW_ONLY | DROID_MEDIA_CODEC_NO_MEDIA_BUFFER);
+  DroidMediaCodec* prova = droid_media_codec_create_decoder(&meta);
+  const bool si = prova != nullptr;
+  if (prova) {
+    droid_media_codec_destroy(prova);
+  }
+  voce.store(si ? 1 : 2);
+  LOG(INFO) << "droidmedia: " << GetCodecName(codec) << " fino a "
+            << kLatoFascia[fascia][0] << "x" << kLatoFascia[fascia][1]
+            << (si ? " in hardware" : " NON in hardware");
+  return si;
 }
 
 // static
@@ -687,6 +759,8 @@ void DroidVideoDecoder::OnDataAvailable(void* data, void* encoded_raw) {
 }
 
 void DroidVideoDecoder::DeliverFrameOnSequence(scoped_refptr<VideoFrame> frame) {
+  // Decodificato dal chip: lo dice allo storico delle prestazioni (29 nov).
+  frame->metadata().power_efficient = true;
   if (output_cb_) {
     output_cb_.Run(std::move(frame));
   }

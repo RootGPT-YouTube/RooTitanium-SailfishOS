@@ -110,6 +110,27 @@ fissa_ninja_interno() {
     fi
     [ "$con" -eq 0 ] && nota "ATTENZIONE: nessuna riga del ninja interno in $f (formato cambiato?)"
     nota "ninja interno: $con righe con -j$NINJA_INTERNO_J"
+    fissa_regen_gn
+}
+
+# --- rigenerazione di gn nel ninja interno (29 nov 2026) --------------------
+# gn scrive nella regola che rigenera il SUO build.ninja il proprio percorso
+# reale, cioè install/bin/gn.real (binario aarch64/armv7). Quella regola gira
+# sotto il qemu di sb2 e va in std::bad_alloc appena un BUILD.gn cambia (patch
+# 0312, libvpx). Va fatta passare dal wrapper install/bin/gn (qemu 10
+# dell'host) e con percorso ASSOLUTO: il wrapper deriva da $0 il percorso di
+# py-sb2.sh, e un percorso relativo cambia il testo di tutti i comandi in
+# toolchain.ninja → ninja vuole ricompilare l'intero motore (17.419 passi
+# invece di ~1.400, visto il 29 nov).
+fissa_regen_gn() {
+    local g=$BUILDDIR/install/bin/gn n
+    for n in "$BUILDDIR"/src/*/Release/*/build.ninja; do
+        [ -f "$n" ] || continue
+        if grep -q 'install/bin/gn\.real ' "$n"; then
+            sed -i -E "s#command = [^ ]*install/bin/gn\.real #command = $g #" "$n"
+            nota "rigenerazione gn: ${n#$BUILDDIR/} ora passa dal wrapper $g"
+        fi
+    done
 }
 if [ "$NINJA_INTERNO_J" != 0 ]; then
     fissa_ninja_interno || exit 1

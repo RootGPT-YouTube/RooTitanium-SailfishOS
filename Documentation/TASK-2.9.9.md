@@ -10,6 +10,13 @@ arch (`configure-6.140.sh`, `configure-armv7hl.sh`). Verificato il 28 nov:
 - `libQt6WebEngineCore.so.6.140.0` dentro `harbour-rootitanium-2.9.8-1.aarch64.rpm` contiene i
   decoder FFmpeg H.264, H.265/HEVC, AAC, MP3.
 
+⚠️ **CORREZIONE 29 nov** (screenshot drmsense.netlify.app su POCO e XA2): **HEVC NON è
+supportato.** La presenza del decoder HEVC dentro FFmpeg non conta: Chromium non lo usa mai in
+software e accetta HEVC (`hvc1`/`hev1`) solo se `enable_platform_hevc` è acceso e c'è un decoder
+di piattaforma che lo gestisce. Nel nostro motore non c'è né l'una né l'altra cosa. Utili davvero:
+H.264, AAC, MP3 (software), VP9 (anche in hardware via droidmedia), AV1 (software).
+Lavoro per averlo: `Documentation/TASK-hevc-droidmedia.md`.
+
 Da fare: solo rispondere (testo sotto). Eventuale prova su device:
 `MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"')` via CDP.
 
@@ -69,7 +76,7 @@ dei figli: verificare con CDP.
 
 A chi ha chiesto dei codec: Proprietary codecs are already in: RooTitanium's engine (Chromium 140) has been built
 with `proprietary_codecs` and the Chrome FFmpeg branding since the move to Qt WebEngine 6.140,
-so H.264, H.265/HEVC, AAC and MP3 play in software, on both aarch64 and armv7hl. VP9 is also
+so H.264, AAC and MP3 play in software, on both aarch64 and armv7hl. (Correction, 29 Nov: HEVC/H.265 is NOT supported — Chromium only accepts it with a platform hardware decoder, which RooTitanium does not wire up yet.) VP9 is also
 decoded by the phone's hardware where droidmedia supports it.
 
 A chi ha segnalato le strisce: Thanks, not known before. Your S7 edge has a Mali-T880 (Midgard) and Chromium's GPU

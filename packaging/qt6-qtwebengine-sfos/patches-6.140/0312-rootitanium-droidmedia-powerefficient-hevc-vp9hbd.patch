@@ -1,0 +1,101 @@
+diff --git a/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc b/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
+--- a/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
++++ b/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
+@@ -14,6 +14,11 @@
+ #include "base/metrics/histogram_macros.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "base/task/single_thread_task_runner.h"
++#include "base/task/thread_pool.h"
++#include "build/build_config.h"
++#if BUILDFLAG(IS_LINUX)
++#include "media/filters/droid_video_decoder.h"  // RooTitanium
++#endif
+ #include "media/base/media_switches.h"
+ #include "media/base/media_util.h"
+ #include "media/base/mime_util.h"
+@@ -1429,6 +1434,29 @@
+   DCHECK(UseGpuFactoriesForPowerEfficient(execution_context,
+                                           pending_cb->key_system_access));
+ 
++#if BUILDFLAG(IS_LINUX)
++  // RooTitanium (29 nov 2026): su SailfishOS il processo GPU non ha decoder
++  // video, quindi GpuVideoAcceleratorFactories risponde sempre «no» e ogni
++  // codec risultava powerEfficient=false — anche VP9, che droidmedia decodifica
++  // dal chip. Conseguenze misurate: YouTube a volte sceglieva AV1 in software;
++  // HEVC (codec non «builtin») veniva dichiarato non supportato del tutto.
++  // Chiediamo al device: la prova crea un codec (~50 ms), quindi su un thread
++  // di lavoro, con la risposta riportata qui sul thread principale.
++  {
++    const VideoConfiguration* rt_video = decoding_config->video();
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(&media::DroidVideoDecoder::IsHardwareConfigSupported,
++                       video_codec, static_cast<int>(rt_video->width()),
++                       static_cast<int>(rt_video->height())),
++        WTF::BindOnce(
++            [](MediaCapabilities* self, int id, media::VideoCodec codec,
++               bool hw) { self->OnGpuFactoriesSupport(id, hw, codec); },
++            WrapPersistent(this), callback_id, video_codec));
++    return;
++  }
++#endif  // BUILDFLAG(IS_LINUX)
++
+   media::GpuVideoAcceleratorFactories* gpu_factories =
+       Platform::Current()->GetGpuFactories();
+   if (!gpu_factories) {
+diff --git a/src/3rdparty/chromium/media/base/supported_types.cc b/src/3rdparty/chromium/media/base/supported_types.cc
+--- a/src/3rdparty/chromium/media/base/supported_types.cc
++++ b/src/3rdparty/chromium/media/base/supported_types.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "media/base/supported_types.h"
+ 
++#include "build/build_config.h"
++#if BUILDFLAG(IS_LINUX)
++#include "media/filters/droid_video_decoder.h"  // RooTitanium
++#endif
++
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/logging.h"
+@@ -240,8 +245,23 @@
+     return false;
+   }
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+-  return GetSupplementalDecoderVideoProfileCache()->IsProfileSupported(
+-      type.profile);
++  if (GetSupplementalDecoderVideoProfileCache()->IsProfileSupported(
++          type.profile)) {
++    return true;
++  }
++#if BUILDFLAG(IS_LINUX)
++  // RooTitanium (29 nov 2026): la lista dei profili arriva dal processo GPU,
++  // che su SailfishOS non ha decoder video: senza questo HEVC risultava
++  // «non supportato» anche dove il chip lo decodifica (POCO M4 Pro: 1440p,
++  // misurato con scratch/sonde/probe_hevc). Solo Main (8 bit): l'uscita a
++  // 10 bit del vendor non e' ancora provata. Nessun HEVC in software, mai.
++  if (type.profile == HEVCPROFILE_MAIN) {
++    static const bool rt_hevc_hw =
++        DroidVideoDecoder::IsHardwareCodecSupported(VideoCodec::kHEVC);
++    return rt_hevc_hw;
++  }
++#endif  // BUILDFLAG(IS_LINUX)
++  return false;
+ #else
+   return true;
+ #endif  // BUIDFLAG(PLATFORM_HAS_OPTIONAL_HEVC_DECODE_SUPPORT)
+diff --git a/src/3rdparty/chromium/third_party/libvpx/BUILD.gn b/src/3rdparty/chromium/third_party/libvpx/BUILD.gn
+--- a/src/3rdparty/chromium/third_party/libvpx/BUILD.gn
++++ b/src/3rdparty/chromium/third_party/libvpx/BUILD.gn
+@@ -26,7 +26,10 @@
+     cpu_arch_full = "x64"
+   }
+ } else if (current_cpu == "arm") {
+-  if (is_chromeos) {
++  # RooTitanium (29 nov 2026): anche SailfishOS armv7hl prende la variante
++  # highbd, cosi' VP9 Profile 2/3 (10/12 bit) va in software come su aarch64
++  # (lo XA2 di un utente li aveva barrati su drmsense, il Sailfish Browser no).
++  if (is_chromeos || is_linux) {
+     # ChromeOS gets highbd vp9 but other arm targets do not.
+     # TODO(thakis): ChromeOS no longer ships a 32-bit arm build, remove this.
+     cpu_arch_full = "arm-neon-highbd"
