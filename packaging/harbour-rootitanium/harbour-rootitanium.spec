@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    2.9.9
+Version:    2.9.10
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,15 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sun Nov 29 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.10-1
+- HEVC/H.265 videos now play, decoded by the phone's hardware where droidmedia
+  supports it (no software HEVC: phones without it still can't play HEVC)
+- Websites are now told which codecs the phone decodes in hardware
+  (MediaCapabilities powerEfficient): YouTube no longer picks AV1 in software
+  over VP9 in hardware
+- armv7hl: 10-bit and 12-bit VP9 (profiles 2 and 3) now supported in software
+- Correction to 2.9.9: HEVC was not supported there, despite the release notes
+
 * Sat Nov 28 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.9-1
 - New smooth animations (Settings, Smooth animations): menus and dialogs pop in,
   menu items and tabs slide in one after another, closing a tab shrinks its card,
