@@ -93,6 +93,20 @@ it lean.
 - Source: https://github.com/mozilla/readability (tag 0.6.0)
 - © 2010 Arc90 Inc, Mozilla and contributors
 
+**bergamot-translator** (Mozilla / Project Bergamot, npm `@browsermt/bergamot-translator` 0.4.9)
+- Role: on-device translation engine behind "Translate page" (WebAssembly build
+  of bergamot-translator/Marian), run in a hidden internal page; page text never
+  leaves the phone
+- License: MPL-2.0 — text bundled in `/home/rootitanium/bergamot/LICENSE-MPL-2.0.txt`
+- Distribution: **bundled** in `/home/rootitanium/bergamot/` (`translator-worker.js`,
+  `bergamot-translator-worker.js`, `bergamot-translator-worker.wasm`, unmodified;
+  the two lines that locate the wasm and glue files are rewritten in memory at
+  load time by RooTitanium's own `engine.html`)
+- Source: https://github.com/browsermt/bergamot-translator
+- Translation models (Firefox Translations, MPL-2.0) are **not bundled**: they are
+  downloaded on first use from Mozilla's public model storage
+  (https://github.com/mozilla/translations)
+
 **droidmedia** (Jolla Ltd.) — hardware video decoding
 - Role: reaches the phone's Android MediaCodec video decoder through libhybris;
   RooTitanium's decoder puts it in front of Chromium's software decoders and

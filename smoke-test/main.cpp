@@ -54,6 +54,15 @@
 #include <QtWebEngineCore/QWebEngineUrlRequestInfo>
 #include <QtWebEngineCore/qtwebenginecoreglobal.h>
 #include <QtWebEngineCore/QWebEngineCookieStore>
+// «Traduci pagina» (Bergamot): schema interno rtres:// + scaricamento dei modelli
+#include <QtWebEngineCore/QWebEngineUrlScheme>
+#include <QtWebEngineCore/QWebEngineUrlSchemeHandler>
+#include <QtWebEngineCore/QWebEngineUrlRequestJob>
+#include <QBuffer>
+#include <QSaveFile>
+#include <QNetworkAccessManager>
+#include <QNetworkRequest>
+#include <QNetworkReply>
 #include <QtWebEngineQuick/qquickwebengineprofile.h>
 #include <QtWebEngineCore/QWebEngineNotification>
 #include <QtWebEngineCore/QWebEnginePermission>
@@ -1212,6 +1221,66 @@ private:
 
 static void killTree(pid_t root);   // sotto, con gli helper /proc (task 2.5 #7)
 
+// ===================== «Traduci pagina»: schema rtres:// =====================
+// Serve al motore di traduzione (WebEngineView nascosta) i SUOI file:
+//   rtres://translator/<file>  → <bundle>/bergamot/   (engine.html, worker, wasm)
+//   rtres://models/<coppia>/<file> → cartella dati dell'app, translations/
+// Uno schema nostro e non file:// perché il motore usa fetch() e un Worker, che
+// Chromium nega alle pagine file://. Registrato «Local»: i siti non possono
+// caricarlo né leggerlo, solo le pagine del nostro schema.
+static QString rtTranslationsDir()
+{
+    // Path esplicito, come startupFlagsPath(): AppDataLocation dipende da argv[0]
+    return QDir::homePath() + QStringLiteral("/.local/share/harbour-rootitanium/translations");
+}
+
+// Un nome di file o una coppia: solo lettere, cifre, '-', '_', '.' e niente
+// «..». Tutto quello che arriva da QML o da un URL passa da qui.
+static bool rtNomeSicuro(const QString &s)
+{
+    static const QRegularExpression ok(QStringLiteral("^[A-Za-z0-9_][A-Za-z0-9_.-]{0,80}$"));
+    return ok.match(s).hasMatch() && !s.contains(QLatin1String(".."));
+}
+
+class RtResHandler : public QWebEngineUrlSchemeHandler
+{
+public:
+    explicit RtResHandler(const QString &bundleDir, QObject *parent = nullptr)
+        : QWebEngineUrlSchemeHandler(parent), m_bergamot(bundleDir + QStringLiteral("/bergamot")) {}
+
+    void requestStarted(QWebEngineUrlRequestJob *job) override
+    {
+        const QUrl u = job->requestUrl();
+        const QStringList parti = u.path().split(QLatin1Char('/'), Qt::SkipEmptyParts);
+        QString file;
+        if (u.host() == QLatin1String("translator") && parti.size() == 1 && rtNomeSicuro(parti[0]))
+            file = m_bergamot + QLatin1Char('/') + parti[0];
+        else if (u.host() == QLatin1String("models") && parti.size() == 2
+                 && rtNomeSicuro(parti[0]) && rtNomeSicuro(parti[1]))
+            file = rtTranslationsDir() + QLatin1Char('/') + parti[0] + QLatin1Char('/') + parti[1];
+        QFile f(file);
+        if (file.isEmpty() || !f.open(QIODevice::ReadOnly)) {
+            job->fail(QWebEngineUrlRequestJob::UrlNotFound);
+            return;
+        }
+        auto *buf = new QBuffer(job);
+        buf->setData(f.readAll());
+        buf->open(QIODevice::ReadOnly);
+        job->reply(tipo(file), buf);
+    }
+
+private:
+    static QByteArray tipo(const QString &f)
+    {
+        if (f.endsWith(QLatin1String(".html"))) return "text/html";
+        if (f.endsWith(QLatin1String(".js")))   return "text/javascript";
+        if (f.endsWith(QLatin1String(".wasm"))) return "application/wasm";
+        return "application/octet-stream";
+    }
+    QString m_bergamot;
+};
+static RtResHandler *g_rtres = nullptr;
+
 class NativeHelper : public QObject
 {
     Q_OBJECT
@@ -1404,6 +1473,9 @@ public:
         auto *p = qobject_cast<QQuickWebEngineProfile *>(profileObj);
         if (!p) { qWarning() << "rtNative.setupProfile: non è un WebEngineProfile"; return; }
         p->setUrlRequestInterceptor(new HeaderInterceptor(p));
+        // «Traduci pagina»: il motore vive su rtres:// (vedi RtResHandler)
+        if (g_rtres && !p->urlSchemeHandler("rtres"))
+            p->installUrlSchemeHandler("rtres", g_rtres);
         // notifiche dei siti (task 2.7 #1). L'incognito lo scarta present()
         if (g_notifier) g_notifier->attach(p);
 
@@ -1567,6 +1639,54 @@ public:
     // sicurezza: se lo spegnimento di Chromium si pianta, fra 5 s il processo
     // chiude comunque se stesso e i suoi figli. Su SFOS chiudere la cover non
     // basta a sapere che l'app e' morta davvero: qui lo e'.
+    // --- «Traduci pagina»: modelli Bergamot ---
+    // I modelli (26 MB per direzione) si scaricano alla prima traduzione nella
+    // cartella dati dell'app, MAI nel bundle e mai nella home visibile. Solo
+    // dal bucket di Mozilla: è l'unico indirizzo che il QML ha motivo di darci.
+    Q_INVOKABLE bool translationFileExists(const QString &pair, const QString &name) const
+    {
+        return rtNomeSicuro(pair) && rtNomeSicuro(name)
+               && QFileInfo(rtTranslationsDir() + QLatin1Char('/') + pair + QLatin1Char('/') + name).size() > 0;
+    }
+    Q_INVOKABLE void removeTranslationPair(const QString &pair)
+    {
+        if (rtNomeSicuro(pair)) QDir(rtTranslationsDir() + QLatin1Char('/') + pair).removeRecursively();
+    }
+    Q_INVOKABLE void fetchTranslationFile(const QString &url, const QString &pair, const QString &name)
+    {
+        const QUrl u(url);
+        if (u.scheme() != QLatin1String("https")
+            || u.host() != QLatin1String("storage.googleapis.com")
+            || !rtNomeSicuro(pair) || !rtNomeSicuro(name)) {
+            emit translationFileFetched(pair, name, false, QStringLiteral("indirizzo non ammesso"));
+            return;
+        }
+        if (!m_nam) m_nam = new QNetworkAccessManager(this);
+        const QString dir = rtTranslationsDir() + QLatin1Char('/') + pair;
+        QDir().mkpath(dir);
+        auto *out = new QSaveFile(dir + QLatin1Char('/') + name);
+        if (!out->open(QIODevice::WriteOnly)) {
+            delete out;
+            emit translationFileFetched(pair, name, false, QStringLiteral("non riesco a scrivere in ") + dir);
+            return;
+        }
+        QNetworkRequest rq(u);
+        rq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        QNetworkReply *r = m_nam->get(rq);
+        out->setParent(r);
+        connect(r, &QNetworkReply::readyRead, this, [r, out] { out->write(r->readAll()); });
+        connect(r, &QNetworkReply::downloadProgress, this, [this, pair, name](qint64 got, qint64 tot) {
+            emit translationFetchProgress(pair, name, got, tot);
+        });
+        connect(r, &QNetworkReply::finished, this, [this, r, out, pair, name] {
+            out->write(r->readAll());
+            const bool ok = r->error() == QNetworkReply::NoError && out->commit();
+            if (!ok) out->cancelWriting();
+            emit translationFileFetched(pair, name, ok, ok ? QString() : r->errorString());
+            r->deleteLater();
+        });
+    }
+
     Q_INVOKABLE void quitApp()
     {
         std::thread([] {
@@ -1576,6 +1696,10 @@ public:
         }).detach();
         QCoreApplication::quit();
     }
+
+signals:
+    void translationFileFetched(const QString &pair, const QString &name, bool ok, const QString &error);
+    void translationFetchProgress(const QString &pair, const QString &name, qint64 received, qint64 total);
 
 private:
     void pauseBlanking() { mceCall(QStringLiteral("req_display_blanking_pause")); }
@@ -1590,6 +1714,7 @@ private:
     }
 
     QTimer m_blankTimer;
+    QNetworkAccessManager *m_nam = nullptr;
     RtMaliitContainer *m_maliit = nullptr;
     bool m_keepDisplayOn = false;
 };
@@ -1772,6 +1897,15 @@ int main(int argc, char **argv)
     // GL condivisi. Senza, la texture che Chromium disegna non e' visibile dal
     // contesto di Qt e la pagina esce NERA (Mali senza dma_buf import, POCO).
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+    // «Traduci pagina»: lo schema va registrato prima che nasca il motore
+    {
+        QWebEngineUrlScheme s("rtres");
+        s.setSyntax(QWebEngineUrlScheme::Syntax::Host);
+        s.setFlags(QWebEngineUrlScheme::SecureScheme | QWebEngineUrlScheme::LocalScheme
+                   | QWebEngineUrlScheme::CorsEnabled | QWebEngineUrlScheme::FetchApiAllowed
+                   | QWebEngineUrlScheme::ContentSecurityPolicyIgnored);
+        QWebEngineUrlScheme::registerScheme(s);
+    }
     QtWebEngineQuick::initialize();
     QGuiApplication app(argc, argv);
 
@@ -1817,6 +1951,7 @@ int main(int argc, char **argv)
     // (/proc/self/exe), non da argv[0]: il launcher forgia argv[0] per farsi
     // riconoscere da lipstick, e cosi' il suo valore resta libero (task 2.5 #3).
     const QString base = QCoreApplication::applicationDirPath();
+    g_rtres = new RtResHandler(base, &app);   // «Traduci pagina» (rtres://)
 
     // URL da aprire passato dal chooser di sistema (.desktop: Exec=... %u): il
     // primo argomento http(s)/file — lipstick/libcontentaction lancia l'app con

@@ -674,6 +674,7 @@ Window {
     }
     function barShow() { barAutoHidden = false; barLastScrollY = 0 }
     property string cfgDlDir: "downloads"   // destinazione download (token in dlDirs)
+    property string cfgTrLang: ""           // «Traduci pagina»: lingua di arrivo ("" = di sistema)
     // cartelle standard SFOS (inglesi anche con lingua italiana, verificato sul
     // device); scelta chiusa: niente path liberi = niente dir inesistenti
     readonly property var dlDirs: ({
@@ -778,6 +779,7 @@ Window {
         cfgSearch       = kvGet("set_search", "duckduckgo")
         if (!engineFor(cfgSearch)) cfgSearch = "duckduckgo"
         cfgDlDir        = kvGet("set_dldir", "downloads")
+        cfgTrLang       = kvGet("set_trlang", "")
         if (!dlDirs[cfgDlDir]) cfgDlDir = "downloads"
         cfgReaderPx     = parseInt(kvGet("set_readerpx", "19")) || 19
         cfg3pCookies    = kvGet("set_3pcookies", "1") === "1"
@@ -804,6 +806,7 @@ Window {
         }
         if (k === "search")        { if (engineFor(v)) { cfgSearch = v; kvSet("set_search", v) } return }
         if (k === "dldir")         { if (dlDirs[v]) { cfgDlDir = v; kvSet("set_dldir", v) } return }
+        if (k === "trlang")        { cfgTrLang = (v === "sys") ? "" : v; kvSet("set_trlang", cfgTrLang); return }
         var on = v === "1"
         if (k === "js")            { cfgJs = on;        kvSet("set_js", v) }
         else if (k === "cookies")  { cfgCookies = on;   kvSet("set_cookies", v) }
@@ -1730,6 +1733,7 @@ Window {
         { t: "item", ic: "share",    l: win.t("Condividi", "Share"),                a: "share" },
         { t: "item", ic: "pdf",      l: win.t("Salva pagina come PDF", "Save page as PDF"), a: "pdf" },
         { t: "item", ic: "reader",   l: win.t("Modalità Lettura", "Reader Mode"),   a: "reader" },
+        { t: "item", ic: "translate", l: win.t("Traduci pagina", "Translate page"), a: "translate", toggle: true },
         { t: "sep" },
         { t: "item", ic: "desktop",  l: win.t("Versione desktop", "Desktop site"),   a: "desktop", toggle: true },
         { t: "item", ic: "rotate",   l: win.t("Ruota in orizzontale", "Rotate to landscape"), a: "rotate",  toggle: true },
@@ -1751,6 +1755,7 @@ Window {
         else if (a === "rotate") manualLandscape = !manualLandscape
         else if (a === "pdf") savePdf()
         else if (a === "reader") openReaderMode()
+        else if (a === "translate") translatePage()
         else if (a === "share") shareUrl()
         else if (a === "history") loadInternal(currentView, "history", historyHtml(), "https://history.local/")
         else if (a === "addbookmark") { if (currentView) bmAdd(currentView.url, currentView.title) }
@@ -2103,6 +2108,256 @@ Window {
             })
         })
     }
+    // ===================== TRADUCI PAGINA (Bergamot, sul telefono) =====================
+    // Traduzione LOCALE con i modelli di Firefox Translations (Mozilla, MPL-2.0):
+    // il testo della pagina non esce dal telefono. Pezzi:
+    //  - registro dei modelli di Mozilla (models.json), letto una volta per sessione;
+    //  - modelli (26 MB per direzione) scaricati da rtNative alla prima traduzione,
+    //    nella cartella dati dell'app;
+    //  - motore in una WebEngineView NASCOSTA su rtres://translator/engine.html
+    //    (trEngineLoader), mai dentro i siti;
+    //  - nella pagina solo raccolta e sostituzione dei nodi di testo, uno per uno
+    //    (Bergamot in modalità HTML sposta i tag: misurato sul PC il 29 nov).
+    // Tutti i modelli passano dall'inglese: it→de = it→en + en→de.
+    readonly property string trRegistryUrl: "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json"
+    readonly property var trLangs: [
+        ["it", "Italiano"], ["en", "English"], ["de", "Deutsch"], ["fr", "Français"],
+        ["es", "Español"], ["pt", "Português"], ["nl", "Nederlands"], ["pl", "Polski"],
+        ["cs", "Čeština"], ["sk", "Slovenčina"], ["sl", "Slovenščina"], ["hr", "Hrvatski"],
+        ["ro", "Română"], ["hu", "Magyar"], ["el", "Ελληνικά"], ["bg", "Български"],
+        ["ru", "Русский"], ["uk", "Українська"], ["sv", "Svenska"], ["da", "Dansk"],
+        ["nb", "Norsk bokmål"], ["fi", "Suomi"], ["et", "Eesti"], ["lt", "Lietuvių"],
+        ["lv", "Latviešu"], ["ca", "Català"], ["tr", "Türkçe"], ["ar", "العربية"],
+        ["he", "עברית"], ["fa", "فارسی"], ["hi", "हिन्दी"], ["id", "Bahasa Indonesia"],
+        ["vi", "Tiếng Việt"], ["th", "ไทย"], ["ja", "日本語"], ["ko", "한국어"],
+        ["zh", "中文（简体）"]
+    ]
+    property var trReg: null            // models.json di Mozilla
+    property bool trBusy: false
+    property bool trEngineReady: false
+    property int trSeq: 0
+    property var trPend: ({})           // id richiesta → callback
+    property var trCoda: []             // richieste arrivate prima che il motore fosse pronto
+    property var trDl: ({})             // "coppia/file" → callback dello scaricamento
+
+    function trLangName(c) {
+        for (var i = 0; i < trLangs.length; i++) if (trLangs[i][0] === c) return trLangs[i][1]
+        return c
+    }
+    // lingua di arrivo: quella scelta nelle Impostazioni, altrimenti quella di sistema
+    function trTarget() {
+        if (cfgTrLang) return cfgTrLang
+        var s = ("" + Qt.locale().name).split("_")[0].toLowerCase()
+        for (var i = 0; i < trLangs.length; i++) if (trLangs[i][0] === s) return s
+        return "en"
+    }
+    function trRegistry(cb) {
+        if (trReg) { cb(true); return }
+        var x = new XMLHttpRequest()
+        x.onreadystatechange = function() {
+            if (x.readyState !== XMLHttpRequest.DONE) return
+            try { trReg = JSON.parse(x.responseText).models; cb(true) } catch (e) { cb(false) }
+        }
+        x.open("GET", trRegistryUrl); x.send()
+    }
+    // la variante pubblicata per Android se c'è (più leggera), altrimenti una «Release»
+    function trPick(pair) {
+        var vs = (trReg && trReg[pair]) || [], best = null
+        for (var i = 0; i < vs.length; i++) {
+            var st = "" + (vs[i].releaseStatus || "")
+            if (st.indexOf("Release") !== 0) continue
+            if (st.indexOf("Android") >= 0) { best = vs[i]; break }
+            if (!best || st === "Release") best = vs[i]
+        }
+        if (!best) return null
+        var base = "https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/"
+        var f = best.files, files = [], vocabs = []
+        files.push([base + f.model.path, "model.bin.gz"])
+        files.push([base + f.lexicalShortlist.path, "lex.bin.gz"])
+        if (f.vocab) { files.push([base + f.vocab.path, "vocab.spm.gz"]); vocabs.push("vocab.spm.gz") }
+        else {
+            files.push([base + f.srcVocab.path, "srcvocab.spm.gz"]); vocabs.push("srcvocab.spm.gz")
+            files.push([base + f.trgVocab.path, "trgvocab.spm.gz"]); vocabs.push("trgvocab.spm.gz")
+        }
+        return { pair: pair, hash: f.model.uncompressedHash || "", files: files, vocabs: vocabs,
+                 mb: Math.round((f.model.uncompressedSize || 0) / 1e6) }
+    }
+    // scarica i file mancanti (o tutti, se Mozilla ha pubblicato un modello nuovo)
+    function trEnsureModels(specs, cb) {
+        var todo = []
+        specs.forEach(function(s) {
+            var nuovo = kvGet("tr_hash_" + s.pair, "") !== s.hash
+            s.files.forEach(function(fl) {
+                if (nuovo || !rtNative.translationFileExists(s.pair, fl[1])) todo.push([s, fl[0], fl[1]])
+            })
+        })
+        if (!todo.length) { cb(true, ""); return }
+        var nomi = specs.filter(function(s) { return todo.some(function(t) { return t[0] === s }) })
+                        .map(function(s) { return s.pair.replace("-", "→") }).join(", ")
+        toast.show(win.t("Scarico il traduttore " + nomi + " (una volta sola, ~26 MB per direzione)…",
+                         "Downloading the translator " + nomi + " (once, ~26 MB per direction)…"))
+        function passo(i) {
+            if (i >= todo.length) {
+                specs.forEach(function(s) { kvSet("tr_hash_" + s.pair, s.hash) })
+                cb(true, ""); return
+            }
+            var t = todo[i]
+            var d = trDl; d[t[0].pair + "/" + t[2]] = function(ok, err) {
+                if (!ok) { rtNative.removeTranslationPair(t[0].pair); kvSet("tr_hash_" + t[0].pair, ""); cb(false, err); return }
+                passo(i + 1)
+            }
+            trDl = d
+            rtNative.fetchTranslationFile(t[1], t[0].pair, t[2])
+        }
+        passo(0)
+    }
+    // richiesta al motore nascosto (lo crea alla prima)
+    function trEngine(req, cb) {
+        req.id = ++trSeq
+        var p = trPend; p[req.id] = cb; trPend = p
+        if (!trEngineReady) {
+            var c = trCoda; c.push(req); trCoda = c
+            trEngineLoader.active = true
+            return
+        }
+        trEngineLoader.item.runJavaScript("rtTr.req(" + JSON.stringify(req) + ")")
+    }
+    function trEngineMsg(m) {
+        var o = null
+        try { o = JSON.parse(m) } catch (e) { return }
+        if (o.ev === "pronto") {
+            trEngineReady = true
+            var c = trCoda; trCoda = []
+            c.forEach(function(r) { trEngineLoader.item.runJavaScript("rtTr.req(" + JSON.stringify(r) + ")") })
+            return
+        }
+        if (o.ev === "worker-error") { console.warn("[tr] worker: " + o.msg); return }
+        var cb = trPend[o.id]
+        if (!cb) return
+        var p = trPend; delete p[o.id]; trPend = p
+        cb(o)
+    }
+
+    // --- lato pagina: raccolta, blocchi, sostituzione, ripristino ---
+    // Nodi visibili per primi, poi quelli sotto, poi quelli sopra: chi legge vede
+    // tradotto subito lo schermo che ha davanti.
+    property string trLinguaSrc: ""      // bergamot/lingua.js, letto una volta
+    function trLoadLingua(cb) {
+        if (trLinguaSrc.length) { cb(); return }
+        var x = new XMLHttpRequest()
+        x.open("GET", Qt.resolvedUrl("bergamot/lingua.js"))
+        x.onreadystatechange = function() {
+            if (x.readyState !== XMLHttpRequest.DONE) return
+            // senza il file si traduce lo stesso, fidandosi di <html lang>
+            trLinguaSrc = (x.responseText && x.responseText.indexOf("function rtLingua") >= 0)
+                        ? x.responseText : "function rtLingua(){return ''}"
+            cb()
+        }
+        x.send()
+    }
+    function trCollectJs() { return "(function(){" + trLinguaSrc + "\n"
+        + "if(!document.body)return '{}';"
+        + "if(window.__rtTr)window.__rtTr.gen++;"
+        + "var SKIP={SCRIPT:1,STYLE:1,NOSCRIPT:1,TEXTAREA:1,CODE:1,PRE:1,KBD:1,SAMP:1,svg:1,SVG:1,MATH:1,SELECT:1,OPTION:1,TEMPLATE:1,IFRAME:1,CANVAS:1};"
+        + "var L=/\\p{L}/u,out=[],vh=innerHeight;"
+        + "var w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:function(n){"
+        + "var t=n.nodeValue;if(!t||t.trim().length<2||!L.test(t))return 2;"
+        + "for(var e=n.parentElement;e;e=e.parentElement){if(SKIP[e.tagName]||e.isContentEditable"
+        + "||e.getAttribute('translate')==='no'||e.classList.contains('notranslate'))return 2;}return 1;}});"
+        + "var n;while((n=w.nextNode())&&out.length<6000){var r=n.parentElement.getBoundingClientRect();"
+        + "out.push({n:n,d:(r.bottom>=0&&r.top<=vh)?-1:(r.top>vh?r.top:1e7-r.bottom)});}"
+        + "out.sort(function(a,b){return a.d-b.d});"
+        + "var lang=(document.documentElement.lang||'').toLowerCase().split(/[-_]/)[0];"
+        + "window.__rtTr={nodes:out.map(function(o){return o.n}),orig:out.map(function(o){return o.n.nodeValue}),gen:1};"
+        + "var det='';try{det=rtLingua(window.__rtTr.orig.slice(0,400).join(' '))}catch(e){}"
+        + "return JSON.stringify({n:out.length,lang:lang,det:det});})()" }
+    function trBatchJs(i, max) {
+        return "(function(){var t=window.__rtTr;if(!t)return '[]';var a=[],c=0;"
+             + "for(var k=" + i + ";k<t.orig.length&&a.length<" + max + "&&c<1800;k++){var s=t.orig[k].trim();a.push(s);c+=s.length;}"
+             + "return JSON.stringify(a);})()"
+    }
+    function trApplyJs(i, texts) {
+        return "(function(a){var t=window.__rtTr;if(!t)return;"
+             + "for(var k=0;k<a.length;k++){var n=t.nodes[" + i + "+k],o=t.orig[" + i + "+k];if(!n||!a[k])continue;"
+             + "var m=o.match(/^(\\s*)[\\s\\S]*?(\\s*)$/);n.nodeValue=m[1]+a[k]+m[2];}})(" + JSON.stringify(texts) + ")"
+    }
+    readonly property string trRestoreJs: "(function(){var t=window.__rtTr;if(!t)return;"
+        + "for(var k=0;k<t.nodes.length;k++)t.nodes[k].nodeValue=t.orig[k];window.__rtTr=null;})()"
+
+    function translatePage() {
+        var v = currentView
+        if (!v || v.localPage) { toast.show(win.t("Qui non c'è niente da tradurre", "Nothing to translate here")); return }
+        if (v.rtTranslated) {
+            v.rtTranslated = false
+            v.runJavaScript(trRestoreJs)
+            toast.show(win.t("Pagina originale", "Original page"))
+            return
+        }
+        if (trBusy) { toast.show(win.t("Sto già traducendo una pagina", "Already translating a page")); return }
+        if (typeof rtNative === "undefined" || !rtNative.fetchTranslationFile) {
+            toast.show(win.t("Traduzione non disponibile in questa versione", "Translation not available in this version")); return
+        }
+        trBusy = true
+        trLoadLingua(function() { v.runJavaScript(trCollectJs(), function(res) {
+            var info = {}
+            try { info = JSON.parse(res || "{}") } catch (e) {}
+            if (!info.n) { trBusy = false; toast.show(win.t("Nessun testo da tradurre", "No text to translate")); return }
+            var tgt = trTarget()
+            // lingua dichiarata dalla pagina (<html lang>); se manca la si riconosce
+            // dal testo, e il testo vince anche su un «en» messo per abitudine
+            // dal modello del sito. Senza indizi si prova dall'inglese.
+            var src = info.lang
+            if (!src) src = info.det || "en"
+            else if (src === "en" && info.det && info.det !== "en") src = info.det
+            if (src === "nn" || src === "no") src = "nb"
+            if (src === tgt) {
+                trBusy = false; v.runJavaScript(trRestoreJs)
+                toast.show(win.t("La pagina è già in " + trLangName(tgt), "The page is already in " + trLangName(tgt)))
+                return
+            }
+            trRegistry(function(ok) {
+                if (!ok) { trBusy = false; toast.show(win.t("Elenco dei traduttori non raggiungibile: serve la rete la prima volta", "Translator list unreachable: a connection is needed the first time")); return }
+                var pairs = []
+                if (src !== "en") pairs.push(src + "-en")
+                if (tgt !== "en") pairs.push("en-" + tgt)
+                var specs = pairs.map(trPick)
+                if (specs.some(function(s) { return !s })) {
+                    trBusy = false
+                    toast.show(win.t("Traduzione " + trLangName(src) + " → " + trLangName(tgt) + " non disponibile",
+                                     "Translation " + trLangName(src) + " → " + trLangName(tgt) + " not available"))
+                    return
+                }
+                trEnsureModels(specs, function(ok2, err) {
+                    if (!ok2) { trBusy = false; toast.show(win.t("Scaricamento del traduttore non riuscito: ", "Translator download failed: ") + err); return }
+                    v.rtTranslated = true
+                    toast.show(win.t("Traduco la pagina (" + trLangName(src) + " → " + trLangName(tgt) + ")…",
+                                     "Translating the page (" + trLangName(src) + " → " + trLangName(tgt) + ")…"))
+                    trRun(v, specs.map(function(s) { return { pair: s.pair, hash: s.hash, vocabs: s.vocabs } }), 0, info.n)
+                })
+            })
+        }) })
+    }
+    function trRun(v, pairs, i, n) {
+        try { if (!v || !v.rtTranslated || i >= n) { trBusy = false; return } } catch (e) { trBusy = false; return }
+        v.runJavaScript(trBatchJs(i, 40), function(res) {
+            var texts = []
+            try { texts = JSON.parse(res || "[]") } catch (e) {}
+            if (!texts.length) { trBusy = false; return }
+            trEngine({ op: "translate", pairs: pairs, texts: texts }, function(r) {
+                if (!r.ok) {
+                    trBusy = false
+                    toast.show(win.t("Traduzione interrotta: ", "Translation stopped: ") + r.err)
+                    return
+                }
+                try {
+                    if (!v.rtTranslated) { trBusy = false; return }
+                    v.runJavaScript(trApplyJs(i, r.out.texts))
+                } catch (e) { trBusy = false; return }
+                trRun(v, pairs, i + texts.length, n)
+            })
+        })
+    }
+
     function readerHtml() {
         var a = readerArt || { t: "", b: "", s: "", c: "" }
         var host = ("" + readerUrl).replace(/^[a-z]+:\/\//i, "").replace(/\/.*$/, "")
@@ -2573,7 +2828,7 @@ ${body}
     // (task 1.4). Ritorna "" per le chiavi che devono comunque ricaricare
     // (uitheme ricolora tutta la pagina; cleardata/sethome cambiano struttura).
     function settingsLiveJs(k, v) {
-        if (k === "search" || k === "dldir") {   // radio: sposta il pallino nel gruppo
+        if (k === "search" || k === "dldir" || k === "trlang") {   // radio: sposta il pallino nel gruppo
             return "(function(){var g=document.querySelectorAll('.rg_" + k + "');"
                  + "for(var i=0;i<g.length;i++)g[i].classList.remove('on');"
                  + "var a=document.getElementById('rad_" + k + "_" + v + "');"
@@ -2618,6 +2873,15 @@ ${body}
                  + '<span class="rad rg_dldir' + (on ? ' on' : '') + '"></span>'
                  + '<span class="sbody"><span class="st">' + dlDirs[k].n + '</span>'
                  + '<span class="sd">' + dlDirs[k].p.replace("/home/defaultuser", "~") + '</span></span></a>'
+        }).join("")
+        // «Traduci pagina»: lingua di arrivo (sistema + elenco)
+        var sysName = trLangName((function() { var c = ("" + Qt.locale().name).split("_")[0].toLowerCase();
+            for (var i = 0; i < trLangs.length; i++) if (trLangs[i][0] === c) return c; return "en" })())
+        var trRows = [["sys", win.t("Lingua di sistema", "System language") + " (" + sysName + ")"]].concat(trLangs).map(function(l) {
+            var on = (l[0] === "sys") ? !cfgTrLang : cfgTrLang === l[0]
+            return '<a class="srow" id="rad_trlang_' + l[0] + '" href="https://settings.local/set?k=trlang&v=' + l[0] + '">'
+                 + '<span class="rad rg_trlang' + (on ? ' on' : '') + '"></span>'
+                 + '<span class="sbody"><span class="st">' + l[1] + '</span></span></a>'
         }).join("")
         var clearRow = settingsClearArm
             ? '<div class="srow"><span class="sbody"><span class="st" style="color:var(--danger)">' + win.t("Pulire i dati di navigazione?", "Clear browsing data?") + '</span>'
@@ -2685,6 +2949,9 @@ ${clearRow}
 <h2>${win.t("Notifiche push dei siti", "Site push notifications")}</h2>
 ${sToggle("pushsites", cfgPushSites, win.t("Notifiche push dei siti (BETA)", "Site push notifications (BETA)"), pushStatusText())}
 <a class="srow" href="https://pushhelp.local/"><span class="sbody"><span class="st">${win.t("Istruzioni", "Instructions")}</span><span class="sd">${win.t("Cosa serve (Foghorn), come attivarle e come provarle", "What you need (Foghorn), how to turn them on and test them")}</span></span><span class="chev">›</span></a>
+<h2>${win.t("Lingua di traduzione", "Translation language")}</h2>
+<div class="sd" style="padding:4px 2px 6px">${win.t("«Traduci pagina» nel menù ⋮ traduce in questa lingua, sul telefono: il testo non esce dal dispositivo. Il traduttore per ogni lingua si scarica la prima volta (~26 MB per direzione).", "“Translate page” in the ⋮ menu translates into this language on the phone: the text never leaves the device. Each language's translator is downloaded the first time (~26 MB per direction).")}</div>
+${trRows}
 <h2>${win.t("Download — Destinazione", "Downloads — Location")}</h2>
 ${dldirs}
 <h2>${win.t("Tema dell'app", "App theme")}</h2>
@@ -4215,6 +4482,8 @@ ${histCss}
                     // proprietà url (niente urlChanged, verificato su 6.8.3),
                     // quindi lo stato va tracciato a parte. "" = pagina web vera.
                     property string localPage: ""
+                    // «Traduci pagina»: la pagina mostrata è tradotta (pallino nel menù)
+                    property bool rtTranslated: false
                     // renderer ucciso (vedi win.renderRecover)
                     property bool renderDead: false
                     property real renderRecoverAt: 0
@@ -4344,6 +4613,7 @@ ${histCss}
                     onWindowCloseRequested: if (win.adoptPopup === webView) { var cv = webView; Qt.callLater(function() { win.closeAdopted(cv) }) }
                     // pagine caricate mentre siamo già in landscape: sincronizza lo spoof
                     onLoadingChanged: function(li) {
+                        if (li.status === WebEngineView.LoadStartedStatus) rtTranslated = false
                         shownUrl = "" + url
                         fixZoom()
                         // ogni pagina nuova parte con la barra visibile (task 2.6 #5):
@@ -4591,6 +4861,39 @@ ${histCss}
         }
     }
 
+    // ===================== «Traduci pagina»: motore nascosto =====================
+    // Nasce alla prima traduzione e poi resta (modelli già in memoria per le
+    // pagine successive). Non è una scheda: niente lifecycle, niente barra.
+    Loader {
+        id: trEngineLoader
+        active: false
+        sourceComponent: WebEngineView {
+            width: 1; height: 1; visible: false
+            profile: normalProfile
+            url: "rtres://translator/engine.html"
+            onLoadingChanged: function(li) {
+                if (li.status === WebEngineView.LoadFailedStatus) {
+                    win.trBusy = false
+                    toast.show(win.t("Motore di traduzione non trovato nel bundle", "Translation engine missing from the bundle"))
+                }
+            }
+            onJavaScriptConsoleMessage: function(level, message, lineNumber, sourceID) {
+                if (message.indexOf("RTTR ") === 0) { win.trEngineMsg(message.substring(5)); return }
+                if (level >= WebEngineView.WarningMessageLevel) console.warn("[tr] " + sourceID + ":" + lineNumber + " " + message)
+            }
+        }
+    }
+    Connections {
+        target: typeof rtNative !== "undefined" ? rtNative : null
+        ignoreUnknownSignals: true
+        function onTranslationFileFetched(pair, name, ok, err) {
+            var k = pair + "/" + name, cb = win.trDl[k]
+            if (!cb) return
+            var d = win.trDl; delete d[k]; win.trDl = d
+            cb(ok, err)
+        }
+    }
+
     Component {
         id: sepComp
         Item { height: 13 * win.u
@@ -4624,7 +4927,9 @@ ${histCss}
                 anchors.verticalCenter: parent.verticalCenter; text: entry ? entry.l : ""; color: win.pal.fg; font.pixelSize: 21*win.u; elide: Text.ElideRight }
             Rectangle { id: toggleDot; anchors.right: parent.right; anchors.rightMargin: 22*win.u; anchors.verticalCenter: parent.verticalCenter
                 width: 16*win.u; height: 16*win.u; radius: width/2; visible: entry && entry.toggle === true
-                color: (entry && entry.a === "rotate" ? win.manualLandscape : win.desktopMode) ? "#4ea866" : "transparent"
+                color: (entry && entry.a === "rotate" ? win.manualLandscape
+                        : entry && entry.a === "translate" ? (win.currentView !== null && win.currentView.rtTranslated === true)
+                        : win.desktopMode) ? "#4ea866" : "transparent"
                 border.color: win.pal.muted; border.width: 2*win.u }
             MouseArea { id: rma; anchors.fill: parent; onClicked: win.doAction(entry.a) }
         }
@@ -4952,6 +5257,15 @@ ${histCss}
                 ctx.beginPath(); ctx.moveTo(s*0.18,s*0.46); ctx.lineTo(s*0.82,s*0.46); ctx.stroke()
                 ctx.beginPath(); ctx.moveTo(s*0.18,s*0.62); ctx.lineTo(s*0.82,s*0.62); ctx.stroke()
                 ctx.beginPath(); ctx.moveTo(s*0.18,s*0.78); ctx.lineTo(s*0.58,s*0.78); ctx.stroke()
+            } else if (k === "translate") {
+                // due fumetti: «A» e un ideogramma stilizzato
+                rrect(s*0.10,s*0.14,s*0.48,s*0.40,s*0.07); ctx.stroke()
+                ctx.beginPath(); ctx.moveTo(s*0.22,s*0.46); ctx.lineTo(s*0.34,s*0.22); ctx.lineTo(s*0.46,s*0.46)
+                ctx.moveTo(s*0.27,s*0.38); ctx.lineTo(s*0.41,s*0.38); ctx.stroke()
+                rrect(s*0.44,s*0.46,s*0.46,s*0.40,s*0.07); ctx.stroke()
+                ctx.beginPath(); ctx.moveTo(s*0.54,s*0.58); ctx.lineTo(s*0.80,s*0.58)
+                ctx.moveTo(s*0.67,s*0.54); ctx.lineTo(s*0.67,s*0.78)
+                ctx.moveTo(s*0.56,s*0.76); ctx.lineTo(s*0.78,s*0.66); ctx.stroke()
             } else if (k === "folder") {
                 ctx.beginPath(); ctx.moveTo(s*0.16,s*0.30); ctx.lineTo(s*0.42,s*0.30); ctx.lineTo(s*0.50,s*0.40); ctx.lineTo(s*0.84,s*0.40)
                 ctx.arcTo(s*0.86,s*0.40,s*0.86,s*0.46,s*0.04); ctx.lineTo(s*0.86,s*0.72); ctx.arcTo(s*0.86,s*0.76,s*0.82,s*0.76,s*0.04)

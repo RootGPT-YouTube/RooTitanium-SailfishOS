@@ -78,6 +78,9 @@ for e in os.listdir(SRC):
     s = f"{SRC}/{e}"
     (shutil.copytree if os.path.isdir(s) and not os.path.islink(s) else shutil.copy2)(s, f"{DST}/{e}")
 shutil.copy2(a.smoke, f"{DST}/webengine-smoke")
+# «Traduci pagina»: motore Bergamot (MPL-2.0) + engine.html, serviti da rtres://
+if os.path.isdir(f"{R}/smoke-test/bergamot"):
+    shutil.copytree(f"{R}/smoke-test/bergamot", f"{DST}/bergamot", dirs_exist_ok=True)
 
 # lib/: non-Qt dal bundle 2.x, Qt dal target
 os.makedirs(f"{DST}/lib")
