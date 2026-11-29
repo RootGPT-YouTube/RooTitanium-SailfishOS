@@ -99,3 +99,25 @@ Inventario statico di tutto `js/` di uBO Lite, confrontato col motore:
 
 → P3 = `permissions` + `scripting` + `tabs` completo + `action` (anche solo icona/badge) +
 `windows`/`commands` minimi. Il popup (`popup.html`) oggi resta vuoto: dipende da `tabs.query`.
+
+### ✅ P1+P2 fatti: patch 0313 (29 nov sera, commit 327dff3)
+Sei difetti di QtWebEngine, trovati uno dopo l'altro sul POCO (gdb + righe di diagnostica
+temporanee, poi tolte):
+1. `ExtensionPrefs` ricreato al cambio di PrefService → SIGSEGV all'attivazione (profilo QML).
+2. `RulesMonitorService`/`WebRequestAPI` mai registrati (e registrarli PRIMA di
+   `ExtensionsBrowserClient::Init()` = CHECK su `ExtensionsAPIClient`, SIGTRAP all'avvio).
+3. Qt non chiama `CreateBrowserContextServices`: i servizi nascevano dopo il caricamento delle
+   estensioni e non ne vedevano i ruleset → creati in `ProfileQt` insieme al profilo.
+4. La rete non passava dal proxy di WebRequest → `WillCreateURLLoaderFactory` lo inserisce.
+5. Il loader di Qt non indicizzava i ruleset → niente checksum → `kErrorChecksumNotFound`.
+6. `ExtensionsClientQt::IsBlocklistUpdateURL` = sempre `true` → `HideRequest` nascondeva alle
+   estensioni OGNI richiesta (`blk=1` nella diagnostica).
+
+**Collaudo (POCO, profilo normale, aarch64):**
+- mini estensione MV3 a una regola: doubleclick BLOCCATO, google-analytics e Wikipedia passano.
+- **uBlock Origin Lite 2026.1127.1828 non modificato**: attivazione ~24 s la prima volta
+  (indicizza 13,5 MB di regole in `_metadata/`); Facebook, Criteo, Taboola BLOCCATI;
+  doubleclick/googlesyndication/google-analytics/googletagmanager REINDIRIZZATI ai suoi script
+  sostitutivi (`web_accessible_resources/…`, visto via CDP), come in Chrome; Wikipedia passa.
+  Il suo service worker cade ancora su `chrome.permissions` (P3), quindi niente popup né
+  impostazioni, ma il blocco di rete con i ruleset di default funziona già.
