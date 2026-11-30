@@ -212,5 +212,30 @@ registrate da sole da `function_registration`) + `source_set` e dep in quel BUIL
     badge (testo/colori), popup, enable/disable/isEnabled per scheda; `setIcon` accettata
     senza effetto (niente barra), `openPopup` = errore (il popup lo aprirà l'interfaccia di
     RooTitanium da `QWebEngineExtensionInfo::actionPopupUrl`), `getUserSettings` = sul toolbar.
-- Prossimo: interfaccia in RooTitanium (lista estensioni, popup di uBO Lite in una vista che
-  NON conti come scheda: view type `kExtensionPopup`), eventi `tabs.on*`, `windows.create`.
+- **30 nov — interfaccia in RooTitanium ✅** (`smoke-test/test.qml`, decisione utente: voce nel
+  menù ⋮ + foglio dal basso come i `<select>`).
+  - Menù ⋮ → «Estensioni» (icona puzzle): elenco (componenti di Qt nascosti: visore PDF,
+    Hangouts), interruttore acceso/spento, tocco = pannello dell'estensione, pressione lunga =
+    rimuovi (con conferma), «＋ Aggiungi estensione (.zip)…» col selettore di file dell'app
+    (ora anche a callback: `openFilePickerFor`). Installazione con `installExtension`: Qt la
+    copia nella cartella del profilo (`~/.rootitanium/Extensions`), mai nella home.
+  - Avvio: Qt cerca le installate nel costruttore di `ExtensionManager`, quando il profilo QML
+    è ancora in memoria (percorso vuoto → elencava la CARTELLA CORRENTE, `/home/rootitanium`,
+    provando a caricarne le sottocartelle): protetto nel motore; le carica il QML appena
+    `installPath` è valido. ⚠️ `FolderListModel` con folder vuoto parte dalla cartella di lavoro.
+  - Qt carica le estensioni sempre spente: quali accendere lo ricorda il QML (kv `ext_on`).
+  - Pannello: `WebEngineView` sul profilo normale in un foglio al 75%, zoom come le schede
+    (`wantZoom`), si chiude con `window.close()`, «Chiudi», tocco fuori o cambio di scheda; i suoi
+    link «nuova scheda» aprono una scheda vera. Il motore NON lo conta come scheda (riconosciuto
+    dall'URL = popup dell'azione) → `tabs.query({active})` del pannello trova la pagina.
+  - Motore, nello stesso giro: `runtime.openOptionsPage` (Qt rispondeva sempre false) → apre le
+    opzioni in una nuova scheda; lingua delle estensioni (`extension_l10n_util::SetProcessLocale`
+    mai chiamato da Qt → tutto in inglese); ⭐ SIGSEGV ALLA CHIUSURA dell'app (c'era dalla 0313):
+    `WebRequestAPI::Shutdown()` chiede `WebRequestEventRouter::Get()`, mai nato sul profilo senza
+    uso (incognito) e non creabile durante lo spegnimento → nullptr. Ora il router nasce col
+    profilo. Lo nascondeva il fatto che nei collaudi chiudevo l'app con un segnale.
+  - Collaudo POCO (tocchi sintetici): installazione di uBO Lite da zip, pannello in italiano su
+    ilmeteo.it con la scheda giusta, «Apri il cruscotto» → scheda nuova, riavvio = ancora
+    installata e accesa, accesa: Facebook/Criteo BLOCCATI, spenta: passano; chiusura col gesto
+    senza crash.
+- Prossimo: eventi `tabs.on*`, `windows.create` (uBO Lite lo usa per il report), poi RPM 3.0.

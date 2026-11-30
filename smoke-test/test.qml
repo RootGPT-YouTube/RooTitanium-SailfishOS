@@ -1734,6 +1734,7 @@ Window {
         { t: "item", ic: "pdf",      l: win.t("Salva pagina come PDF", "Save page as PDF"), a: "pdf" },
         { t: "item", ic: "reader",   l: win.t("Modalità Lettura", "Reader Mode"),   a: "reader" },
         { t: "item", ic: "translate", l: win.t("Traduci pagina", "Translate page"), a: "translate", toggle: true },
+        { t: "item", ic: "puzzle",   l: win.t("Estensioni", "Extensions"),          a: "extensions" },
         { t: "sep" },
         { t: "item", ic: "desktop",  l: win.t("Versione desktop", "Desktop site"),   a: "desktop", toggle: true },
         { t: "item", ic: "rotate",   l: win.t("Ruota in orizzontale", "Rotate to landscape"), a: "rotate",  toggle: true },
@@ -1756,6 +1757,7 @@ Window {
         else if (a === "pdf") savePdf()
         else if (a === "reader") openReaderMode()
         else if (a === "translate") translatePage()
+        else if (a === "extensions") extOpenSheet()
         else if (a === "share") shareUrl()
         else if (a === "history") loadInternal(currentView, "history", historyHtml(), "https://history.local/")
         else if (a === "addbookmark") { if (currentView) bmAdd(currentView.url, currentView.title) }
@@ -2027,7 +2029,21 @@ Window {
         filePicker.open = true
     }
     // accetta: la selezione multipla accumula, quella singola chiude subito
+    // RooTitanium 3.0: lo stesso selettore anche per l'app (es. «Aggiungi estensione»):
+    // fileCb riceve l'URL file:// scelto, oppure "" se annullato
+    property var fileCb: null
+    function openFilePickerFor(cb) {
+        fileReq = null
+        fileCb = cb
+        filePicker.multi = false
+        filePicker.chosen = []
+        sdModel.folder = "file:///run/media"
+        sdModel.folder = sdModel.base
+        fileModel.folder = "file:///home/defaultuser/Downloads"
+        filePicker.open = true
+    }
     function filePickerPick(url) {
+        if (fileCb) { var cb = fileCb; fileCb = null; filePicker.open = false; cb("" + url); return }
         if (!fileReq) { filePicker.open = false; return }
         if (filePicker.multi) {
             var a = filePicker.chosen.slice()
@@ -2048,9 +2064,136 @@ Window {
         filePicker.open = false
     }
     function filePickerCancel() {
+        if (fileCb) { var cb = fileCb; fileCb = null; cb("") }
         if (fileReq) { fileReq.dialogReject(); fileReq = null }
         filePicker.open = false
     }
+    // ===================== ESTENSIONI (RooTitanium 3.0, task #1) =====================
+    // Estensioni di Chrome (solo Manifest V3) sul profilo normale; in incognito Qt non le
+    // supporta. Il motore 0313/0314 fornisce le API (declarativeNetRequest, scripting, tabs,
+    // action, permissions…). Qui: elenco, acceso/spento, aggiungi da .zip, rimuovi, popup.
+    // - Qt cerca le installate quando nasce il profilo, ma il profilo QML nasce in memoria
+    //   (percorso vuoto): le carichiamo noi da installPath (extDirModel).
+    // - Qt le carica SEMPRE spente: quali accendere lo ricordiamo noi (kv "ext_on").
+    // - Mai copie nella home: Qt installa nella cartella del profilo (~/.rootitanium/Extensions).
+    property var extMgr: null
+    readonly property color extDanger: uiDark ? "#f28b82" : "#c5221f"
+    property var extList: []              // [{id, name, desc, on, popup, err, info}]
+    property var extOn: []                // id accesi dall'utente
+    readonly property var extBuiltin: ["mhjfbmdgcfjbbpaeojofohoefgiehjai",   // visore PDF di Chromium
+                                       "nkeimhogjdpnpccoofpliimaahmaaome"]   // Google Hangouts (componente di Qt)
+    function extInit(profile) {
+        var em = profile.extensionManager
+        if (!em) return                      // motore senza API estensioni
+        extMgr = em
+        try { extOn = JSON.parse(kvGet("ext_on", "[]")) } catch (e) { extOn = [] }
+        em.loadFinished.connect(function(e) {
+            if (e.error) console.log("[ext] caricamento fallito: " + e.path + " → " + e.error)
+            if (e.isLoaded && !e.isEnabled && extOn.indexOf(e.id) >= 0) em.setExtensionEnabled(e, true)
+            extRefresh()
+        })
+        em.installFinished.connect(function(e) {
+            if (e.error) {
+                toast.show(win.t("Estensione non aggiunta: ", "Extension not added: ") + e.error)
+            } else {
+                extSetOn(e.id, true)          // appena aggiunta = accesa
+                if (e.isLoaded && !e.isEnabled) em.setExtensionEnabled(e, true)
+                toast.show(win.t("Estensione aggiunta: ", "Extension added: ") + e.name)
+            }
+            extRefresh()
+        })
+        em.uninstallFinished.connect(function(e) {
+            if (e.error) toast.show(win.t("Non rimossa: ", "Not removed: ") + e.error)
+            else extSetOn(e.id, false)
+            extRefresh()
+        })
+        // le installate: installPath è valido solo quando il profilo è passato su disco
+        // (all'avvio è vuoto → "file://" diventerebbe la cartella corrente!)
+        extPathTimer.tries = 0
+        extPathTimer.start()
+        extRefresh()
+    }
+    function extTryScan() {
+        var p = extMgr ? "" + extMgr.installPath : ""
+        if (p.charAt(0) === "/" && p.indexOf("/.rootitanium") >= 0) {
+            extPathTimer.stop()
+            extScanDir = p
+            extDirModel.folder = "file://" + p
+        } else if (++extPathTimer.tries > 40) {
+            extPathTimer.stop()
+            console.log("[ext] installPath non valido: '" + p + "'")
+        }
+    }
+    property bool extScanned: false
+    property string extScanDir: ""
+    function extLoadInstalled() {
+        if (!extMgr || extScanned) return
+        extScanned = true                     // solo all'avvio: le nuove le carica l'installer
+        var loaded = extMgr.extensions.map(function(e) { return "" + e.path })
+        for (var i = 0; i < extDirModel.count; i++) {
+            var dir = "" + extDirModel.get(i, "filePath")
+            if (loaded.indexOf(dir) < 0) extMgr.loadExtension(dir)
+        }
+    }
+    function extSetOn(id, on) {
+        var l = extOn.filter(function(x) { return x !== id })
+        if (on) l.push(id)
+        extOn = l
+        kvSet("ext_on", JSON.stringify(l))
+    }
+    function extRefresh() {
+        if (!extMgr) { extList = []; return }
+        var out = []
+        var l = extMgr.extensions
+        for (var i = 0; i < l.length; i++) {
+            var e = l[i]
+            if (extBuiltin.indexOf(e.id) >= 0) continue
+            out.push({ id: e.id, name: e.name, desc: e.description, on: e.isEnabled,
+                       popup: "" + e.actionPopupUrl, err: e.error, info: e })
+        }
+        out.sort(function(a, b) { return a.name.localeCompare(b.name) })
+        extList = out
+    }
+    function extToggle(x) {
+        if (!extMgr) return
+        extMgr.setExtensionEnabled(x.info, !x.on)
+        extSetOn(x.id, !x.on)
+        extRefresh()
+    }
+    function extOpenSheet() {
+        extRefresh()
+        extSheetBox.open = true
+    }
+    function extAdd() {
+        extSheetBox.open = false
+        openFilePickerFor(function(url) {
+            if (!url) { extSheetBox.open = true; return }
+            var path = decodeURIComponent(url.replace(/^file:\/\//, ""))
+            if (!/\.(zip|crx)$/i.test(path)) {
+                toast.show(win.t("Scegli il file .zip dell'estensione (Manifest V3)",
+                                 "Choose the extension's .zip file (Manifest V3)"))
+                extSheetBox.open = true; return
+            }
+            extMgr.installExtension(path)
+            extSheetBox.open = true
+        })
+    }
+    function extRemove(x) {
+        if (!extMgr) return
+        if (x.info.isInstalled) extMgr.uninstallExtension(x.info)
+        else { extMgr.unloadExtension(x.info); extSetOn(x.id, false); extRefresh() }
+    }
+    function extOpenPopup(x) {
+        if (!x.on) { toast.show(win.t("Prima accendi l'estensione", "Turn the extension on first")); return }
+        if (!x.popup || x.popup === "") {
+            toast.show(win.t("Questa estensione non ha un pannello", "This extension has no panel")); return
+        }
+        extSheetBox.open = false
+        extPopupBox.title = x.name
+        extPopupView.url = x.popup
+        extPopupBox.open = true
+    }
+
     function fmtFileSize(b) {
         if (b < 1024) return b + " B"
         if (b < 1048576) return Math.round(b / 1024) + " KB"
@@ -2458,7 +2601,7 @@ ${a.c}
         // installa (dal C++) l'interceptor header Sec-CH-UA. QQuickWebEngineProfile
         // espone setUrlRequestInterceptor come metodo C++ pubblico → rtNative lo
         // chiama passando questo profilo (non è raggiungibile da QML puro).
-        Component.onCompleted: rtNative.setupProfile(this)
+        Component.onCompleted: { rtNative.setupProfile(this); win.extInit(this) }
     }
     // profilo INCOGNITO: niente storageName → off-the-record (in memoria, isolato dal normale)
     WebEngineProfile {
@@ -5281,6 +5424,14 @@ ${histCss}
                 ctx.beginPath(); ctx.moveTo(s*0.54,s*0.58); ctx.lineTo(s*0.80,s*0.58)
                 ctx.moveTo(s*0.67,s*0.54); ctx.lineTo(s*0.67,s*0.78)
                 ctx.moveTo(s*0.56,s*0.76); ctx.lineTo(s*0.78,s*0.66); ctx.stroke()
+            } else if (k === "puzzle") {
+                // tessera di puzzle: quadrato con un dente sopra e uno a destra
+                ctx.beginPath()
+                ctx.moveTo(s*0.18,s*0.34); ctx.lineTo(s*0.40,s*0.34)
+                ctx.arc(s*0.48,s*0.28,s*0.09,Math.PI*0.75,Math.PI*0.25,false)
+                ctx.lineTo(s*0.70,s*0.34); ctx.lineTo(s*0.70,s*0.48)
+                ctx.arc(s*0.76,s*0.56,s*0.09,Math.PI*1.25,Math.PI*0.75,false)
+                ctx.lineTo(s*0.70,s*0.82); ctx.lineTo(s*0.18,s*0.82); ctx.closePath(); ctx.stroke()
             } else if (k === "folder") {
                 ctx.beginPath(); ctx.moveTo(s*0.16,s*0.30); ctx.lineTo(s*0.42,s*0.30); ctx.lineTo(s*0.50,s*0.40); ctx.lineTo(s*0.84,s*0.40)
                 ctx.arcTo(s*0.86,s*0.40,s*0.86,s*0.46,s*0.04); ctx.lineTo(s*0.86,s*0.72); ctx.arcTo(s*0.86,s*0.76,s*0.82,s*0.76,s*0.04)
@@ -5402,6 +5553,249 @@ ${histCss}
                         enabled: modelData.d !== true
                         onClicked: win.selectMenuDone(modelData.i)
                     }
+                }
+            }
+        }
+    }
+
+    // ===================== ESTENSIONI: modello, foglio, popup =====================
+    Timer { id: extPathTimer; property int tries: 0; interval: 250; repeat: true
+        triggeredOnStart: true; onTriggered: win.extTryScan() }
+    FolderListModel {
+        id: extDirModel
+        showFiles: false; showDirs: true; showDotAndDotDot: false; showHidden: false
+        folder: ""
+        // ⚠️ con folder vuoto FolderListModel parte dalla cartella di lavoro dell'app
+        // (/home/rootitanium): si scansiona solo la cartella delle estensioni
+        onStatusChanged: if (status === FolderListModel.Ready && win.extScanDir !== ""
+                             && ("" + folder) === "file://" + win.extScanDir) win.extLoadInstalled()
+    }
+
+    Item {
+        id: extSheetBox
+        property bool open: false
+        anchors.fill: parent
+        visible: open || opacity > 0; z: 93
+        opacity: open ? 1 : 0; enabled: open
+        InOut on opacity {}
+        Rectangle {
+            anchors.fill: parent; color: "black"; opacity: 0.45
+            MouseArea { anchors.fill: parent; onClicked: extSheetBox.open = false }
+        }
+        Rectangle {
+            id: extSheet
+            transform: Translate { y: extSheetBox.open || !win.cfgAnim ? 0 : extSheet.height
+                InOut on y { rest: 0 } }
+            anchors.bottom: parent.bottom; width: parent.width
+            height: Math.min(parent.height * 0.75,
+                             extHeader.height + extFooter.height + 24*win.u
+                             + (win.extList.length ? extListView.contentHeight : extEmpty.implicitHeight + 36*win.u))
+            color: win.pal.card; radius: 12*win.u
+            MouseArea { anchors.fill: parent }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 14*win.u; color: parent.color }
+
+            Rectangle {
+                id: extHeader
+                anchors.top: parent.top; width: parent.width; height: 60*win.u
+                color: "transparent"
+                Text {
+                    anchors.left: parent.left; anchors.leftMargin: 24*win.u
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: win.t("Estensioni", "Extensions")
+                    color: win.pal.fg2; font.pixelSize: 19*win.u
+                }
+                Rectangle {
+                    anchors.right: parent.right; anchors.rightMargin: 12*win.u
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: extCloseTxt.paintedWidth + 28*win.u; height: 46*win.u; radius: 23*win.u
+                    color: extCloseMa.pressed ? win.pal.neutralPress : "transparent"
+                    Text { id: extCloseTxt; anchors.centerIn: parent; text: win.t("Chiudi", "Close")
+                        color: win.pal.link; font.pixelSize: 19*win.u }
+                    MouseArea { id: extCloseMa; anchors.fill: parent; onClicked: extSheetBox.open = false }
+                }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: win.pal.border }
+            }
+
+            Text {
+                id: extEmpty
+                visible: win.extList.length === 0
+                anchors.top: extHeader.bottom; anchors.topMargin: 18*win.u
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.leftMargin: 24*win.u; anchors.rightMargin: 24*win.u
+                wrapMode: Text.WordWrap; color: win.pal.muted; font.pixelSize: 17*win.u
+                text: win.extMgr ? win.t("Nessuna estensione. Puoi aggiungere estensioni di Chrome (Manifest V3) dal loro file .zip, per esempio uBlock Origin Lite.",
+                                         "No extensions. You can add Chrome extensions (Manifest V3) from their .zip file, for example uBlock Origin Lite.")
+                                 : win.t("Questa versione del motore non supporta le estensioni.",
+                                         "This engine version does not support extensions.")
+            }
+
+            ListView {
+                id: extListView
+                anchors.top: extHeader.bottom; anchors.bottom: extFooter.top
+                width: parent.width; clip: true
+                model: win.extList
+                delegate: Rectangle {
+                    width: ListView.view.width; height: 76*win.u
+                    color: extRowMa.pressed ? win.pal.neutralPress : "transparent"
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1
+                        color: win.pal.line; opacity: 0.5 }
+                    Column {
+                        anchors.left: parent.left; anchors.leftMargin: 24*win.u
+                        anchors.right: extSwitch.left; anchors.rightMargin: 12*win.u
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2*win.u
+                        Text { width: parent.width; text: modelData.name; elide: Text.ElideRight
+                            color: modelData.on ? win.pal.fg : win.pal.faint; font.pixelSize: 20*win.u }
+                        Text { width: parent.width; elide: Text.ElideRight; font.pixelSize: 15*win.u
+                            color: modelData.err ? win.extDanger : win.pal.muted
+                            text: modelData.err ? modelData.err
+                                : (modelData.on ? (modelData.popup ? win.t("Tocca per il pannello · tieni premuto per rimuovere",
+                                                                           "Tap for its panel · hold to remove")
+                                                                   : win.t("Accesa · tieni premuto per rimuovere",
+                                                                           "On · hold to remove"))
+                                                : win.t("Spenta", "Off")) }
+                    }
+                    MouseArea {
+                        id: extRowMa; anchors.fill: parent
+                        onClicked: win.extOpenPopup(modelData)
+                        onPressAndHold: { extRemoveBox.target = modelData; extRemoveBox.open = true }
+                    }
+                    // interruttore (sopra la MouseArea della riga)
+                    Rectangle {
+                        id: extSwitch
+                        anchors.right: parent.right; anchors.rightMargin: 20*win.u
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 52*win.u; height: 30*win.u; radius: height/2
+                        color: modelData.on ? win.pal.ok : (win.uiDark ? "#3a3a44" : "#cdced4")
+                        Rectangle {
+                            width: 24*win.u; height: width; radius: width/2; color: win.uiDark ? "#e8eaed" : "#ffffff"
+                            anchors.verticalCenter: parent.verticalCenter
+                            x: modelData.on ? parent.width - width - 3*win.u : 3*win.u
+                        }
+                        MouseArea { anchors.fill: parent; anchors.margins: -10*win.u
+                            onClicked: win.extToggle(modelData) }
+                    }
+                }
+            }
+
+            Rectangle {
+                id: extFooter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 8*win.u
+                width: parent.width; height: win.extMgr ? 64*win.u : 0; visible: win.extMgr !== null
+                color: extAddMa.pressed ? win.pal.neutralPress : "transparent"
+                Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: win.pal.border }
+                Text { anchors.left: parent.left; anchors.leftMargin: 24*win.u
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: win.t("＋ Aggiungi estensione (.zip)…", "＋ Add extension (.zip)…")
+                    color: win.pal.link; font.pixelSize: 19*win.u }
+                MouseArea { id: extAddMa; anchors.fill: parent; onClicked: win.extAdd() }
+            }
+        }
+    }
+
+    // conferma di rimozione (tieni premuto su una riga)
+    Item {
+        id: extRemoveBox
+        property bool open: false
+        property var target: null
+        anchors.fill: parent
+        visible: open || opacity > 0; z: 95
+        opacity: open ? 1 : 0; enabled: open
+        InOut on opacity {}
+        Rectangle { anchors.fill: parent; color: "black"; opacity: 0.45
+            MouseArea { anchors.fill: parent; onClicked: extRemoveBox.open = false } }
+        Rectangle {
+            anchors.centerIn: parent; width: parent.width * 0.86
+            height: extRemoveCol.height + 32*win.u
+            color: win.pal.card; radius: 12*win.u
+            MouseArea { anchors.fill: parent }
+            Column {
+                id: extRemoveCol
+                anchors.top: parent.top; anchors.topMargin: 16*win.u
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.leftMargin: 22*win.u; anchors.rightMargin: 22*win.u
+                spacing: 16*win.u
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: win.pal.fg; font.pixelSize: 19*win.u
+                    text: win.t("Rimuovere «", "Remove “") + (extRemoveBox.target ? extRemoveBox.target.name : "")
+                          + win.t("»? Le sue impostazioni andranno perse.", "”? Its settings will be lost.") }
+                Row {
+                    anchors.right: parent.right; spacing: 12*win.u
+                    Rectangle { width: extNoTxt.paintedWidth + 28*win.u; height: 46*win.u; radius: 23*win.u
+                        color: extNoMa.pressed ? win.pal.neutralPress : "transparent"
+                        Text { id: extNoTxt; anchors.centerIn: parent; text: win.t("Annulla", "Cancel")
+                            color: win.pal.link; font.pixelSize: 19*win.u }
+                        MouseArea { id: extNoMa; anchors.fill: parent; onClicked: extRemoveBox.open = false } }
+                    Rectangle { width: extYesTxt.paintedWidth + 28*win.u; height: 46*win.u; radius: 23*win.u
+                        color: extYesMa.pressed ? win.pal.neutralPress : "transparent"
+                        Text { id: extYesTxt; anchors.centerIn: parent; text: win.t("Rimuovi", "Remove")
+                            color: win.extDanger; font.pixelSize: 19*win.u }
+                        MouseArea { id: extYesMa; anchors.fill: parent
+                            onClicked: { extRemoveBox.open = false; if (extRemoveBox.target) win.extRemove(extRemoveBox.target) } } }
+                }
+            }
+        }
+    }
+
+    // pannello (popup) dell'estensione: vista a parte, non una scheda (il motore la
+    // riconosce dall'URL del popup e la esclude da tabs.query)
+    Item {
+        id: extPopupBox
+        property bool open: false
+        property string title: ""
+        anchors.fill: parent
+        visible: open || opacity > 0; z: 94
+        opacity: open ? 1 : 0; enabled: open
+        InOut on opacity {}
+        onOpenChanged: if (!open) extPopupView.url = "about:blank"
+        // come in Chrome: il pannello si chiude quando si passa a un'altra scheda
+        // (es. «Apri il cruscotto» ne apre una nuova)
+        Connections { target: win; function onCurrentTabChanged() { if (extPopupBox.open) extPopupBox.open = false } }
+        Rectangle { anchors.fill: parent; color: "black"; opacity: 0.45
+            MouseArea { anchors.fill: parent; onClicked: extPopupBox.open = false } }
+        Rectangle {
+            id: extPopupSheet
+            transform: Translate { y: extPopupBox.open || !win.cfgAnim ? 0 : extPopupSheet.height
+                InOut on y { rest: 0 } }
+            anchors.bottom: parent.bottom; width: parent.width; height: parent.height * 0.75
+            color: win.pal.card; radius: 12*win.u
+            MouseArea { anchors.fill: parent }
+            Rectangle {
+                id: extPopupHeader
+                anchors.top: parent.top; width: parent.width; height: 56*win.u; color: "transparent"
+                Text { anchors.left: parent.left; anchors.leftMargin: 24*win.u
+                    anchors.right: extPopupClose.left; anchors.rightMargin: 12*win.u
+                    anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight
+                    text: extPopupBox.title; color: win.pal.fg2; font.pixelSize: 19*win.u }
+                Rectangle {
+                    id: extPopupClose
+                    anchors.right: parent.right; anchors.rightMargin: 12*win.u
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: extPopupCloseTxt.paintedWidth + 28*win.u; height: 46*win.u; radius: 23*win.u
+                    color: extPopupCloseMa.pressed ? win.pal.neutralPress : "transparent"
+                    Text { id: extPopupCloseTxt; anchors.centerIn: parent; text: win.t("Chiudi", "Close")
+                        color: win.pal.link; font.pixelSize: 19*win.u }
+                    MouseArea { id: extPopupCloseMa; anchors.fill: parent; onClicked: extPopupBox.open = false }
+                }
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: win.pal.border }
+            }
+            WebEngineView {
+                id: extPopupView
+                anchors.top: extPopupHeader.bottom; anchors.bottom: parent.bottom
+                anchors.left: parent.left; anchors.right: parent.right
+                profile: normalProfile
+                url: "about:blank"
+                backgroundColor: win.pal.card
+                // stesso zoom delle schede (senza, testo minuscolo: le pagine delle
+                // estensioni sono pensate per il desktop); Chromium lo azzera a ogni caricamento
+                function fixZoom() { var z = win.wantZoom(); if (Math.abs(zoomFactor - z) > 0.01) zoomFactor = z }
+                onLoadProgressChanged: fixZoom()
+                onRenderProcessPidChanged: fixZoom()
+                // window.close() del pannello (es. dopo una scelta) lo chiude
+                onWindowCloseRequested: extPopupBox.open = false
+                // link «apri in nuova scheda» del pannello (es. la dashboard) → scheda vera
+                onNewWindowRequested: function(request) {
+                    extPopupBox.open = false
+                    win.newTabUrl(false, "" + request.requestedUrl)
                 }
             }
         }

@@ -885,7 +885,7 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_
    return NoArguments();
  }
  
-@@ -188,4 +219,171 @@
+@@ -188,4 +219,162 @@
    return Respond(GetResult());
  }
  
@@ -1037,21 +1037,12 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_
 +  if (properties.url && !PrepareURLForNavigation(*properties.url, extension(), &url, &error))
 +    return RespondNow(Error(std::move(error)));
 +
-+  // La nuova scheda la apre RooTitanium: OpenURL su una scheda esistente con
-+  // disposizione "nuova scheda" passa da WebContentsDelegateQt::OpenURLFromTab →
-+  // createWindow → newWindowRequested in QML (la stessa strada di un link target=_blank).
-+  content::WebContents* opener = tab_registry::GetActiveTab(browser_context());
-+  if (!opener)
++  // La nuova scheda la apre RooTitanium (stessa strada di un link target=_blank).
++  if (!tab_registry::GetActiveTab(browser_context()))
 +    return RespondNow(Error("No tab to open a new tab from"));
-+
-+  content::OpenURLParams open_params(
-+      url, content::Referrer(),
-+      properties.active.value_or(true) ? WindowOpenDisposition::NEW_FOREGROUND_TAB
-+                                       : WindowOpenDisposition::NEW_BACKGROUND_TAB,
-+      ui::PAGE_TRANSITION_LINK, /*is_renderer_initiated=*/false);
-+  open_params.user_gesture = true;
-+  content::WebContents* created = opener->OpenURL(open_params, {});
-+  if (!created || created == opener || !tab_registry::IsTab(created))
++  content::WebContents* created = tab_registry::OpenInNewTab(
++      browser_context(), url, properties.active.value_or(true));
++  if (!created)
 +    return RespondNow(NoArguments());
 +  return RespondNow(WithArguments(ScrubbedTab(extension(), created)));
 +}
@@ -2911,7 +2902,7 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_r
 new file mode 100644
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.h
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,62 @@
 +// Copyright (C) 2026 RooTitanium
 +// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 +
@@ -2926,6 +2917,7 @@ new file mode 100644
 +#include <vector>
 +
 +#include "base/values.h"
++#include "url/gurl.h"
 +
 +namespace content {
 +class BrowserContext;
@@ -2960,6 +2952,12 @@ new file mode 100644
 +// La scheda visibile (o la piu' recente se nessuna lo e') nel contesto dato.
 +content::WebContents* GetActiveTab(content::BrowserContext* context);
 +
++// Apre l'URL in una nuova scheda di RooTitanium (OpenURL con disposizione "nuova scheda"
++// → WebContentsDelegateQt::OpenURLFromTab → createWindow → QML). Restituisce la
++// WebContents nuova se Qt la crea subito, altrimenti nullptr (la scheda si apre lo stesso).
++content::WebContents* OpenInNewTab(content::BrowserContext* context, const GURL& url,
++                                   bool active);
++
 +// Dizionario conforme a tabs.Tab (campi obbligatori dello schema di Qt).
 +base::Value::Dict ToTabValue(content::WebContents* web_contents);
 +
@@ -2971,7 +2969,7 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_r
 new file mode 100644
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,188 @@
 +// Copyright (C) 2026 RooTitanium
 +// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 +
@@ -2987,6 +2985,14 @@ new file mode 100644
 +#include "content/public/browser/visibility.h"
 +#include "content/public/browser/web_contents.h"
 +#include "extensions/browser/view_type_utils.h"
++#include "extensions/browser/extension_action.h"
++#include "extensions/browser/extension_action_manager.h"
++#include "extensions/browser/extension_registry.h"
++#include "extensions/common/constants.h"
++#include "extensions/common/extension.h"
++#include "content/public/browser/page_navigator.h"
++#include "ui/base/page_transition_types.h"
++#include "ui/base/window_open_disposition.h"
 +#include "extensions/common/mojom/view_type.mojom.h"
 +
 +namespace extensions {
@@ -3001,10 +3007,31 @@ new file mode 100644
 +
 +int g_next_id = 1;
 +
++// Il pannello (popup) di un'estensione RooTitanium lo mostra in una WebEngineView sua,
++// che per Qt e' una vista come le altre: lo riconosciamo dall'URL (= popup dell'azione
++// di un'estensione accesa) e non lo contiamo come scheda, come fa Chrome (kExtensionPopup).
++bool IsActionPopup(content::WebContents* web_contents) {
++  GURL url = web_contents->GetVisibleURL();
++  if (!url.SchemeIs(kExtensionScheme))
++    return false;
++  content::BrowserContext* context = web_contents->GetBrowserContext();
++  const Extension* extension =
++      ExtensionRegistry::Get(context)->enabled_extensions().GetByID(url.host());
++  if (!extension)
++    return false;
++  ExtensionAction* action =
++      ExtensionActionManager::Get(context)->GetExtensionAction(*extension);
++  if (!action)
++    return false;
++  const GURL popup = action->GetPopupUrl(ExtensionAction::kDefaultTabId);
++  return popup.is_valid() && popup.path() == url.path();
++}
++
 +bool IsTabViewType(content::WebContents* web_contents) {
 +  const mojom::ViewType type = GetViewType(web_contents);
-+  return type == mojom::ViewType::kInvalid ||
-+         type == mojom::ViewType::kTabContents;
++  if (type != mojom::ViewType::kInvalid && type != mojom::ViewType::kTabContents)
++    return false;
++  return !IsActionPopup(web_contents);
 +}
 +
 +}  // namespace
@@ -3087,6 +3114,23 @@ new file mode 100644
 +    last = contents;
 +  }
 +  return last;
++}
++
++content::WebContents* OpenInNewTab(content::BrowserContext* context, const GURL& url,
++                                   bool active) {
++  content::WebContents* opener = GetActiveTab(context);
++  if (!opener)
++    return nullptr;
++  content::OpenURLParams params(
++      url, content::Referrer(),
++      active ? WindowOpenDisposition::NEW_FOREGROUND_TAB
++             : WindowOpenDisposition::NEW_BACKGROUND_TAB,
++      ui::PAGE_TRANSITION_LINK, /*is_renderer_initiated=*/false);
++  params.user_gesture = true;
++  content::WebContents* created = opener->OpenURL(params, {});
++  if (!created || created == opener || !IsTab(created))
++    return nullptr;
++  return created;
 +}
 +
 +base::Value::Dict ToTabValue(content::WebContents* web_contents) {
@@ -3904,7 +3948,15 @@ diff --git a/src/core/extensions/extensions_browser_client_qt.h b/src/core/exten
 diff --git a/src/core/extensions/extensions_browser_client_qt.cpp b/src/core/extensions/extensions_browser_client_qt.cpp
 --- a/src/core/extensions/extensions_browser_client_qt.cpp
 +++ b/src/core/extensions/extensions_browser_client_qt.cpp
-@@ -45,6 +45,7 @@
+@@ -32,6 +32,7 @@
+ #include "extensions/browser/extensions_browser_api_provider.h"
+ #include "extensions/browser/extensions_browser_interface_binders.h"
+ #include "extensions/browser/url_request_util.h"
++#include "extensions/common/extension_l10n_util.h"
+ #include "extensions/common/file_util.h"
+ #include "net/base/mime_util.h"
+ #include "qtwebengine/browser/extensions/api/generated_api_registration.h"
+@@ -45,6 +46,7 @@
  #include "component_extension_resource_manager_qt.h"
  #include "extension_system_factory_qt.h"
  #include "extension_web_contents_observer_qt.h"
@@ -3912,7 +3964,17 @@ diff --git a/src/core/extensions/extensions_browser_client_qt.cpp b/src/core/ext
  #include "extensions_api_client_qt.h"
  #include "extensions_browser_client_qt.h"
  #include "extension_host_delegate_qt.h"
-@@ -559,4 +560,41 @@
+@@ -256,6 +258,9 @@
+ {
+     Q_ASSERT(!api_client_);
+     api_client_ = std::make_unique<ExtensionsAPIClientQt>();
++    // RooTitanium (0314): come Chrome all'avvio. Senza, la lingua delle estensioni restava
++    // "en" (chrome.i18n e _locales: pannello di uBO Lite in inglese su un telefono italiano).
++    extension_l10n_util::SetProcessLocale(GetApplicationLocale());
+     resource_manager_ = std::make_unique<ComponentExtensionResourceManagerQt>();
+ 
+     AddAPIProvider(std::make_unique<CoreExtensionsBrowserAPIProvider>());
+@@ -559,4 +564,41 @@
  {
      return mojo::PendingRemote<network::mojom::URLLoaderFactory>();
  }
@@ -4140,6 +4202,75 @@ diff --git a/src/core/extensions/extension_system_qt.cpp b/src/core/extensions/e
  }
  
  scoped_refptr<value_store::ValueStoreFactory> ExtensionSystemQt::store_factory()
+diff --git a/src/core/extensions/extension_manager.cpp b/src/core/extensions/extension_manager.cpp
+--- a/src/core/extensions/extension_manager.cpp
++++ b/src/core/extensions/extension_manager.cpp
+@@ -4,6 +4,8 @@
+ 
+ #include "extension_manager.h"
+ 
++#include <QDir>
++
+ #include <QDirListing>
+ #include <QUrl>
+ 
+@@ -56,7 +58,14 @@
+     , m_installer(new ExtensionInstaller(context, this))
+     , m_context(context)
+ {
+-    for (auto dir : QDirListing(installDirectory(), QDirListing::IteratorFlag::DirsOnly)) {
++    // RooTitanium (0314): il profilo QML nasce in memoria e qui il percorso e' ancora
++    // vuoto: QDirListing("") elencava la cartella CORRENTE e provava a caricare come
++    // estensioni le sue sottocartelle. Le installate le carica l'app quando il profilo
++    // e' su disco (installPath valido).
++    const QString dirPath = installDirectory();
++    if (dirPath.isEmpty() || QDir::isRelativePath(dirPath))
++        return;
++    for (auto dir : QDirListing(dirPath, QDirListing::IteratorFlag::DirsOnly)) {
+         loadExtension(dir.filePath());
+     }
+ }
+diff --git a/src/core/extensions/api/runtime_api_delegate_qt.h b/src/core/extensions/api/runtime_api_delegate_qt.h
+--- a/src/core/extensions/api/runtime_api_delegate_qt.h
++++ b/src/core/extensions/api/runtime_api_delegate_qt.h
+@@ -31,6 +31,8 @@
+     void ReloadExtension(const ExtensionId &extension_id) override;
+     bool CheckForUpdates(const ExtensionId &extension_id, UpdateCheckCallback callback) override;
+     void OpenURL(const GURL &uninstall_url) override;
++    // RooTitanium (0314): runtime.openOptionsPage → pagina delle opzioni in una nuova scheda
++    bool OpenOptionsPage(const Extension *extension, content::BrowserContext *browser_context) override;
+     bool GetPlatformInfo(api::runtime::PlatformInfo *info) override;
+     bool RestartDevice(std::string *error_message) override;
+ 
+diff --git a/src/core/extensions/api/runtime_api_delegate_qt.cpp b/src/core/extensions/api/runtime_api_delegate_qt.cpp
+--- a/src/core/extensions/api/runtime_api_delegate_qt.cpp
++++ b/src/core/extensions/api/runtime_api_delegate_qt.cpp
+@@ -10,6 +10,8 @@
+ #include "extensions/extension_system_qt.h"
+ 
+ #include "components/update_client/update_query_params.h"
++#include "extensions/common/manifest_handlers/options_page_info.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
+ 
+ using extensions::api::runtime::PlatformInfo;
+ 
+@@ -44,6 +46,16 @@
+ 
+ void RuntimeAPIDelegateQt::OpenURL(const GURL &uninstall_url) { }
+ 
++bool RuntimeAPIDelegateQt::OpenOptionsPage(const Extension *extension,
++                                           content::BrowserContext *browser_context)
++{
++    if (!extension || !OptionsPageInfo::HasOptionsPage(extension))
++        return false;
++    // apre sempre una scheda nuova: Qt non ha un'API per riportare davanti una scheda
++    tab_registry::OpenInNewTab(browser_context, OptionsPageInfo::GetOptionsPage(extension), true);
++    return true;
++}
++
+ bool RuntimeAPIDelegateQt::GetPlatformInfo(PlatformInfo *info)
+ {
+     const char *os = update_client::UpdateQueryParams::GetOS();
 diff --git a/src/core/content_browser_client_qt.cpp b/src/core/content_browser_client_qt.cpp
 --- a/src/core/content_browser_client_qt.cpp
 +++ b/src/core/content_browser_client_qt.cpp
@@ -4202,6 +4333,29 @@ diff --git a/src/core/web_contents_adapter.cpp b/src/core/web_contents_adapter.c
  #endif
  }
  
+diff --git a/src/core/profile_qt.cpp b/src/core/profile_qt.cpp
+--- a/src/core/profile_qt.cpp
++++ b/src/core/profile_qt.cpp
+@@ -43,6 +43,7 @@
+ #include "extensions/extension_system_qt.h"
+ #include "extensions/browser/api/declarative_net_request/rules_monitor_service.h"
+ #include "extensions/browser/api/web_request/web_request_api.h"
++#include "extensions/browser/api/web_request/extension_web_request_event_router.h"
+ 
+ // RooTitanium (patch 0313): ExtensionPrefs::prefs_ e' privato e non ha un setter; per non
+ // toccare extension_prefs.h (incluso ovunque: migliaia di passi di build) ci si arriva con
+@@ -85,6 +86,11 @@
+     // nascono dopo, le regole non si caricano mai (misurato sul POCO, 29 nov). Si creano qui.
+     extensions::declarative_net_request::RulesMonitorService::Get(this);
+     extensions::BrowserContextKeyedAPIFactory<extensions::WebRequestAPI>::Get(this);
++    // RooTitanium (0314): anche il router. WebRequestAPI::Shutdown() lo chiede con
++    // WebRequestEventRouter::Get(): se non era mai nato (profilo senza estensioni in uso,
++    // es. l'incognito), durante lo spegnimento non si crea piu' → nullptr → SIGSEGV
++    // alla chiusura dell'app.
++    extensions::WebRequestEventRouter::Get(this);
+ #endif
+ 
+     initUserAgentMetadata();
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
 --- a/src/core/CMakeLists.txt
 +++ b/src/core/CMakeLists.txt
