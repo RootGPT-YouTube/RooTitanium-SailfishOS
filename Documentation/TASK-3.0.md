@@ -238,4 +238,23 @@ registrate da sole da `function_registration`) + `source_set` e dep in quel BUIL
     ilmeteo.it con la scheda giusta, «Apri il cruscotto» → scheda nuova, riavvio = ancora
     installata e accesa, accesa: Facebook/Criteo BLOCCATI, spenta: passano; chiusura col gesto
     senza crash.
-- Prossimo: eventi `tabs.on*`, `windows.create` (uBO Lite lo usa per il report), poi RPM 3.0.
+- **30 nov — ⭐ eventi dei service worker ✅.** Qt registrava per i worker solo
+  `mojom::ServiceWorkerHost`; il worker chiede ANCHE `EventRouter` e `RendererHost` al suo
+  registro (`ServiceWorkerData::GetEventRouter/GetRendererHost`) → NESSUN `addListener` di un
+  service worker arrivava al browser (`ExtensionHasEventListener` = 0, visto con righe di log
+  temporanee): `tabs.on*`, `alarms.onAlarm`, `runtime.onInstalled`, `storage.onChanged`… mai
+  consegnati, e niente risveglio del worker per evento. Registrati in
+  `RegisterAssociatedInterfaceBindersForServiceWorker`; anche `chrome.i18n` nel worker ora va.
+- **30 nov — `tabs.on*` ✅** dal registro delle schede (`NotifyCreated/Updated/Activated/
+  Removed`, per estensione con url/title secondo i permessi): l'observer di Qt li genera da
+  `DidStartLoading/DidStopLoading/PrimaryPageChanged/TitleWasSet/OnVisibilityChanged` e alla
+  distruzione; lo scarto della scheda NON manda onRemoved (`BeginReplace/EndReplace`). Ordine
+  come Chrome (onCreated prima di tutto: onActivated posticipato, onUpdated trattenuti finché
+  onCreated non è partito). Collaudato: crea → onCreated/onActivated/onUpdated(url,title,
+  complete), chiusura dall'elenco schede → onActivated della rimasta + onRemoved.
+- **30 nov — `windows` ✅** a finestra unica (id 1, schermo intero): get/getCurrent/
+  getLastFocused/getAll (con `populate`), create = URL in nuove schede, update = nessun
+  effetto, remove = errore.
+- QML: la vista del pannello ora nasce solo a pannello aperto (`Loader`): chiusa, su
+  about:blank, risultava una scheda in più a `tabs.query`.
+- Prossimo: RPM 3.0 (motore aarch64 + armv7hl con 0313+0314, versione, collaudo completo).

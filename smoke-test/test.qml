@@ -2190,7 +2190,7 @@ Window {
         }
         extSheetBox.open = false
         extPopupBox.title = x.name
-        extPopupView.url = x.popup
+        extPopupBox.url = x.popup
         extPopupBox.open = true
     }
 
@@ -5746,7 +5746,10 @@ ${histCss}
         visible: open || opacity > 0; z: 94
         opacity: open ? 1 : 0; enabled: open
         InOut on opacity {}
-        onOpenChanged: if (!open) extPopupView.url = "about:blank"
+        property string url: ""
+        // la vista esiste solo a pannello aperto: chiusa, sarebbe una «scheda» in più per
+        // le estensioni (tabs.query) e un processo che occupa memoria
+        onOpenChanged: if (!open) url = ""
         // come in Chrome: il pannello si chiude quando si passa a un'altra scheda
         // (es. «Apri il cruscotto» ne apre una nuova)
         Connections { target: win; function onCurrentTabChanged() { if (extPopupBox.open) extPopupBox.open = false } }
@@ -5778,24 +5781,27 @@ ${histCss}
                 }
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: win.pal.border }
             }
-            WebEngineView {
-                id: extPopupView
+            Loader {
                 anchors.top: extPopupHeader.bottom; anchors.bottom: parent.bottom
                 anchors.left: parent.left; anchors.right: parent.right
-                profile: normalProfile
-                url: "about:blank"
-                backgroundColor: win.pal.card
-                // stesso zoom delle schede (senza, testo minuscolo: le pagine delle
-                // estensioni sono pensate per il desktop); Chromium lo azzera a ogni caricamento
-                function fixZoom() { var z = win.wantZoom(); if (Math.abs(zoomFactor - z) > 0.01) zoomFactor = z }
-                onLoadProgressChanged: fixZoom()
-                onRenderProcessPidChanged: fixZoom()
-                // window.close() del pannello (es. dopo una scelta) lo chiude
-                onWindowCloseRequested: extPopupBox.open = false
-                // link «apri in nuova scheda» del pannello (es. la dashboard) → scheda vera
-                onNewWindowRequested: function(request) {
-                    extPopupBox.open = false
-                    win.newTabUrl(false, "" + request.requestedUrl)
+                active: extPopupBox.url !== ""
+                sourceComponent: WebEngineView {
+                    id: extPopupView
+                    profile: normalProfile
+                    url: extPopupBox.url
+                    backgroundColor: win.pal.card
+                    // stesso zoom delle schede (senza, testo minuscolo: le pagine delle
+                    // estensioni sono pensate per il desktop); Chromium lo azzera a ogni caricamento
+                    function fixZoom() { var z = win.wantZoom(); if (Math.abs(zoomFactor - z) > 0.01) zoomFactor = z }
+                    onLoadProgressChanged: fixZoom()
+                    onRenderProcessPidChanged: fixZoom()
+                    // window.close() del pannello (es. dopo una scelta) lo chiude
+                    onWindowCloseRequested: extPopupBox.open = false
+                    // link «apri in nuova scheda» del pannello (es. la dashboard) → scheda vera
+                    onNewWindowRequested: function(request) {
+                        extPopupBox.open = false
+                        win.newTabUrl(false, "" + request.requestedUrl)
+                    }
                 }
             }
         }

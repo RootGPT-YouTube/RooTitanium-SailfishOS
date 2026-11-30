@@ -1,7 +1,7 @@
 diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
 --- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
-@@ -1,6 +1,9 @@
+@@ -1,8 +1,12 @@
  webengine_extensions_api_schema_files_ = [
 +  "action.json",  # RooTitanium (patch 0314)
    "pdf_viewer_private.idl",
@@ -10,7 +10,10 @@ diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni 
 +  "scripting.idl",  # RooTitanium (patch 0314)
    "tabs.json",
    "webrtc_desktop_capture_private.idl",
++  "windows.json",  # RooTitanium (patch 0314)
  ]
+ 
+ webengine_extensions_api_schema_files =
 diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
 --- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
@@ -695,7 +698,7 @@ diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json b
 diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
-@@ -21,13 +21,68 @@
+@@ -21,13 +21,84 @@
    }
  }
  
@@ -732,6 +735,22 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b
 +  ]
 +}
 +
++# RooTitanium (patch 0314): chrome.windows a finestra unica
++source_set("windows") {
++  sources = [
++    "windows/windows_api.cc",
++    "windows/windows_api.h",
++  ]
++
++  deps = [
++    ":tabs",
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++  ]
++}
++
 +# RooTitanium (patch 0314): chrome.scripting di Chrome (dipende solo da //extensions)
 +source_set("scripting") {
 +  sources = [
@@ -764,7 +783,7 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b
      "//chrome/common:buildflags",
      "//content/public/browser",
      "//extensions/browser",
-@@ -54,9 +109,13 @@
+@@ -54,11 +125,16 @@
    impl_dir = "//qtwebengine/browser/extensions/api"
    bundle_name = "QtWebEngine"
    root_namespace = webengine_extensions_api_root_namespace
@@ -777,7 +796,10 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b
 +    ":scripting",
      ":tabs",
      ":webrtc_desktop_capture_private",
++    ":windows",
      "//extensions/common/api",
+ 
+     # Required due to generated mojom headers
 diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
@@ -1051,7 +1073,7 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_
 diff --git a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 --- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 +++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
-@@ -32,6 +32,25 @@
+@@ -32,6 +32,30 @@
      "dependencies": ["permission:pdfViewerPrivate"],
      "contexts": ["privileged_extension"]
    },
@@ -1061,6 +1083,11 @@ diff --git a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features
 +    "contexts": ["privileged_extension"]
 +  },
 +  "action": {
++    "channel": "stable",
++    "extension_types": ["extension"],
++    "contexts": ["privileged_extension"]
++  },
++  "windows": {
 +    "channel": "stable",
 +    "extension_types": ["extension"],
 +    "contexts": ["privileged_extension"]
@@ -2902,7 +2929,7 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_r
 new file mode 100644
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.h
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,80 @@
 +// Copyright (C) 2026 RooTitanium
 +// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 +
@@ -2925,6 +2952,7 @@ new file mode 100644
 +}  // namespace content
 +
 +namespace extensions {
++class Extension;
 +namespace tab_registry {
 +
 +// Finestra unica: RooTitanium ha una sola finestra.
@@ -2935,6 +2963,8 @@ new file mode 100644
 +void Unregister(int tab_id);
 +// Toglie la voce di questa WebContents (alla sua distruzione), qualunque ID abbia.
 +void UnregisterWebContents(content::WebContents* web_contents);
++// ID registrato per questo puntatore, senza toccare la WebContents (anche se sta morendo).
++int LookupId(content::WebContents* web_contents);
 +// Scheda scartata (lifecycle Discarded): Qt crea una WebContents nuova; come in Chrome
 +// l'ID resta quello di prima.
 +void Reassign(content::WebContents* web_contents, int tab_id);
@@ -2960,6 +2990,21 @@ new file mode 100644
 +
 +// Dizionario conforme a tabs.Tab (campi obbligatori dello schema di Qt).
 +base::Value::Dict ToTabValue(content::WebContents* web_contents);
++// Come sopra ma, come Chrome, senza url/title/favIconUrl se l'estensione non ha il
++// permesso "tabs" o sull'host della scheda (le sue pagine le vede sempre).
++base::Value::Dict ToTabValueForExtension(const Extension* extension,
++                                         content::WebContents* web_contents);
++
++// Eventi tabs.on* verso le estensioni in ascolto (chiamati da ExtensionWebContentsObserverQt).
++void NotifyCreated(int tab_id);
++// change_info: chiavi di tabs.onUpdated (status, url, title)
++void NotifyUpdated(content::WebContents* web_contents, base::Value::Dict change_info);
++void NotifyActivated(content::WebContents* web_contents);
++void NotifyRemoved(int tab_id, content::BrowserContext* context);
++// Scarto della scheda: la WebContents vecchia muore ma la scheda resta (niente onRemoved).
++void BeginReplace(int tab_id);
++void EndReplace(int tab_id);
++bool IsBeingReplaced(int tab_id);
 +
 +}  // namespace tab_registry
 +}  // namespace extensions
@@ -2969,7 +3014,7 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_r
 new file mode 100644
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
-@@ -0,0 +1,188 @@
+@@ -0,0 +1,351 @@
 +// Copyright (C) 2026 RooTitanium
 +// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
 +
@@ -2977,6 +3022,10 @@ new file mode 100644
 +
 +#include <map>
 +
++#include <memory>
++
++#include "base/functional/bind.h"
++#include "base/functional/callback.h"
 +#include "base/no_destructor.h"
 +#include "base/strings/utf_string_conversions.h"
 +#include "content/public/browser/browser_context.h"
@@ -2988,6 +3037,12 @@ new file mode 100644
 +#include "extensions/browser/extension_action.h"
 +#include "extensions/browser/extension_action_manager.h"
 +#include "extensions/browser/extension_registry.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_event_histogram_value.h"
++#include "extensions/common/permissions/permissions_data.h"
++#include "extensions/common/mojom/api_permission_id.mojom-shared.h"
++#include "url/origin.h"
++#include <set>
 +#include "extensions/common/constants.h"
 +#include "extensions/common/extension.h"
 +#include "content/public/browser/page_navigator.h"
@@ -3006,6 +3061,49 @@ new file mode 100644
 +}
 +
 +int g_next_id = 1;
++
++// schede di cui non e' ancora partito tabs.onCreated: i loro onUpdated/onActivated
++// aspettano (Chrome manda sempre prima onCreated)
++std::set<int>& NotCreatedYet() {
++  static base::NoDestructor<std::set<int>> set;
++  return *set;
++}
++
++std::set<int>& Replacing() {
++  static base::NoDestructor<std::set<int>> set;
++  return *set;
++}
++
++bool CanSeeUrl(const Extension* extension, const GURL& url) {
++  if (!extension)
++    return true;
++  const PermissionsData* permissions = extension->permissions_data();
++  return permissions->HasAPIPermission(mojom::APIPermissionID::kTab) ||
++         permissions->HasHostPermission(url) ||
++         url::Origin::Create(url).IsSameOriginWith(extension->origin());
++}
++
++// Manda l'evento a ogni estensione accesa che lo ascolta, con argomenti costruiti per lei
++// (permessi diversi = campi diversi).
++void DispatchToListeners(
++    content::BrowserContext* context,
++    events::HistogramValue histogram,
++    const std::string& event_name,
++    base::RepeatingCallback<base::Value::List(const Extension*)> make_args) {
++  if (!context)
++    return;
++  EventRouter* router = EventRouter::Get(context);
++  if (!router)
++    return;
++  for (const auto& extension : ExtensionRegistry::Get(context)->enabled_extensions()) {
++    if (!router->ExtensionHasEventListener(extension->id(), event_name))
++      continue;
++    router->DispatchEventToExtension(
++        extension->id(),
++        std::make_unique<Event>(histogram, event_name,
++                                make_args.Run(extension.get()), context));
++  }
++}
 +
 +// Il pannello (popup) di un'estensione RooTitanium lo mostra in una WebEngineView sua,
 +// che per Qt e' una vista come le altre: lo riconosciamo dall'URL (= popup dell'azione
@@ -3039,11 +3137,13 @@ new file mode 100644
 +int Register(content::WebContents* web_contents) {
 +  const int id = g_next_id++;
 +  Map()[id] = web_contents;
++  NotCreatedYet().insert(id);
 +  return id;
 +}
 +
 +void Unregister(int tab_id) {
 +  Map().erase(tab_id);
++  NotCreatedYet().erase(tab_id);
 +}
 +
 +void UnregisterWebContents(content::WebContents* web_contents) {
@@ -3053,6 +3153,14 @@ new file mode 100644
 +      return;
 +    }
 +  }
++}
++
++int LookupId(content::WebContents* web_contents) {
++  for (const auto& [id, contents] : Map()) {
++    if (contents == web_contents)
++      return id;
++  }
++  return -1;
 +}
 +
 +void Reassign(content::WebContents* web_contents, int tab_id) {
@@ -3131,6 +3239,106 @@ new file mode 100644
 +  if (!created || created == opener || !IsTab(created))
 +    return nullptr;
 +  return created;
++}
++
++base::Value::Dict ToTabValueForExtension(const Extension* extension,
++                                         content::WebContents* web_contents) {
++  base::Value::Dict tab = ToTabValue(web_contents);
++  if (CanSeeUrl(extension, web_contents->GetLastCommittedURL()))
++    return tab;
++  tab.Remove("url");
++  tab.Remove("title");
++  tab.Remove("favIconUrl");
++  return tab;
++}
++
++void NotifyCreated(int tab_id) {
++  NotCreatedYet().erase(tab_id);
++  content::WebContents* contents = GetWebContents(tab_id);
++  if (!contents)
++    return;
++  DispatchToListeners(
++      contents->GetBrowserContext(), events::TABS_ON_CREATED, "tabs.onCreated",
++      base::BindRepeating(
++          [](int id, const Extension* extension) {
++            base::Value::List args;
++            if (content::WebContents* wc = GetWebContents(id))
++              args.Append(ToTabValueForExtension(extension, wc));
++            return args;
++          },
++          tab_id));
++}
++
++void NotifyUpdated(content::WebContents* web_contents, base::Value::Dict change_info) {
++  const int tab_id = GetTabId(web_contents);
++  if (tab_id < 0 || NotCreatedYet().count(tab_id))
++    return;
++  DispatchToListeners(
++      web_contents->GetBrowserContext(), events::TABS_ON_UPDATED, "tabs.onUpdated",
++      base::BindRepeating(
++          [](int id, const std::shared_ptr<base::Value::Dict>& change,
++             const Extension* extension) {
++            base::Value::List args;
++            content::WebContents* wc = GetWebContents(id);
++            if (!wc)
++              return args;
++            base::Value::Dict info = change->Clone();
++            if (!CanSeeUrl(extension, wc->GetLastCommittedURL())) {
++              info.Remove("url");
++              info.Remove("title");
++            }
++            args.Append(id);
++            args.Append(std::move(info));
++            args.Append(ToTabValueForExtension(extension, wc));
++            return args;
++          },
++          tab_id, std::make_shared<base::Value::Dict>(std::move(change_info))));
++}
++
++void NotifyActivated(content::WebContents* web_contents) {
++  const int tab_id = GetTabId(web_contents);
++  if (tab_id < 0)
++    return;
++  DispatchToListeners(
++      web_contents->GetBrowserContext(), events::TABS_ON_ACTIVATED, "tabs.onActivated",
++      base::BindRepeating(
++          [](int id, const Extension*) {
++            base::Value::Dict info;
++            info.Set("tabId", id);
++            info.Set("windowId", kWindowId);
++            base::Value::List args;
++            args.Append(std::move(info));
++            return args;
++          },
++          tab_id));
++}
++
++void NotifyRemoved(int tab_id, content::BrowserContext* context) {
++  DispatchToListeners(
++      context, events::TABS_ON_REMOVED, "tabs.onRemoved",
++      base::BindRepeating(
++          [](int id, const Extension*) {
++            base::Value::Dict info;
++            info.Set("windowId", kWindowId);
++            info.Set("isWindowClosing", false);
++            base::Value::List args;
++            args.Append(id);
++            args.Append(std::move(info));
++            return args;
++          },
++          tab_id));
++}
++
++void BeginReplace(int tab_id) {
++  Replacing().insert(tab_id);
++}
++
++void EndReplace(int tab_id) {
++  Replacing().erase(tab_id);
++}
++
++bool IsBeingReplaced(int tab_id) {
++  return Replacing().count(tab_id) > 0;
 +}
 +
 +base::Value::Dict ToTabValue(content::WebContents* web_contents) {
@@ -3910,6 +4118,571 @@ new file mode 100644
 +#undef RT_ACTION_OR_ERROR
 +
 +}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/windows.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/windows.json
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/windows.json
+@@ -0,0 +1,372 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "windows",
++    "description": "Use the <code>chrome.windows</code> API to interact with browser windows. You can use this API to create, modify, and rearrange windows in the browser.",
++    "compiler_options": {
++      "implemented_in": "qtwebengine/browser/extensions/api/windows/windows_api.h"
++    },
++    "types": [
++      {
++        "id": "WindowType",
++        "type": "string",
++        "description": "The type of browser window this is. In some circumstances a window may not be assigned a <code>type</code> property; for example, when querying closed windows from the $(ref:sessions) API.",
++        "enum": [{
++          "name": "normal",
++          "description": "A normal browser window."
++        }, {
++          "name": "popup",
++          "description": "A browser popup."
++        }, {
++          "name": "panel",
++          "description": "<i>Deprecated in this API.</i> A Chrome App panel-style window. Extensions can only see their own panel windows."
++        }, {
++          "name": "app",
++          "description": "<i>Deprecated in this API.</i> A Chrome App window. Extensions can only see their app own windows."
++        }, {
++          "name": "devtools",
++          "description": "A Developer Tools window."
++        }]
++      },
++      {
++        "id": "WindowState",
++        "type": "string",
++        "description": "The state of this browser window. In some circumstances a window may not be assigned a <code>state</code> property; for example, when querying closed windows from the $(ref:sessions) API.",
++        // WARNING: These values are written to logs. New enum values can be
++        // added, but existing enums must never be renumbered or deleted and
++        // reused. If something needs to be removed, make sure to remove the
++        // "TabsApi.RequestedWindowState" histogram as it will be no longer
++        // valid, and make sure to mark it as obsolete in histograms.xml.
++        "enum": [{
++          "name": "normal",
++          "description": "Normal window state (not minimized, maximized, or fullscreen)."
++        }, {
++          "name": "minimized",
++          "description": "Minimized window state."
++        }, {
++          "name": "maximized",
++          "description": "Maximized window state."
++        }, {
++          "name": "fullscreen",
++          "description": "Fullscreen window state."
++        }, {
++          "name": "locked-fullscreen",
++          "nodoc": true,
++          "description": "Locked fullscreen window state. This fullscreen state cannot be exited by user action and is available only to allowlisted extensions on Chrome OS."
++        }]
++      },
++      {
++        "id": "Window",
++        "type": "object",
++        "properties": {
++          "id": {"type": "integer", "optional": true, "minimum": 0, "description": "The ID of the window. Window IDs are unique within a browser session. In some circumstances a window may not be assigned an <code>ID</code> property; for example, when querying windows using the $(ref:sessions) API, in which case a session ID may be present."},
++          "focused": {"type": "boolean", "description": "Whether the window is currently the focused window."},
++          "top": {"type": "integer", "optional": true, "description": "The offset of the window from the top edge of the screen in pixels. In some circumstances a window may not be assigned a <code>top</code> property; for example, when querying closed windows from the $(ref:sessions) API."},
++          "left": {"type": "integer", "optional": true, "description": "The offset of the window from the left edge of the screen in pixels. In some circumstances a window may not be assigned a <code>left</code> property; for example, when querying closed windows from the $(ref:sessions) API."},
++          "width": {"type": "integer", "optional": true, "description": "The width of the window, including the frame, in pixels. In some circumstances a window may not be assigned a <code>width</code> property; for example, when querying closed windows from the $(ref:sessions) API."},
++          "height": {"type": "integer", "optional": true, "description": "The height of the window, including the frame, in pixels. In some circumstances a window may not be assigned a <code>height</code> property; for example, when querying closed windows from the $(ref:sessions) API."},
++          "tabs": {"type": "array", "items": { "$ref": "tabs.Tab" }, "optional": true, "description": "Array of $(ref:tabs.Tab) objects representing the current tabs in the window."},
++          "incognito": {"type": "boolean", "description": "Whether the window is incognito."},
++          "type": {
++            "$ref": "WindowType",
++            "optional": true,
++            "description": "The type of browser window this is."
++          },
++          "state": {
++            "$ref": "WindowState",
++            "optional": true,
++            "description": "The state of this browser window."
++          },
++          "alwaysOnTop": {"type": "boolean", "description": "Whether the window is set to be always on top."},
++          "sessionId": {"type": "string", "optional": true, "description": "The session ID used to uniquely identify a window, obtained from the $(ref:sessions) API."}
++        }
++      },
++      {
++        "id": "CreateType",
++        "type": "string",
++        "description": "Specifies what type of browser window to create. 'panel' is deprecated and is available only to existing allowlisted extensions on Chrome OS.",
++        "enum": [
++        {
++          "name": "normal",
++          "description": "Specifies the window as a standard window."
++        },
++        {
++          "name": "popup",
++          "description": "Specifies the window as a popup window."
++        },
++        {
++          "name": "panel",
++          "description": "Specifies the window as a panel."
++        }
++        ]
++      },
++      {
++        "id": "QueryOptions",
++        "type": "object",
++        "properties": {
++          "populate": {"type": "boolean", "optional": true, "description": "If true, the $(ref:windows.Window) object has a <var>tabs</var> property that contains a list of the $(ref:tabs.Tab) objects. The <code>Tab</code> objects only contain the <code>url</code>, <code>pendingUrl</code>, <code>title</code>, and <code>favIconUrl</code> properties if the extension's manifest file includes the <code>\"tabs\"</code> permission." },
++          "windowTypes": {"type": "array", "items": { "$ref": "WindowType" }, "optional": true, "description": "If set, the $(ref:windows.Window) returned is filtered based on its type. If unset, the default filter is set to <code>['normal', 'popup']</code>."}
++        }
++      }
++    ],
++    "properties": {
++      "WINDOW_ID_NONE": {
++        "value": -1,
++        "description": "The windowId value that represents the absence of a Chrome browser window."
++      },
++      "WINDOW_ID_CURRENT": {
++        "value": -2,
++        "description": "The windowId value that represents the <a href='#the_current_window'>current window</a>."
++      }
++    },
++    "functions": [
++      {
++        "name": "get",
++        "type": "function",
++        "description": "Gets details about a window.",
++        "parameters": [
++          {"type": "integer", "name": "windowId", "minimum": -2},
++          {
++            "name": "queryOptions",
++            "$ref": "QueryOptions",
++            "optional": true
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "window", "$ref": "Window"
++            }
++          ]
++        }
++      },
++      {
++        "name": "getCurrent",
++        "type": "function",
++        "description": "Gets the <a href='#current-window'>current window</a>.",
++        "parameters": [
++          {
++            "name": "queryOptions",
++            "$ref": "QueryOptions",
++            "optional": true
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "window", "$ref": "Window"
++            }
++          ]
++        }
++      },
++      {
++        "name": "getLastFocused",
++        "type": "function",
++        "description": "Gets the window that was most recently focused &mdash; typically the window 'on top'.",
++        "parameters": [
++          {
++            "name": "queryOptions",
++            "$ref": "QueryOptions",
++            "optional": true
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "window", "$ref": "Window"
++            }
++          ]
++        }
++      },
++      {
++        "name": "getAll",
++        "type": "function",
++        "description": "Gets all windows.",
++        "parameters": [
++          {
++            "name": "queryOptions",
++            "$ref": "QueryOptions",
++            "optional": true
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "windows", "type": "array", "items": { "$ref": "Window" }
++            }
++          ]
++        }
++      },
++      {
++        "name": "create",
++        "type": "function",
++        "description": "Creates (opens) a new browser window with any optional sizing, position, or default URL provided.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "createData",
++            "properties": {
++              "url": {
++                "description": "A URL or array of URLs to open as tabs in the window. Fully-qualified URLs must include a scheme, e.g., 'http://www.google.com', not 'www.google.com'. Non-fully-qualified URLs are considered relative within the extension. Defaults to the New Tab Page.",
++                "optional": true,
++                "choices": [
++                  {"type": "string"},
++                  {"type": "array", "items": {"type": "string"}}
++                ]
++              },
++              "tabId": {"type": "integer", "minimum": 0, "optional": true, "description": "The ID of the tab to add to the new window."},
++              "left": {"type": "integer", "optional": true, "description": "The number of pixels to position the new window from the left edge of the screen. If not specified, the new window is offset naturally from the last focused window. This value is ignored for panels."},
++              "top": {"type": "integer", "optional": true, "description": "The number of pixels to position the new window from the top edge of the screen. If not specified, the new window is offset naturally from the last focused window. This value is ignored for panels."},
++              "width": {"type": "integer", "minimum": 0, "optional": true, "description": "The width in pixels of the new window, including the frame. If not specified, defaults to a natural width."},
++              "height": {"type": "integer", "minimum": 0, "optional": true, "description": "The height in pixels of the new window, including the frame. If not specified, defaults to a natural height."},
++              "focused": {"type": "boolean", "optional": true, "description": "If <code>true</code>, opens an active window. If <code>false</code>, opens an inactive window."},
++              "incognito": {"type": "boolean", "optional": true, "description": "Whether the new window should be an incognito window."},
++              "type": {
++                "$ref": "CreateType",
++                "optional": true,
++                "description": "Specifies what type of browser window to create."
++              },
++              "state": {
++                "$ref": "WindowState",
++                "optional": true,
++                "description": "The initial state of the window. The <code>minimized</code>, <code>maximized</code>, and <code>fullscreen</code> states cannot be combined with <code>left</code>, <code>top</code>, <code>width</code>, or <code>height</code>."
++              },
++              "setSelfAsOpener": {
++                "type": "boolean",
++                "optional": true,
++                "description": "If <code>true</code>, the newly-created window's 'window.opener' is set to the caller and is in the same <a href=\"https://www.w3.org/TR/html51/browsers.html#unit-of-related-browsing-contexts\">unit of related browsing contexts</a> as the caller."
++              }
++            },
++            "optional": true
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "window", "$ref": "Window", "description": "Contains details about the created window.",
++              "optional": true
++            }
++          ]
++        }
++      },
++      {
++        "name": "update",
++        "type": "function",
++        "description": "Updates the properties of a window. Specify only the properties that to be changed; unspecified properties are unchanged.",
++        "parameters": [
++          {"type": "integer", "name": "windowId", "minimum": -2},
++          {
++            "type": "object",
++            "name": "updateInfo",
++            "properties": {
++              "left": {"type": "integer", "optional": true, "description": "The offset from the left edge of the screen to move the window to in pixels. This value is ignored for panels."},
++              "top": {"type": "integer", "optional": true, "description": "The offset from the top edge of the screen to move the window to in pixels. This value is ignored for panels."},
++              "width": {"type": "integer", "minimum": 0, "optional": true, "description": "The width to resize the window to in pixels. This value is ignored for panels."},
++              "height": {"type": "integer", "minimum": 0, "optional": true, "description": "The height to resize the window to in pixels. This value is ignored for panels."},
++              "focused": {"type": "boolean", "optional": true, "description": "If <code>true</code>, brings the window to the front; cannot be combined with the state 'minimized'. If <code>false</code>, brings the next window in the z-order to the front; cannot be combined with the state 'fullscreen' or 'maximized'."},
++              "drawAttention": {"type": "boolean", "optional": true, "description": "If <code>true</code>, causes the window to be displayed in a manner that draws the user's attention to the window, without changing the focused window. The effect lasts until the user changes focus to the window. This option has no effect if the window already has focus. Set to <code>false</code> to cancel a previous <code>drawAttention</code> request."},
++              "state": {
++                "$ref": "WindowState",
++                "optional": true,
++                "description": "The new state of the window. The 'minimized', 'maximized', and 'fullscreen' states cannot be combined with 'left', 'top', 'width', or 'height'."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "window", "$ref": "Window"
++            }
++          ]
++        }
++      },
++      {
++        "name": "remove",
++        "type": "function",
++        "description": "Removes (closes) a window and all the tabs inside it.",
++        "parameters": [
++          {"type": "integer", "name": "windowId", "minimum": 0}
++        ],
++        "returns_async": {"name": "callback", "optional": true, "parameters": []}
++      }
++    ],
++    "events": [
++      {
++        "name": "onCreated",
++        "type": "function",
++        "description": "Fired when a window is created.",
++        "filters": [
++          {
++            "name": "windowTypes",
++            "type": "array",
++            "items": { "$ref": "WindowType" },
++            "description": "Conditions that the window's type being created must satisfy. By default it satisfies <code>['normal', 'popup']</code>."
++          }
++        ],
++        "parameters": [
++          {
++            "$ref": "Window",
++            "name": "window",
++            "description": "Details of the created window."
++          }
++        ]
++      },
++      {
++        "name": "onRemoved",
++        "type": "function",
++        "description": "Fired when a window is removed (closed).",
++        "filters": [
++          {
++            "name": "windowTypes",
++            "type": "array",
++            "items": { "$ref": "WindowType" },
++            "description": "Conditions that the window's type being removed must satisfy. By default it satisfies <code>['normal', 'popup']</code>."
++          }
++        ],
++        "parameters": [
++          {"type": "integer", "name": "windowId", "minimum": 0, "description": "ID of the removed window."}
++        ]
++      },
++      {
++        "name": "onFocusChanged",
++        "type": "function",
++        "description": "Fired when the currently focused window changes. Returns <code>chrome.windows.WINDOW_ID_NONE</code> if all Chrome windows have lost focus. <b>Note:</b> On some Linux window managers, <code>WINDOW_ID_NONE</code> is always sent immediately preceding a switch from one Chrome window to another.",
++        "filters": [
++          {
++            "name": "windowTypes",
++            "type": "array",
++            "items": { "$ref": "WindowType" },
++            "description": "Conditions that the window's type being removed must satisfy. By default it satisfies <code>['normal', 'popup']</code>."
++          }
++        ],
++        "parameters": [
++          {"type": "integer", "name": "windowId", "minimum": -1, "description": "ID of the newly-focused window."}
++        ]
++      },
++      {
++        "name": "onBoundsChanged",
++        "type": "function",
++        "description": "Fired when a window has been resized; this event is only dispatched when the new bounds are committed, and not for in-progress changes.",
++        "parameters": [
++          {
++            "$ref": "Window",
++            "name": "window",
++            "description": "Details of the window. The tabs will not be populated for the window."
++          }
++        ]
++      }
++    ]
++  }
++]
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.h
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.h
+@@ -0,0 +1,58 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0314): chrome.windows a finestra unica (RooTitanium e' una finestra
++// sola, id 1). create apre gli URL in nuove schede; remove non e' supportata.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_WINDOWS_WINDOWS_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_WINDOWS_WINDOWS_API_H_
++
++#include "extensions/browser/extension_function.h"
++
++namespace extensions {
++
++class WindowsGetFunction : public ExtensionFunction {
++  ~WindowsGetFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("windows.get", WINDOWS_GET)
++};
++
++class WindowsGetCurrentFunction : public ExtensionFunction {
++  ~WindowsGetCurrentFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("windows.getCurrent", WINDOWS_GETCURRENT)
++};
++
++class WindowsGetLastFocusedFunction : public ExtensionFunction {
++  ~WindowsGetLastFocusedFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("windows.getLastFocused", WINDOWS_GETLASTFOCUSED)
++};
++
++class WindowsGetAllFunction : public ExtensionFunction {
++  ~WindowsGetAllFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("windows.getAll", WINDOWS_GETALL)
++};
++
++class WindowsCreateFunction : public ExtensionFunction {
++  ~WindowsCreateFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("windows.create", WINDOWS_CREATE)
++};
++
++class WindowsUpdateFunction : public ExtensionFunction {
++  ~WindowsUpdateFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("windows.update", WINDOWS_UPDATE)
++};
++
++class WindowsRemoveFunction : public ExtensionFunction {
++  ~WindowsRemoveFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("windows.remove", WINDOWS_REMOVE)
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WINDOWS_WINDOWS_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.cc
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.cc
+@@ -0,0 +1,120 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++#include "qtwebengine/browser/extensions/api/windows/windows_api.h"
++
++#include <string>
++#include <vector>
++
++#include "base/strings/string_number_conversions.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/web_contents.h"
++#include "extensions/common/error_utils.h"
++#include "extensions/common/extension.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "url/gurl.h"
++
++namespace extensions {
++
++namespace {
++
++constexpr int kWindowIdCurrent = -2;
++
++bool Populate(const base::Value::List& args, size_t index) {
++  if (args.size() <= index || !args[index].is_dict())
++    return false;
++  return args[index].GetDict().FindBool("populate").value_or(false);
++}
++
++base::Value::Dict WindowValue(ExtensionFunction* function, bool populate) {
++  base::Value::Dict window;
++  window.Set("id", tab_registry::kWindowId);
++  window.Set("focused", true);
++  window.Set("incognito", function->browser_context()->IsOffTheRecord());
++  window.Set("alwaysOnTop", false);
++  window.Set("type", "normal");
++  window.Set("state", "fullscreen");
++  if (populate) {
++    base::Value::List tabs;
++    for (content::WebContents* contents : tab_registry::GetAllTabs()) {
++      if (contents->GetBrowserContext() != function->browser_context())
++        continue;
++      tabs.Append(tab_registry::ToTabValueForExtension(function->extension(), contents));
++    }
++    window.Set("tabs", std::move(tabs));
++  }
++  return window;
++}
++
++bool IsOurWindow(int window_id) {
++  return window_id == tab_registry::kWindowId || window_id == kWindowIdCurrent;
++}
++
++}  // namespace
++
++ExtensionFunction::ResponseAction WindowsGetFunction::Run() {
++  EXTENSION_FUNCTION_VALIDATE(!args().empty() && args()[0].is_int());
++  const int window_id = args()[0].GetInt();
++  if (!IsOurWindow(window_id))
++    return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++        "No window with id: *.", base::NumberToString(window_id))));
++  return RespondNow(WithArguments(WindowValue(this, Populate(args(), 1))));
++}
++
++ExtensionFunction::ResponseAction WindowsGetCurrentFunction::Run() {
++  return RespondNow(WithArguments(WindowValue(this, Populate(args(), 0))));
++}
++
++ExtensionFunction::ResponseAction WindowsGetLastFocusedFunction::Run() {
++  return RespondNow(WithArguments(WindowValue(this, Populate(args(), 0))));
++}
++
++ExtensionFunction::ResponseAction WindowsGetAllFunction::Run() {
++  base::Value::List windows;
++  windows.Append(WindowValue(this, Populate(args(), 0)));
++  return RespondNow(WithArguments(std::move(windows)));
++}
++
++ExtensionFunction::ResponseAction WindowsCreateFunction::Run() {
++  std::vector<std::string> urls;
++  bool focused = true;
++  if (!args().empty() && args()[0].is_dict()) {
++    const base::Value::Dict& data = args()[0].GetDict();
++    if (const std::string* url = data.FindString("url")) {
++      urls.push_back(*url);
++    } else if (const base::Value::List* list = data.FindList("url")) {
++      for (const base::Value& value : *list) {
++        if (value.is_string())
++          urls.push_back(value.GetString());
++      }
++    }
++    focused = data.FindBool("focused").value_or(true);
++  }
++  // Niente finestre nuove: ogni URL diventa una scheda (il popup di tipo "popup" di
++  // un'estensione, es. il report di uBO Lite, si apre come scheda).
++  for (size_t i = 0; i < urls.size(); ++i) {
++    GURL url(urls[i]);
++    if (!url.is_valid() && extension())
++      url = extension()->GetResourceURL(urls[i]);
++    if (!url.is_valid())
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage("Invalid url: \"*\".", urls[i])));
++    tab_registry::OpenInNewTab(browser_context(), url, focused && i == 0);
++  }
++  return RespondNow(WithArguments(WindowValue(this, true)));
++}
++
++ExtensionFunction::ResponseAction WindowsUpdateFunction::Run() {
++  EXTENSION_FUNCTION_VALIDATE(!args().empty() && args()[0].is_int());
++  const int window_id = args()[0].GetInt();
++  if (!IsOurWindow(window_id))
++    return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++        "No window with id: *.", base::NumberToString(window_id))));
++  // posizione, dimensioni e stato: la finestra e' sempre a tutto schermo
++  return RespondNow(WithArguments(WindowValue(this, false)));
++}
++
++ExtensionFunction::ResponseAction WindowsRemoveFunction::Run() {
++  return RespondNow(Error("Closing the window is not supported."));
++}
++
++}  // namespace extensions
 diff --git a/src/core/extensions/extensions_browser_client_qt.h b/src/core/extensions/extensions_browser_client_qt.h
 --- a/src/core/extensions/extensions_browser_client_qt.h
 +++ b/src/core/extensions/extensions_browser_client_qt.h
@@ -4019,12 +4792,13 @@ diff --git a/src/core/extensions/extensions_browser_client_qt.cpp b/src/core/ext
 diff --git a/src/core/extensions/extension_web_contents_observer_qt.h b/src/core/extensions/extension_web_contents_observer_qt.h
 --- a/src/core/extensions/extension_web_contents_observer_qt.h
 +++ b/src/core/extensions/extension_web_contents_observer_qt.h
-@@ -9,11 +9,15 @@
+@@ -9,11 +9,16 @@
  #ifndef EXTENSION_WEB_CONTENTS_OBSERVER_QT_H_
  #define EXTENSION_WEB_CONTENTS_OBSERVER_QT_H_
  
 +#include <memory>
 +
++#include "content/public/browser/visibility.h"
  #include "content/public/browser/web_contents_user_data.h"
  #include "extensions/browser/extension_web_contents_observer.h"
  
@@ -4035,22 +4809,30 @@ diff --git a/src/core/extensions/extension_web_contents_observer_qt.h b/src/core
  class ExtensionWebContentsObserverQt
      : public ExtensionWebContentsObserver
      , public content::WebContentsUserData<ExtensionWebContentsObserverQt>
-@@ -27,9 +31,19 @@
+@@ -26,10 +31,27 @@
+ 
      // content::WebContentsObserver overrides.
      void RenderFrameCreated(content::RenderFrameHost *render_frame_host) override;
- 
++    // RooTitanium (0314): eventi tabs.on* per le estensioni
++    void DidStartLoading() override;
++    void DidStopLoading() override;
++    void PrimaryPageChanged(content::Page &page) override;
++    void TitleWasSet(content::NavigationEntry *entry) override;
++    void OnVisibilityChanged(content::Visibility visibility) override;
++
 +    // RooTitanium (0314): ID di scheda per chrome.scripting, sender.tab e webRequest.
 +    // Qt non ha un modello di schede: ogni WebContents di una vista (non le pagine
 +    // nascoste delle estensioni) riceve un ID progressivo, finestra unica = 1.
 +    ScriptExecutor *scriptExecutor();
 +    static bool isTab(content::WebContents *web_contents);
 +    static content::WebContents *webContentsForTabId(int tab_id);
-+
+ 
  private:
      friend class content::WebContentsUserData<ExtensionWebContentsObserverQt>;
      WEB_CONTENTS_USER_DATA_KEY_DECL();
 +
 +    content::WebContents *m_contents; // solo come chiave nel registro delle schede
++    content::BrowserContext *m_context;
 +    std::unique_ptr<ScriptExecutor> m_scriptExecutor;
  };
  
@@ -4058,27 +4840,83 @@ diff --git a/src/core/extensions/extension_web_contents_observer_qt.h b/src/core
 diff --git a/src/core/extensions/extension_web_contents_observer_qt.cpp b/src/core/extensions/extension_web_contents_observer_qt.cpp
 --- a/src/core/extensions/extension_web_contents_observer_qt.cpp
 +++ b/src/core/extensions/extension_web_contents_observer_qt.cpp
-@@ -13,6 +13,8 @@
+@@ -12,7 +12,14 @@
+ #include "content/public/browser/child_process_security_policy.h"
  #include "content/public/browser/render_process_host.h"
  #include "content/public/browser/render_view_host.h"
++#include "base/functional/bind.h"
++#include "base/strings/utf_string_conversions.h"
++#include "base/task/sequenced_task_runner.h"
++#include "content/public/browser/visibility.h"
++#include "content/public/browser/web_contents.h"
  #include "extensions/browser/extension_registry.h"
 +#include "extensions/browser/script_executor.h"
 +#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
  #include "extensions/common/manifest.h"
  #include "third_party/blink/public/common/chrome_debug_urls.h"
  
-@@ -23,11 +25,33 @@
+@@ -23,11 +30,83 @@
  ExtensionWebContentsObserverQt::ExtensionWebContentsObserverQt(content::WebContents *web_contents)
      : ExtensionWebContentsObserver(web_contents)
      , content::WebContentsUserData<ExtensionWebContentsObserverQt>(*web_contents)
 +    , m_contents(web_contents)
++    , m_context(web_contents->GetBrowserContext())
  {
-+    tab_registry::Register(web_contents);
++    const int id = tab_registry::Register(web_contents);
++    // dopo: la vista non ha ancora il suo tipo (pagine nascoste delle estensioni) e, se
++    // e' lo scarto di una scheda, l'ID viene riassegnato e qui non si trova piu'
++    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++            FROM_HERE, base::BindOnce(&tab_registry::NotifyCreated, id));
  }
  
  ExtensionWebContentsObserverQt::~ExtensionWebContentsObserverQt()
  {
++    const int id = tab_registry::LookupId(m_contents);
 +    tab_registry::UnregisterWebContents(m_contents);
++    if (id >= 0 && !tab_registry::IsBeingReplaced(id))
++        tab_registry::NotifyRemoved(id, m_context);
++}
++
++void ExtensionWebContentsObserverQt::DidStartLoading()
++{
++    base::Value::Dict change;
++    change.Set("status", "loading");
++    tab_registry::NotifyUpdated(web_contents(), std::move(change));
++}
++
++void ExtensionWebContentsObserverQt::DidStopLoading()
++{
++    base::Value::Dict change;
++    change.Set("status", "complete");
++    tab_registry::NotifyUpdated(web_contents(), std::move(change));
++}
++
++void ExtensionWebContentsObserverQt::PrimaryPageChanged(content::Page &page)
++{
++    base::Value::Dict change;
++    change.Set("url", web_contents()->GetLastCommittedURL().spec());
++    tab_registry::NotifyUpdated(web_contents(), std::move(change));
++}
++
++void ExtensionWebContentsObserverQt::TitleWasSet(content::NavigationEntry *entry)
++{
++    base::Value::Dict change;
++    change.Set("title", base::UTF16ToUTF8(web_contents()->GetTitle()));
++    tab_registry::NotifyUpdated(web_contents(), std::move(change));
++}
++
++void ExtensionWebContentsObserverQt::OnVisibilityChanged(content::Visibility visibility)
++{
++    if (visibility != content::Visibility::VISIBLE)
++        return;
++    // posticipato come onCreated: una scheda nuova e' visibile subito, e Chrome manda
++    // prima onCreated e poi onActivated
++    const int id = tab_registry::GetTabId(web_contents());
++    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++            FROM_HERE, base::BindOnce([](int id) {
++                if (content::WebContents *contents = tab_registry::GetWebContents(id))
++                    tab_registry::NotifyActivated(contents);
++            }, id));
 +}
 +
 +ScriptExecutor *ExtensionWebContentsObserverQt::scriptExecutor()
@@ -4302,6 +5140,21 @@ diff --git a/src/core/content_browser_client_qt.cpp b/src/core/content_browser_c
  #endif
      associated_registry.AddInterface<autofill::mojom::AutofillDriver>(
                  base::BindRepeating(
+@@ -596,6 +603,14 @@
+ {
+     associated_registry.AddInterface<extensions::mojom::ServiceWorkerHost>(base::BindRepeating(
+             &extensions::ServiceWorkerHost::BindReceiver, service_worker_version_info.process_id));
++    // RooTitanium (0314): il service worker di un'estensione chiede EventRouter e RendererHost
++    // al SUO registro (ServiceWorkerData::GetEventRouter/GetRendererHost). Senza, nessun
++    // addListener del worker arrivava al browser: tabs.on*, alarms.onAlarm,
++    // runtime.onInstalled, storage.onChanged… mai consegnati (ExtensionHasEventListener = 0).
++    associated_registry.AddInterface<extensions::mojom::EventRouter>(base::BindRepeating(
++            &extensions::EventRouter::BindForRenderer, service_worker_version_info.process_id));
++    associated_registry.AddInterface<extensions::mojom::RendererHost>(base::BindRepeating(
++            &extensions::RendererStartupHelper::BindForRenderer, service_worker_version_info.process_id));
+ }
+ #endif
+ 
 diff --git a/src/core/web_contents_adapter.cpp b/src/core/web_contents_adapter.cpp
 --- a/src/core/web_contents_adapter.cpp
 +++ b/src/core/web_contents_adapter.cpp
@@ -4313,23 +5166,27 @@ diff --git a/src/core/web_contents_adapter.cpp b/src/core/web_contents_adapter.c
  #endif
  
  using namespace Qt::StringLiterals;
-@@ -2232,6 +2233,10 @@
+@@ -2232,6 +2233,12 @@
          m_webContentsDelegate->DidStopLoading();
      }
  
 +#if BUILDFLAG(ENABLE_EXTENSIONS)
 +    // RooTitanium (0314): l'ID di scheda delle estensioni sopravvive allo scarto
 +    const int rtTabId = extensions::tab_registry::GetTabId(m_webContents.get());
++    if (rtTabId >= 0)
++        extensions::tab_registry::BeginReplace(rtTabId); // niente tabs.onRemoved
 +#endif
      content::WebContents::CreateParams createParams(m_profileAdapter->profile());
      createParams.initially_hidden = true;
      createParams.desired_renderer_state = content::WebContents::CreateParams::kNoRendererProcess;
-@@ -2271,6 +2276,8 @@
+@@ -2271,6 +2278,10 @@
  #endif
  #if BUILDFLAG(ENABLE_EXTENSIONS)
      extensions::ExtensionWebContentsObserverQt::CreateForWebContents(webContents());
-+    if (rtTabId >= 0)
++    if (rtTabId >= 0) {
 +        extensions::tab_registry::Reassign(webContents(), rtTabId);
++        extensions::tab_registry::EndReplace(rtTabId);
++    }
  #endif
  }
  
