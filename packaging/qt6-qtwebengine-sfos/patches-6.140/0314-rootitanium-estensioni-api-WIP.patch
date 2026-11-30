@@ -1,0 +1,2265 @@
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -1,6 +1,8 @@
+ webengine_extensions_api_schema_files_ = [
+   "pdf_viewer_private.idl",
++  "permissions.json",  # RooTitanium (patch 0314)
+   "resources_private.idl",
++  "scripting.idl",  # RooTitanium (patch 0314)
+   "tabs.json",
+   "webrtc_desktop_capture_private.idl",
+ ]
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
+@@ -23,6 +23,7 @@
+ 
+   bundle_name = "QtWebEngine"
+   root_namespace = webengine_extensions_api_root_namespace
++  schema_include_rules = "extensions/common/api:extensions::api::%(namespace)s"  # RooTitanium (0314)
+ 
+   deps = [ "//extensions/common/api" ]
+ 
+@@ -33,6 +34,7 @@
+   sources = webengine_extensions_api_schema_files
+ 
+   root_namespace = webengine_extensions_api_root_namespace
++  schema_include_rules = "extensions/common/api:extensions::api::%(namespace)s"  # RooTitanium (0314)
+ 
+   deps = [ "//extensions/common/api" ]
+ 
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+@@ -21,6 +21,39 @@
+   }
+ }
+ 
++# RooTitanium (patch 0314): chrome.permissions ridotta
++source_set("permissions") {
++  sources = [
++    "permissions/permissions_api.cc",
++    "permissions/permissions_api.h",
++  ]
++
++  deps = [
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++    "//extensions/common/api",
++    "//qtwebengine/common/extensions/api",
++  ]
++}
++
++# RooTitanium (patch 0314): chrome.scripting di Chrome (dipende solo da //extensions)
++source_set("scripting") {
++  sources = [
++    "scripting/scripting_api.cc",
++    "scripting/scripting_api.h",
++  ]
++
++  deps = [
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++    "//extensions/common/api",
++    "//qtwebengine/common/extensions/api",
++  ]
++}
++
+ source_set("tabs") {
+   sources = [
+     "tabs/tabs_api.cc",
+@@ -54,9 +87,12 @@
+   impl_dir = "//qtwebengine/browser/extensions/api"
+   bundle_name = "QtWebEngine"
+   root_namespace = webengine_extensions_api_root_namespace
++  schema_include_rules = "extensions/common/api:extensions::api::%(namespace)s"  # RooTitanium (0314)
+ 
+   deps = [
++    ":permissions",
+     ":resources_private",
++    ":scripting",
+     ":tabs",
+     ":webrtc_desktop_capture_private",
+     "//extensions/common/api",
+diff --git a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+--- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
++++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+@@ -32,6 +32,20 @@
+     "dependencies": ["permission:pdfViewerPrivate"],
+     "contexts": ["privileged_extension"]
+   },
++  "permissions": {
++    "channel": "stable",
++    "extension_types": ["extension", "legacy_packaged_app", "platform_app"],
++    "contexts": ["privileged_extension"]
++  },
++  "scripting": {
++    "dependencies": ["permission:scripting"],
++    "contexts": ["privileged_extension"]
++  },
++  "commands": {
++    "channel": "stable",
++    "extension_types": ["extension", "legacy_packaged_app", "platform_app"],
++    "contexts": ["privileged_extension"]
++  },
+   "tabs": {
+     "channel": "stable",
+     "extension_types": ["extension", "legacy_packaged_app"],
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json
+@@ -0,0 +1,146 @@
++// RooTitanium (patch 0314): copia di chrome/common/extensions/api/permissions.json
++// senza addHostAccessRequest/removeHostAccessRequest. Implementazione nostra in
++// qtwebengine/browser/extensions/api/permissions/ (QtWebEngine non compila quella di Chrome).
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "permissions",
++    "description": "Use the <code>chrome.permissions</code> API to request <a href='/docs/extensions/develop/concepts/declare-permissions'>declared optional permissions</a> at run time rather than install time, so users understand why the permissions are needed and grant only those that are necessary.",
++    "types": [
++      {
++        "id": "Permissions",
++        "type": "object",
++        "properties": {
++          "permissions": {
++            "type": "array",
++            "items": {
++              "type": "string"
++            },
++            "optional": true,
++            "description": "List of named permissions (does not include hosts or origins)."
++          },
++          "origins": {
++            "type": "array",
++            "items": {
++              "type": "string"
++            },
++            "optional": true,
++            "description": "The list of host permissions, including those specified in the <code>optional_permissions</code> or <code>permissions</code> keys in the manifest, and those associated with <a href='/docs/extensions/develop/concepts/content-scripts'>Content Scripts</a>."
++          }
++        }
++      }
++    ],
++    "events": [
++      {
++        "name": "onAdded",
++        "type": "function",
++        "description": "Fired when the extension acquires new permissions.",
++        "parameters": [
++          {
++            "$ref": "Permissions",
++            "name": "permissions",
++            "description": "The newly acquired permissions."
++          }
++        ]
++      },
++      {
++        "name": "onRemoved",
++        "type": "function",
++        "description": "Fired when access to permissions has been removed from the extension.",
++        "parameters": [
++          {
++            "$ref": "Permissions",
++            "name": "permissions",
++            "description": "The permissions that have been removed."
++          }
++        ]
++      }
++    ],
++    "functions": [
++      {
++        "name": "getAll",
++        "type": "function",
++        "description": "Gets the extension's current set of permissions.",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "permissions",
++              "$ref": "Permissions",
++              "description": "The extension's active permissions. Note that the <code>origins</code> property will contain granted origins from those specified in the <code>permissions</code> and <code>optional_permissions</code> keys in the manifest and those associated with <a href='/docs/extensions/develop/concepts/content-scripts'>Content Scripts</a>."
++            }
++          ]
++        }
++      },
++      {
++        "name": "contains",
++        "type": "function",
++        "description": "Checks if the extension has the specified permissions.",
++        "parameters": [
++          {
++            "name": "permissions",
++            "$ref": "Permissions"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "result",
++              "type": "boolean",
++              "description": "True if the extension has the specified permissions. If an origin is specified as both an optional permission and a content script match pattern, this will return <code>false</code> unless both permissions are granted."
++            }
++          ]
++        }
++      },
++      {
++        "name": "request",
++        "type": "function",
++        "description": "Requests access to the specified permissions, displaying a prompt to the user if necessary. These permissions must either be defined in the <code>optional_permissions</code> field of the manifest or be required permissions that were withheld by the user. Paths on origin patterns will be ignored. You can request subsets of optional origin permissions; for example, if you specify <code>*://*/*</code> in the <code>optional_permissions</code> section of the manifest, you can request <code>http://example.com/</code>. If there are any problems requesting the permissions, $(ref:runtime.lastError) will be set.",
++        "parameters": [
++          {
++            "name": "permissions",
++            "$ref": "Permissions"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "granted",
++              "type": "boolean",
++              "description": "True if the user granted the specified permissions."
++            }
++          ]
++        }
++      },
++      {
++        "name": "remove",
++        "type": "function",
++        "description": "Removes access to the specified permissions. If there are any problems removing the permissions, $(ref:runtime.lastError) will be set.",
++        "parameters": [
++          {
++            "name": "permissions",
++            "$ref": "Permissions"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "removed",
++              "type": "boolean",
++              "description": "True if the permissions were removed."
++            }
++          ]
++        }
++      }
++    ]
++  }
++]
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h
+@@ -0,0 +1,50 @@
++// RooTitanium (patch 0314) — chrome.permissions per QtWebEngine.
++// QtWebEngine non compila chrome/browser/extensions/api/permissions (dipende da mezzo Chrome):
++// questa e' una versione ridotta che legge i permessi attivi dell'estensione. request()
++// concede solo cio' che l'estensione ha gia' (niente dialogo di consenso per ora), remove()
++// non toglie niente. Basta a far partire le estensioni che si iscrivono a onAdded/onRemoved
++// (uBlock Origin Lite cadeva qui: «Cannot read properties of undefined (reading 'onRemoved')»).
++// Copyright 2026 RooTitanium. GPL-3.0-or-later (vedi LICENSE del progetto).
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_PERMISSIONS_PERMISSIONS_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_PERMISSIONS_PERMISSIONS_API_H_
++
++#include "extensions/browser/extension_function.h"
++
++namespace extensions {
++
++class PermissionsContainsFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("permissions.contains", PERMISSIONS_CONTAINS)
++ protected:
++  ~PermissionsContainsFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class PermissionsGetAllFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("permissions.getAll", PERMISSIONS_GETALL)
++ protected:
++  ~PermissionsGetAllFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class PermissionsRequestFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("permissions.request", PERMISSIONS_REQUEST)
++ protected:
++  ~PermissionsRequestFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class PermissionsRemoveFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("permissions.remove", PERMISSIONS_REMOVE)
++ protected:
++  ~PermissionsRemoveFunction() override = default;
++  ResponseAction Run() override;
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_PERMISSIONS_PERMISSIONS_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
+@@ -0,0 +1,87 @@
++// RooTitanium (patch 0314) — vedi permissions_api.h.
++// Copyright 2026 RooTitanium. GPL-3.0-or-later (vedi LICENSE del progetto).
++
++#include "qtwebengine/browser/extensions/api/permissions/permissions_api.h"
++
++#include <string>
++#include <vector>
++
++#include "extensions/common/extension.h"
++#include "extensions/common/permissions/permission_set.h"
++#include "extensions/common/permissions/permissions_data.h"
++#include "extensions/common/permissions/permissions_info.h"
++#include "extensions/common/url_pattern.h"
++#include "extensions/common/url_pattern_set.h"
++#include "qtwebengine/common/extensions/api/permissions.h"
++
++namespace extensions {
++
++namespace {
++
++namespace perms = api::permissions;
++
++const PermissionSet& Attivi(const Extension& extension) {
++  return extension.permissions_data()->active_permissions();
++}
++
++perms::Permissions Elenco(const Extension& extension) {
++  const PermissionSet& attivi = Attivi(extension);
++  perms::Permissions out;
++  std::vector<std::string> nomi;
++  for (const APIPermission* p : attivi.apis())
++    nomi.push_back(p->name());
++  std::vector<std::string> origini;
++  for (const URLPattern& pattern : attivi.effective_hosts())
++    origini.push_back(pattern.GetAsString());
++  out.permissions = std::move(nomi);
++  out.origins = std::move(origini);
++  return out;
++}
++
++// true se tutto quello che si chiede e' gia' attivo
++bool Contiene(const Extension& extension, const perms::Permissions& chiesti) {
++  const PermissionSet& attivi = Attivi(extension);
++  if (chiesti.permissions) {
++    for (const std::string& nome : *chiesti.permissions) {
++      const APIPermissionInfo* info = PermissionsInfo::GetInstance()->GetByName(nome);
++      if (!info || !attivi.HasAPIPermission(info->id()))
++        return false;
++    }
++  }
++  if (chiesti.origins) {
++    for (const std::string& origine : *chiesti.origins) {
++      URLPattern pattern(Extension::kValidHostPermissionSchemes);
++      if (pattern.Parse(origine) != URLPattern::ParseResult::kSuccess)
++        return false;
++      if (!attivi.effective_hosts().ContainsPattern(pattern))
++        return false;
++    }
++  }
++  return true;
++}
++
++}  // namespace
++
++ExtensionFunction::ResponseAction PermissionsContainsFunction::Run() {
++  std::optional<perms::Contains::Params> params = perms::Contains::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  return RespondNow(ArgumentList(perms::Contains::Results::Create(Contiene(*extension(), params->permissions))));
++}
++
++ExtensionFunction::ResponseAction PermissionsGetAllFunction::Run() {
++  return RespondNow(ArgumentList(perms::GetAll::Results::Create(Elenco(*extension()))));
++}
++
++ExtensionFunction::ResponseAction PermissionsRequestFunction::Run() {
++  std::optional<perms::Request::Params> params = perms::Request::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  return RespondNow(ArgumentList(perms::Request::Results::Create(Contiene(*extension(), params->permissions))));
++}
++
++ExtensionFunction::ResponseAction PermissionsRemoveFunction::Run() {
++  std::optional<perms::Remove::Params> params = perms::Remove::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  return RespondNow(ArgumentList(perms::Remove::Results::Create(false)));
++}
++
++}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/scripting.idl b/src/3rdparty/chromium/qtwebengine/common/extensions/api/scripting.idl
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/scripting.idl
+@@ -0,0 +1,268 @@
++// Copyright 2020 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Use the <code>chrome.scripting</code> API to execute script in different
++// contexts.
++namespace scripting {
++  callback InjectedFunction = void();
++
++  // The origin for a style change.
++  // See <a href="https://developer.mozilla.org/en-US/docs/Glossary/Style_origin">style origins</a>
++  // for more info.
++  enum StyleOrigin {
++    AUTHOR,
++    USER
++  };
++
++  // The JavaScript world for a script to execute within.
++  enum ExecutionWorld {
++    // Specifies the isolated world, which is the execution environment unique
++    // to this extension.
++    ISOLATED,
++    // Specifies the main world of the DOM, which is the execution environment
++    // shared with the host page's JavaScript.
++    MAIN
++  };
++
++  dictionary InjectionTarget {
++    // The ID of the tab into which to inject.
++    long tabId;
++
++    // The <a href="https://developer.chrome.com/extensions/webNavigation#frame_ids">IDs</a>
++    // of specific frames to inject into.
++    long[]? frameIds;
++
++    // The <a href="https://developer.chrome.com/extensions/webNavigation#document_ids">IDs</a>
++    // of specific documentIds to inject into. This must not be set if
++    // <code>frameIds</code> is set.
++    DOMString[]? documentIds;
++
++    // Whether the script should inject into all frames within the tab. Defaults
++    // to false.
++    // This must not be true if <code>frameIds</code> is specified.
++    boolean? allFrames;
++  };
++
++  dictionary ScriptInjection {
++    // A JavaScript function to inject. This function will be serialized, and
++    // then deserialized for injection. This means that any bound parameters
++    // and execution context will be lost.
++    // Exactly one of <code>files</code> or <code>func</code> must be
++    // specified.
++    [serializableFunction]InjectedFunction? func;
++
++    // The arguments to pass to the provided function. This is only valid if
++    // the <code>func</code> parameter is specified. These arguments must be
++    // JSON-serializable.
++    any[]? args;
++
++    // We used to call the injected function `function`, but this is
++    // incompatible with JavaScript's object declaration shorthand (see
++    // https://crbug.com/1166438). We leave this silently in for backwards
++    // compatibility.
++    // TODO(devlin): Remove this in M95.
++    [nodoc, serializableFunction]InjectedFunction? function;
++
++    // The path of the JS or CSS files to inject, relative to the extension's
++    // root directory.
++    // Exactly one of <code>files</code> or <code>func</code> must be
++    // specified.
++    DOMString[]? files;
++
++    // Details specifying the target into which to inject the script.
++    InjectionTarget target;
++
++    // The JavaScript "world" to run the script in. Defaults to
++    // <code>ISOLATED</code>.
++    ExecutionWorld? world;
++
++    // Whether the injection should be triggered in the target as soon as
++    // possible. Note that this is not a guarantee that injection will occur
++    // prior to page load, as the page may have already loaded by the time the
++    // script reaches the target.
++    boolean? injectImmediately;
++  };
++
++  dictionary CSSInjection {
++    // Details specifying the target into which to insert the CSS.
++    InjectionTarget target;
++
++    // A string containing the CSS to inject.
++    // Exactly one of <code>files</code> and <code>css</code> must be
++    // specified.
++    DOMString? css;
++
++    // The path of the CSS files to inject, relative to the extension's root
++    // directory.
++    // Exactly one of <code>files</code> and <code>css</code> must be
++    // specified.
++    DOMString[]? files;
++
++    // The style origin for the injection. Defaults to <code>'AUTHOR'</code>.
++    StyleOrigin? origin;
++  };
++
++  dictionary InjectionResult {
++    // The result of the script execution.
++    any? result;
++
++    // The frame associated with the injection.
++    long frameId;
++
++    // The document associated with the injection.
++    DOMString documentId;
++  };
++
++  // Describes a content script to be injected into a web page registered
++  // through this API.
++  dictionary RegisteredContentScript {
++    // The id of the content script, specified in the API call. Must not start
++    // with a '_' as it's reserved as a prefix for generated script IDs.
++    DOMString id;
++    // Specifies which pages this content script will be injected into. See
++    // <a href="develop/concepts/match-patterns">Match Patterns</a> for more
++    // details on the syntax of these strings. Must be specified for
++    // $(ref:registerContentScripts).
++    DOMString[]? matches;
++    // Excludes pages that this content script would otherwise be injected into.
++    // See <a href="develop/concepts/match-patterns">Match Patterns</a> for
++    // more details on the syntax of these strings.
++    DOMString[]? excludeMatches;
++    // The list of CSS files to be injected into matching pages. These are
++    // injected in the order they appear in this array, before any DOM is
++    // constructed or displayed for the page.
++    DOMString[]? css;
++    // The list of JavaScript files to be injected into matching pages. These
++    // are injected in the order they appear in this array.
++    DOMString[]? js;
++    // If specified true, it will inject into all frames, even if the frame is
++    // not the top-most frame in the tab. Each frame is checked independently
++    // for URL requirements; it will not inject into child frames if the URL
++    // requirements are not met. Defaults to false, meaning that only the top
++    // frame is matched.
++    boolean? allFrames;
++    // Indicates whether the script can be injected into frames where the URL
++    // contains an unsupported scheme; specifically: about:, data:, blob:, or
++    // filesystem:. In these cases, the URL's origin is checked to determine if
++    // the script should be injected. If the origin is `null` (as is the case
++    // for data: URLs) then the used origin is either the frame that created
++    // the current frame or the frame that initiated the navigation to this
++    // frame. Note that this may not be the parent frame.
++    boolean? matchOriginAsFallback;
++    // Specifies when JavaScript files are injected into the web page. The
++    // preferred and default value is <code>document_idle</code>.
++    extensionTypes.RunAt? runAt;
++    // Specifies if this content script will persist into future sessions. The
++    // default is true.
++    boolean? persistAcrossSessions;
++    // The JavaScript "world" to run the script in. Defaults to
++    // <code>ISOLATED</code>.
++    ExecutionWorld? world;
++  };
++
++  // An object used to filter content scripts for
++  // ${ref:getRegisteredContentScripts}.
++  dictionary ContentScriptFilter {
++    // If specified, $(ref:getRegisteredContentScripts) will only return scripts
++    // with an id specified in this list.
++    DOMString[]? ids;
++  };
++
++  callback ScriptInjectionCallback = void(InjectionResult[] results);
++
++  callback CSSInjectionCallback = void();
++
++  callback RegisterContentScriptsCallback = void();
++
++  callback GetRegisteredContentScriptsCallback = void(
++      RegisteredContentScript[] scripts);
++
++  callback UnregisterContentScriptsCallback = void();
++
++  callback UpdateContentScriptsCallback = void();
++
++  interface Properties {
++    // An object available for content scripts running in isolated worlds to use
++    // and modify as a JS object. One instance exists per frame and is shared
++    // between all content scripts for a given extension. This object is
++    // initialized when the frame is created, before document_start.
++    // TODO(crbug.com/40119604): Enable this once implementation is complete.
++    [nodoc, nocompile] static long globalParams();
++  };
++
++  interface Functions {
++    // Injects a script into a target context. By default, the script will be run
++    // at <code>document_idle</code>, or immediately if the page has already
++    // loaded. If the <code>injectImmediately</code> property is set, the script
++    // will inject without waiting, even if the page has not finished loading. If
++    // the script evaluates to a promise, the browser will wait for the promise to
++    // settle and return the resulting value.
++    // |injection|: The details of the script which to inject.
++    // |callback|: Invoked upon completion of the injection. The resulting
++    // array contains the result of execution for each frame where the
++    // injection succeeded.
++    static void executeScript(
++        ScriptInjection injection,
++        optional ScriptInjectionCallback callback);
++
++    // Inserts a CSS stylesheet into a target context.
++    // If multiple frames are specified, unsuccessful injections are ignored.
++    // |injection|: The details of the styles to insert.
++    // |callback|: Invoked upon completion of the insertion.
++    static void insertCSS(
++        CSSInjection injection,
++        optional CSSInjectionCallback callback);
++
++    // Removes a CSS stylesheet that was previously inserted by this extension
++    // from a target context.
++    // |injection|: The details of the styles to remove. Note that the
++    // <code>css</code>, <code>files</code>, and <code>origin</code> properties
++    // must exactly match the stylesheet inserted through $(ref:insertCSS).
++    // Attempting to remove a non-existent stylesheet is a no-op.
++    // |callback|: A callback to be invoked upon the completion of the removal.
++    static void removeCSS(
++        CSSInjection injection,
++        optional CSSInjectionCallback callback);
++
++    // Registers one or more content scripts for this extension.
++    // |scripts|: Contains a list of scripts to be registered. If there are
++    // errors during script parsing/file validation, or if the IDs specified
++    // already exist, then no scripts are registered.
++    // |callback|: A callback to be invoked once scripts have been fully
++    // registered or if an error has occurred.
++    static void registerContentScripts(
++        RegisteredContentScript[] scripts,
++        optional RegisterContentScriptsCallback callback);
++
++    // Returns all dynamically registered content scripts for this extension
++    // that match the given filter.
++    // |filter|: An object to filter the extension's dynamically registered
++    // scripts.
++    static void getRegisteredContentScripts(
++        optional ContentScriptFilter filter,
++        GetRegisteredContentScriptsCallback callback);
++
++    // Unregisters content scripts for this extension.
++    // |filter|: If specified, only unregisters dynamic content scripts which
++    // match the filter. Otherwise, all of the extension's dynamic content
++    // scripts are unregistered.
++    // |callback|: A callback to be invoked once scripts have been unregistered
++    // or if an error has occurred.
++    static void unregisterContentScripts(
++        optional ContentScriptFilter filter,
++        optional UnregisterContentScriptsCallback callback);
++
++    // Updates one or more content scripts for this extension.
++    // |scripts|: Contains a list of scripts to be updated. A property is only
++    // updated for the existing script if it is specified in this object. If
++    // there are errors during script parsing/file validation, or if the IDs
++    // specified do not correspond to a fully registered script, then no scripts
++    // are updated.
++    // |callback|: A callback to be invoked once scripts have been updated or
++    // if an error has occurred.
++    static void updateContentScripts(
++        RegisteredContentScript[] scripts,
++        optional RegisterContentScriptsCallback callback);
++  };
++};
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/scripting/scripting_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/scripting/scripting_api.h
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/scripting/scripting_api.h
+@@ -0,0 +1,206 @@
++// Copyright 2020 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_SCRIPTING_SCRIPTING_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_SCRIPTING_SCRIPTING_API_H_
++
++#include <memory>
++#include <optional>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "qtwebengine/common/extensions/api/scripting.h"
++#include "extensions/browser/extension_function.h"
++#include "extensions/browser/script_executor.h"
++#include "extensions/browser/scripting_utils.h"
++#include "extensions/buildflags/buildflags.h"
++#include "extensions/common/mojom/code_injection.mojom.h"
++#include "extensions/common/user_script.h"
++
++static_assert(BUILDFLAG(ENABLE_EXTENSIONS_CORE));
++
++namespace extensions {
++
++class ScriptingExecuteScriptFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("scripting.executeScript", SCRIPTING_EXECUTESCRIPT)
++
++  ScriptingExecuteScriptFunction();
++  ScriptingExecuteScriptFunction(const ScriptingExecuteScriptFunction&) =
++      delete;
++  ScriptingExecuteScriptFunction& operator=(
++      const ScriptingExecuteScriptFunction&) = delete;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  ~ScriptingExecuteScriptFunction() override;
++
++  // Called when the resource files to be injected has been loaded.
++  void DidLoadResources(std::vector<scripting::InjectedFileSource> file_sources,
++                        std::optional<std::string> load_error);
++
++  // Triggers the execution of `sources` in the appropriate context.
++  // Returns true on success; on failure, populates `error`.
++  bool Execute(std::vector<mojom::JSSourcePtr> sources, std::string* error);
++
++  // Invoked when script execution is complete.
++  void OnScriptExecuted(std::vector<ScriptExecutor::FrameResult> frame_results);
++
++  api::scripting::ScriptInjection injection_;
++};
++
++class ScriptingInsertCSSFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("scripting.insertCSS", SCRIPTING_INSERTCSS)
++
++  ScriptingInsertCSSFunction();
++  ScriptingInsertCSSFunction(const ScriptingInsertCSSFunction&) = delete;
++  ScriptingInsertCSSFunction& operator=(const ScriptingInsertCSSFunction&) =
++      delete;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  ~ScriptingInsertCSSFunction() override;
++
++  // Called when the resource files to be injected has been loaded.
++  void DidLoadResources(std::vector<scripting::InjectedFileSource> file_sources,
++                        std::optional<std::string> load_error);
++
++  // Triggers the execution of `sources` in the appropriate context.
++  // Returns true on success; on failure, populates `error`.
++  bool Execute(std::vector<mojom::CSSSourcePtr> sources, std::string* error);
++
++  // Called when the CSS insertion is complete.
++  void OnCSSInserted(std::vector<ScriptExecutor::FrameResult> results);
++
++  api::scripting::CSSInjection injection_;
++};
++
++class ScriptingRemoveCSSFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("scripting.removeCSS", SCRIPTING_REMOVECSS)
++
++  ScriptingRemoveCSSFunction();
++  ScriptingRemoveCSSFunction(const ScriptingRemoveCSSFunction&) = delete;
++  ScriptingRemoveCSSFunction& operator=(const ScriptingRemoveCSSFunction&) =
++      delete;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  ~ScriptingRemoveCSSFunction() override;
++
++  // Called when the CSS removal is complete.
++  void OnCSSRemoved(std::vector<ScriptExecutor::FrameResult> results);
++};
++
++class ScriptingRegisterContentScriptsFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("scripting.registerContentScripts",
++                             SCRIPTING_REGISTERCONTENTSCRIPTS)
++
++  ScriptingRegisterContentScriptsFunction();
++  ScriptingRegisterContentScriptsFunction(
++      const ScriptingRegisterContentScriptsFunction&) = delete;
++  ScriptingRegisterContentScriptsFunction& operator=(
++      const ScriptingRegisterContentScriptsFunction&) = delete;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  ~ScriptingRegisterContentScriptsFunction() override;
++
++  // Called when script files have been checked.
++  void OnContentScriptFilesValidated(
++      std::set<std::string> persistent_script_ids,
++      scripting::ValidateScriptsResult result);
++
++  // Called when content scripts have been registered.
++  void OnContentScriptsRegistered(const std::optional<std::string>& error);
++};
++
++class ScriptingGetRegisteredContentScriptsFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("scripting.getRegisteredContentScripts",
++                             SCRIPTING_GETREGISTEREDCONTENTSCRIPTS)
++
++  ScriptingGetRegisteredContentScriptsFunction();
++  ScriptingGetRegisteredContentScriptsFunction(
++      const ScriptingGetRegisteredContentScriptsFunction&) = delete;
++  ScriptingGetRegisteredContentScriptsFunction& operator=(
++      const ScriptingGetRegisteredContentScriptsFunction&) = delete;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  ~ScriptingGetRegisteredContentScriptsFunction() override;
++};
++
++class ScriptingUnregisterContentScriptsFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("scripting.unregisterContentScripts",
++                             SCRIPTING_UNREGISTERCONTENTSCRIPTS)
++
++  ScriptingUnregisterContentScriptsFunction();
++  ScriptingUnregisterContentScriptsFunction(
++      const ScriptingUnregisterContentScriptsFunction&) = delete;
++  ScriptingUnregisterContentScriptsFunction& operator=(
++      const ScriptingUnregisterContentScriptsFunction&) = delete;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  ~ScriptingUnregisterContentScriptsFunction() override;
++
++  // Called when content scripts have been unregistered.
++  void OnContentScriptsUnregistered(const std::optional<std::string>& error);
++};
++
++class ScriptingUpdateContentScriptsFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("scripting.updateContentScripts",
++                             SCRIPTING_UPDATECONTENTSCRIPTS)
++
++  ScriptingUpdateContentScriptsFunction();
++  ScriptingUpdateContentScriptsFunction(
++      const ScriptingUpdateContentScriptsFunction&) = delete;
++  ScriptingUpdateContentScriptsFunction& operator=(
++      const ScriptingUpdateContentScriptsFunction&) = delete;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  ~ScriptingUpdateContentScriptsFunction() override;
++
++  // Returns a UserScript object by updating the `original_script` with the
++  // `new_script` given delta. If the updated script cannot be parsed, populates
++  // `parse_error` and returns nullptr.
++  std::unique_ptr<UserScript> ApplyUpdate(
++      std::set<std::string>* script_ids_to_persist,
++      api::scripting::RegisteredContentScript& new_script,
++      api::scripting::RegisteredContentScript& original_script,
++      std::u16string* parse_error);
++
++  // Called when script files have been checked.
++  void OnContentScriptFilesValidated(
++      std::set<std::string> persistent_script_ids,
++      scripting::ValidateScriptsResult result);
++
++  // Called when content scripts have been updated.
++  void OnContentScriptsUpdated(const std::optional<std::string>& error);
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_SCRIPTING_SCRIPTING_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/scripting/scripting_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/scripting/scripting_api.cc
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/scripting/scripting_api.cc
+@@ -0,0 +1,1034 @@
++// Copyright 2020 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "qtwebengine/browser/extensions/api/scripting/scripting_api.h"
++
++#include "base/check.h"
++#include "base/containers/contains.h"
++#include "base/json/json_writer.h"
++#include "base/strings/escape.h"
++#include "base/strings/string_util.h"
++#include "base/strings/stringprintf.h"
++#include "base/strings/utf_string_conversions.h"
++#include "base/types/optional_util.h"
++#include "qtwebengine/common/extensions/api/scripting.h"
++#include "content/public/browser/navigation_controller.h"
++#include "content/public/browser/navigation_entry.h"
++#include "extensions/browser/extension_api_frame_id_map.h"
++#include "extensions/browser/extension_file_task_runner.h"
++#include "extensions/browser/extension_registry.h"
++#include "extensions/browser/extension_system.h"
++#include "extensions/browser/extension_user_script_loader.h"
++#include "extensions/browser/extension_util.h"
++#include "extensions/browser/load_and_localize_file.h"
++#include "extensions/browser/script_executor.h"
++#include "extensions/browser/scripting_constants.h"
++#include "extensions/browser/scripting_utils.h"
++#include "extensions/browser/user_script_manager.h"
++#include "extensions/common/api/extension_types.h"
++#include "extensions/common/api/scripts_internal.h"
++#include "extensions/common/api/scripts_internal/script_serialization.h"
++#include "extensions/common/error_utils.h"
++#include "extensions/common/extension.h"
++#include "extensions/common/manifest_constants.h"
++#include "extensions/common/mojom/css_origin.mojom-shared.h"
++#include "extensions/common/mojom/execution_world.mojom-shared.h"
++#include "extensions/common/mojom/host_id.mojom.h"
++#include "extensions/common/mojom/match_origin_as_fallback.mojom-shared.h"
++#include "extensions/common/mojom/run_location.mojom-shared.h"
++#include "extensions/common/permissions/permissions_data.h"
++#include "extensions/common/user_script.h"
++#include "extensions/common/utils/content_script_utils.h"
++#include "extensions/common/utils/extension_types_utils.h"
++
++namespace extensions {
++
++namespace {
++
++constexpr char kEmptyMatchesError[] =
++    "Script with ID '*' must specify 'matches'.";
++constexpr char kExactlyOneOfCssAndFilesError[] =
++    "Exactly one of 'css' and 'files' must be specified.";
++
++// Note: CSS always injects as soon as possible, so we default to
++// document_start. Because of tab loading, there's no guarantee this will
++// *actually* inject before page load, but it will at least inject "soon".
++constexpr mojom::RunLocation kCSSRunLocation =
++    mojom::RunLocation::kDocumentStart;
++
++// Converts the given `style_origin` to a CSSOrigin.
++mojom::CSSOrigin ConvertStyleOriginToCSSOrigin(
++    api::scripting::StyleOrigin style_origin) {
++  mojom::CSSOrigin css_origin = mojom::CSSOrigin::kAuthor;
++  switch (style_origin) {
++    case api::scripting::StyleOrigin::kNone:
++    case api::scripting::StyleOrigin::kAuthor:
++      css_origin = mojom::CSSOrigin::kAuthor;
++      break;
++    case api::scripting::StyleOrigin::kUser:
++      css_origin = mojom::CSSOrigin::kUser;
++      break;
++  }
++
++  return css_origin;
++}
++
++mojom::ExecutionWorld ConvertExecutionWorld(
++    api::scripting::ExecutionWorld world) {
++  mojom::ExecutionWorld execution_world = mojom::ExecutionWorld::kIsolated;
++  switch (world) {
++    case api::scripting::ExecutionWorld::kNone:
++    case api::scripting::ExecutionWorld::kIsolated:
++      break;  // Default to mojom::ExecutionWorld::kIsolated.
++    case api::scripting::ExecutionWorld::kMain:
++      execution_world = mojom::ExecutionWorld::kMain;
++  }
++
++  return execution_world;
++}
++
++scripting::InjectionTarget ConvertToInternalInjectionTarget(
++    api::scripting::InjectionTarget injection_target) {
++  scripting::InjectionTarget internal_injection_target;
++  internal_injection_target.all_frames = injection_target.all_frames;
++  internal_injection_target.document_ids =
++      std::move(injection_target.document_ids);
++  internal_injection_target.frame_ids = std::move(injection_target.frame_ids);
++  internal_injection_target.tab_id = std::move(injection_target.tab_id);
++  return internal_injection_target;
++}
++
++std::string InjectionKeyForCode(const mojom::HostID& host_id,
++                                const std::string& code) {
++  return ScriptExecutor::GenerateInjectionKey(host_id, /*script_url=*/GURL(),
++                                              code);
++}
++
++std::string InjectionKeyForFile(const mojom::HostID& host_id,
++                                const GURL& resource_url) {
++  return ScriptExecutor::GenerateInjectionKey(host_id, resource_url,
++                                              /*code=*/std::string());
++}
++
++std::vector<mojom::JSSourcePtr> FileSourcesToJSSources(
++    const Extension& extension,
++    std::vector<scripting::InjectedFileSource> file_sources) {
++  std::vector<mojom::JSSourcePtr> js_sources;
++  js_sources.reserve(file_sources.size());
++  for (auto& file_source : file_sources) {
++    js_sources.push_back(mojom::JSSource::New(
++        std::move(*file_source.data),
++        extension.GetResourceURL(base::EscapePath(file_source.file_name))));
++  }
++
++  return js_sources;
++}
++
++std::vector<mojom::CSSSourcePtr> FileSourcesToCSSSources(
++    const Extension& extension,
++    std::vector<scripting::InjectedFileSource> file_sources) {
++  mojom::HostID host_id(mojom::HostID::HostType::kExtensions, extension.id());
++
++  std::vector<mojom::CSSSourcePtr> css_sources;
++  css_sources.reserve(file_sources.size());
++  for (auto& file_source : file_sources) {
++    css_sources.push_back(mojom::CSSSource::New(
++        std::move(*file_source.data),
++        InjectionKeyForFile(host_id, extension.GetResourceURL(base::EscapePath(
++                                         file_source.file_name)))));
++  }
++
++  return css_sources;
++}
++
++api::scripts_internal::SerializedUserScript
++ConvertRegisteredContentScriptToSerializedUserScript(
++    api::scripting::RegisteredContentScript content_script) {
++  auto convert_execution_world = [](api::scripting::ExecutionWorld world) {
++    switch (world) {
++      case api::scripting::ExecutionWorld::kNone:
++      case api::scripting::ExecutionWorld::kIsolated:
++        return api::extension_types::ExecutionWorld::kIsolated;
++      case api::scripting::ExecutionWorld::kMain:
++        return api::extension_types::ExecutionWorld::kMain;
++    }
++  };
++
++  api::scripts_internal::SerializedUserScript serialized_script;
++  serialized_script.source =
++      api::scripts_internal::Source::kDynamicContentScript;
++
++  // Note: IDs have already been prefixed appropriately.
++  serialized_script.id = std::move(content_script.id);
++  // Note: `matches` are guaranteed to be non-null.
++  serialized_script.matches = std::move(*content_script.matches);
++  serialized_script.exclude_matches = std::move(content_script.exclude_matches);
++  if (content_script.css) {
++    serialized_script.css = script_serialization::GetSourcesFromFileNames(
++        std::move(*content_script.css));
++  }
++  if (content_script.js) {
++    serialized_script.js = script_serialization::GetSourcesFromFileNames(
++        std::move(*content_script.js));
++  }
++  serialized_script.all_frames = content_script.all_frames;
++  serialized_script.match_origin_as_fallback =
++      content_script.match_origin_as_fallback;
++  serialized_script.run_at = content_script.run_at;
++  serialized_script.world = convert_execution_world(content_script.world);
++
++  return serialized_script;
++}
++
++std::unique_ptr<UserScript> ParseUserScript(
++    content::BrowserContext* browser_context,
++    const Extension& extension,
++    bool allowed_in_incognito,
++    api::scripting::RegisteredContentScript content_script,
++    std::u16string* error) {
++  api::scripts_internal::SerializedUserScript serialized_script =
++      ConvertRegisteredContentScriptToSerializedUserScript(
++          std::move(content_script));
++
++  std::unique_ptr<UserScript> user_script =
++      script_serialization::ParseSerializedUserScript(
++          serialized_script, extension, allowed_in_incognito, error);
++  if (!user_script) {
++    return nullptr;  // Parsing failed.
++  }
++
++  return user_script;
++}
++
++// Converts a UserScript object to a api::scripting::RegisteredContentScript
++// object, used for getRegisteredContentScripts.
++api::scripting::RegisteredContentScript CreateRegisteredContentScriptInfo(
++    const UserScript& script) {
++  CHECK_EQ(UserScript::Source::kDynamicContentScript, script.GetSource());
++
++  // To convert a `UserScript`, we first go through our script_internal
++  // serialization; this allows us to do simple conversions and avoid any
++  // complex logic.
++  api::scripts_internal::SerializedUserScript serialized_script =
++      script_serialization::SerializeUserScript(script);
++
++  auto convert_serialized_script_sources =
++      [](std::vector<api::scripts_internal::ScriptSource> sources) {
++        std::vector<std::string> converted;
++        converted.reserve(sources.size());
++        for (auto& source : sources) {
++          CHECK(source.file)
++              << "Content scripts don't allow arbtirary code strings";
++          converted.push_back(std::move(*source.file));
++        }
++        return converted;
++      };
++
++  auto convert_execution_world =
++      [](api::extension_types::ExecutionWorld world) {
++        switch (world) {
++          case api::extension_types::ExecutionWorld::kNone:
++            NOTREACHED()
++                << "Execution world should always be present in serialization.";
++          case api::extension_types::ExecutionWorld::kIsolated:
++            return api::scripting::ExecutionWorld::kIsolated;
++          case api::extension_types::ExecutionWorld::kUserScript:
++            NOTREACHED() << "ISOLATED worlds are not supported in this API.";
++          case api::extension_types::ExecutionWorld::kMain:
++            return api::scripting::ExecutionWorld::kMain;
++        }
++      };
++
++  api::scripting::RegisteredContentScript content_script;
++  content_script.id = std::move(serialized_script.id);
++  content_script.matches = std::move(serialized_script.matches);
++  content_script.exclude_matches = std::move(serialized_script.exclude_matches);
++  if (serialized_script.css) {
++    content_script.css =
++        convert_serialized_script_sources(std::move(*serialized_script.css));
++  }
++  if (serialized_script.js) {
++    content_script.js =
++        convert_serialized_script_sources(std::move(*serialized_script.js));
++  }
++  content_script.all_frames = serialized_script.all_frames;
++  content_script.match_origin_as_fallback =
++      serialized_script.match_origin_as_fallback;
++  content_script.run_at = serialized_script.run_at;
++  content_script.world = convert_execution_world(serialized_script.world);
++
++  return content_script;
++}
++
++}  // namespace
++
++ScriptingExecuteScriptFunction::ScriptingExecuteScriptFunction() = default;
++ScriptingExecuteScriptFunction::~ScriptingExecuteScriptFunction() = default;
++
++ExtensionFunction::ResponseAction ScriptingExecuteScriptFunction::Run() {
++  std::optional<api::scripting::ExecuteScript::Params> params =
++      api::scripting::ExecuteScript::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  injection_ = std::move(params->injection);
++
++  // Silently alias `function` to `func` for backwards compatibility.
++  // TODO(devlin): Remove this in M95.
++  if (injection_.function) {
++    if (injection_.func) {
++      return RespondNow(
++          Error("Both 'func' and 'function' were specified. "
++                "Only 'func' should be used."));
++    }
++    injection_.func = std::move(injection_.function);
++  }
++
++  if ((injection_.files && injection_.func) ||
++      (!injection_.files && !injection_.func)) {
++    return RespondNow(
++        Error("Exactly one of 'func' and 'files' must be specified"));
++  }
++
++  if (injection_.files) {
++    if (injection_.args)
++      return RespondNow(Error("'args' may not be used with file injections."));
++
++    // JS files don't require localization.
++    constexpr bool kRequiresLocalization = false;
++    std::string error;
++    if (!CheckAndLoadFiles(
++            std::move(*injection_.files),
++            script_parsing::ContentScriptType::kJs, *extension(),
++            kRequiresLocalization,
++            base::BindOnce(&ScriptingExecuteScriptFunction::DidLoadResources,
++                           this),
++            &error)) {
++      return RespondNow(Error(std::move(error)));
++    }
++    return RespondLater();
++  }
++
++  DCHECK(injection_.func);
++
++  // TODO(devlin): This (wrapping a function to create an IIFE) is pretty hacky,
++  // and along with the JSON-serialization of the arguments to curry in.
++  // Add support to the ScriptExecutor to better support this case.
++  std::string args_expression;
++  if (injection_.args) {
++    std::vector<std::string> string_args;
++    string_args.reserve(injection_.args->size());
++    for (const auto& arg : *injection_.args) {
++      std::string json;
++      if (!base::JSONWriter::Write(arg, &json))
++        return RespondNow(Error("Unserializable argument passed."));
++      string_args.push_back(std::move(json));
++    }
++    args_expression = base::JoinString(string_args, ",");
++  }
++
++  std::string code_to_execute = base::StringPrintf(
++      "(%s)(%s)", injection_.func->c_str(), args_expression.c_str());
++
++  std::vector<mojom::JSSourcePtr> sources;
++  sources.push_back(mojom::JSSource::New(std::move(code_to_execute), GURL()));
++
++  std::string error;
++  if (!Execute(std::move(sources), &error))
++    return RespondNow(Error(std::move(error)));
++
++  return RespondLater();
++}
++
++void ScriptingExecuteScriptFunction::DidLoadResources(
++    std::vector<scripting::InjectedFileSource> file_sources,
++    std::optional<std::string> load_error) {
++  if (load_error) {
++    Respond(Error(std::move(*load_error)));
++    return;
++  }
++
++  DCHECK(!file_sources.empty());
++
++  std::string error;
++  if (!Execute(FileSourcesToJSSources(*extension(), std::move(file_sources)),
++               &error)) {
++    Respond(Error(std::move(error)));
++  }
++}
++
++bool ScriptingExecuteScriptFunction::Execute(
++    std::vector<mojom::JSSourcePtr> sources,
++    std::string* error) {
++  scripting::InjectionTarget internal_injection_target =
++      ConvertToInternalInjectionTarget(std::move(injection_.target));
++  ScriptExecutor* script_executor = nullptr;
++  ScriptExecutor::FrameScope frame_scope = ScriptExecutor::SPECIFIED_FRAMES;
++  std::set<int> frame_ids;
++  if (!scripting::CanAccessTarget(
++          *extension()->permissions_data(), internal_injection_target,
++          browser_context(), include_incognito_information(), &script_executor,
++          &frame_scope, &frame_ids, error)) {
++    return false;
++  }
++
++  mojom::ExecutionWorld execution_world =
++      ConvertExecutionWorld(injection_.world);
++  // scripting.executeScript() doesn't support selecting execution world id.
++  std::optional<std::string> execution_world_id = std::nullopt;
++  bool inject_immediately = injection_.inject_immediately.value_or(false);
++
++  scripting::ExecuteScript(
++      extension()->id(), std::move(sources), execution_world,
++      execution_world_id, script_executor, frame_scope, frame_ids,
++      inject_immediately, user_gesture(),
++      base::BindOnce(&ScriptingExecuteScriptFunction::OnScriptExecuted, this));
++
++  return true;
++}
++
++void ScriptingExecuteScriptFunction::OnScriptExecuted(
++    std::vector<ScriptExecutor::FrameResult> frame_results) {
++  // If only a single frame was included and the injection failed, respond with
++  // an error.
++  if (frame_results.size() == 1 && !frame_results[0].error.empty()) {
++    Respond(Error(std::move(frame_results[0].error)));
++    return;
++  }
++
++  // Otherwise, respond successfully. We currently just skip over individual
++  // frames that failed. In the future, we can bubble up these error messages
++  // to the extension.
++  std::vector<api::scripting::InjectionResult> injection_results;
++  for (auto& result : frame_results) {
++    if (!result.error.empty())
++      continue;
++    api::scripting::InjectionResult injection_result;
++    injection_result.result = std::move(result.value);
++    injection_result.frame_id = result.frame_id;
++    if (result.document_id)
++      injection_result.document_id = result.document_id.ToString();
++
++    // Put the top frame first; otherwise, any order.
++    if (result.frame_id == ExtensionApiFrameIdMap::kTopFrameId) {
++      injection_results.insert(injection_results.begin(),
++                               std::move(injection_result));
++    } else {
++      injection_results.push_back(std::move(injection_result));
++    }
++  }
++
++  Respond(ArgumentList(
++      api::scripting::ExecuteScript::Results::Create(injection_results)));
++}
++
++ScriptingInsertCSSFunction::ScriptingInsertCSSFunction() = default;
++ScriptingInsertCSSFunction::~ScriptingInsertCSSFunction() = default;
++
++ExtensionFunction::ResponseAction ScriptingInsertCSSFunction::Run() {
++  std::optional<api::scripting::InsertCSS::Params> params =
++      api::scripting::InsertCSS::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++
++  injection_ = std::move(params->injection);
++
++  if ((injection_.files && injection_.css) ||
++      (!injection_.files && !injection_.css)) {
++    return RespondNow(Error(kExactlyOneOfCssAndFilesError));
++  }
++
++  if (injection_.files) {
++    // CSS files require localization.
++    constexpr bool kRequiresLocalization = true;
++    std::string error;
++    if (!CheckAndLoadFiles(
++            std::move(*injection_.files),
++            script_parsing::ContentScriptType::kCss, *extension(),
++            kRequiresLocalization,
++            base::BindOnce(&ScriptingInsertCSSFunction::DidLoadResources, this),
++            &error)) {
++      return RespondNow(Error(std::move(error)));
++    }
++    return RespondLater();
++  }
++
++  DCHECK(injection_.css);
++
++  mojom::HostID host_id(mojom::HostID::HostType::kExtensions,
++                        extension()->id());
++
++  std::vector<mojom::CSSSourcePtr> sources;
++  sources.push_back(
++      mojom::CSSSource::New(std::move(*injection_.css),
++                            InjectionKeyForCode(host_id, *injection_.css)));
++
++  std::string error;
++  if (!Execute(std::move(sources), &error)) {
++    return RespondNow(Error(std::move(error)));
++  }
++
++  return RespondLater();
++}
++
++void ScriptingInsertCSSFunction::DidLoadResources(
++    std::vector<scripting::InjectedFileSource> file_sources,
++    std::optional<std::string> load_error) {
++  if (load_error) {
++    Respond(Error(std::move(*load_error)));
++    return;
++  }
++
++  DCHECK(!file_sources.empty());
++  std::vector<mojom::CSSSourcePtr> sources =
++      FileSourcesToCSSSources(*extension(), std::move(file_sources));
++
++  std::string error;
++  if (!Execute(std::move(sources), &error))
++    Respond(Error(std::move(error)));
++}
++
++bool ScriptingInsertCSSFunction::Execute(
++    std::vector<mojom::CSSSourcePtr> sources,
++    std::string* error) {
++  scripting::InjectionTarget internal_injection_target =
++      ConvertToInternalInjectionTarget(std::move(injection_.target));
++  ScriptExecutor* script_executor = nullptr;
++  ScriptExecutor::FrameScope frame_scope = ScriptExecutor::SPECIFIED_FRAMES;
++  std::set<int> frame_ids;
++  if (!scripting::CanAccessTarget(
++          *extension()->permissions_data(), internal_injection_target,
++          browser_context(), include_incognito_information(), &script_executor,
++          &frame_scope, &frame_ids, error)) {
++    return false;
++  }
++  DCHECK(script_executor);
++
++  script_executor->ExecuteScript(
++      mojom::HostID(mojom::HostID::HostType::kExtensions, extension()->id()),
++      mojom::CodeInjection::NewCss(mojom::CSSInjection::New(
++          std::move(sources), ConvertStyleOriginToCSSOrigin(injection_.origin),
++          mojom::CSSInjection::Operation::kAdd)),
++      frame_scope, frame_ids, mojom::MatchOriginAsFallbackBehavior::kAlways,
++      kCSSRunLocation, ScriptExecutor::DEFAULT_PROCESS,
++      /* webview_src */ GURL(),
++      base::BindOnce(&ScriptingInsertCSSFunction::OnCSSInserted, this));
++
++  return true;
++}
++
++void ScriptingInsertCSSFunction::OnCSSInserted(
++    std::vector<ScriptExecutor::FrameResult> results) {
++  // If only a single frame was included and the injection failed, respond with
++  // an error.
++  if (results.size() == 1 && !results[0].error.empty()) {
++    Respond(Error(std::move(results[0].error)));
++    return;
++  }
++
++  Respond(NoArguments());
++}
++
++ScriptingRemoveCSSFunction::ScriptingRemoveCSSFunction() = default;
++ScriptingRemoveCSSFunction::~ScriptingRemoveCSSFunction() = default;
++
++ExtensionFunction::ResponseAction ScriptingRemoveCSSFunction::Run() {
++  std::optional<api::scripting::RemoveCSS::Params> params =
++      api::scripting::RemoveCSS::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++
++  api::scripting::CSSInjection& injection = params->injection;
++
++  if ((injection.files && injection.css) ||
++      (!injection.files && !injection.css)) {
++    return RespondNow(Error(kExactlyOneOfCssAndFilesError));
++  }
++
++  scripting::InjectionTarget internal_injection_target =
++      ConvertToInternalInjectionTarget(std::move(injection.target));
++  ScriptExecutor* script_executor = nullptr;
++  ScriptExecutor::FrameScope frame_scope = ScriptExecutor::SPECIFIED_FRAMES;
++  std::set<int> frame_ids;
++  std::string error;
++  if (!scripting::CanAccessTarget(
++          *extension()->permissions_data(), internal_injection_target,
++          browser_context(), include_incognito_information(), &script_executor,
++          &frame_scope, &frame_ids, &error)) {
++    return RespondNow(Error(std::move(error)));
++  }
++  DCHECK(script_executor);
++
++  mojom::HostID host_id(mojom::HostID::HostType::kExtensions,
++                        extension()->id());
++  std::vector<mojom::CSSSourcePtr> sources;
++
++  if (injection.files) {
++    std::vector<ExtensionResource> resources;
++    if (!scripting::GetFileResources(*injection.files,
++                                     script_parsing::ContentScriptType::kCss,
++                                     *extension(), &resources, &error)) {
++      return RespondNow(Error(std::move(error)));
++    }
++
++    // Note: Since we're just removing the CSS, we don't actually need to load
++    // the file here. It's okay for `code` to be empty in this case.
++    const std::string empty_code;
++    sources.reserve(injection.files->size());
++
++    for (const auto& file : *injection.files) {
++      sources.push_back(mojom::CSSSource::New(
++          empty_code,
++          InjectionKeyForFile(
++              host_id, extension()->GetResourceURL(base::EscapePath(file)))));
++    }
++  } else {
++    DCHECK(injection.css);
++    sources.push_back(
++        mojom::CSSSource::New(std::move(*injection.css),
++                              InjectionKeyForCode(host_id, *injection.css)));
++  }
++
++  script_executor->ExecuteScript(
++      std::move(host_id),
++      mojom::CodeInjection::NewCss(mojom::CSSInjection::New(
++          std::move(sources), ConvertStyleOriginToCSSOrigin(injection.origin),
++          mojom::CSSInjection::Operation::kRemove)),
++      frame_scope, frame_ids, mojom::MatchOriginAsFallbackBehavior::kAlways,
++      kCSSRunLocation, ScriptExecutor::DEFAULT_PROCESS,
++      /* webview_src */ GURL(),
++      base::BindOnce(&ScriptingRemoveCSSFunction::OnCSSRemoved, this));
++
++  return RespondLater();
++}
++
++void ScriptingRemoveCSSFunction::OnCSSRemoved(
++    std::vector<ScriptExecutor::FrameResult> results) {
++  // If only a single frame was included and the injection failed, respond with
++  // an error.
++  if (results.size() == 1 && !results[0].error.empty()) {
++    Respond(Error(std::move(results[0].error)));
++    return;
++  }
++
++  Respond(NoArguments());
++}
++
++ScriptingRegisterContentScriptsFunction::
++    ScriptingRegisterContentScriptsFunction() = default;
++ScriptingRegisterContentScriptsFunction::
++    ~ScriptingRegisterContentScriptsFunction() = default;
++
++ExtensionFunction::ResponseAction
++ScriptingRegisterContentScriptsFunction::Run() {
++  std::optional<api::scripting::RegisterContentScripts::Params> params =
++      api::scripting::RegisterContentScripts::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++
++  std::vector<api::scripting::RegisteredContentScript>& scripts =
++      params->scripts;
++  ExtensionUserScriptLoader* loader =
++      ExtensionSystem::Get(browser_context())
++          ->user_script_manager()
++          ->GetUserScriptLoaderForExtension(extension()->id());
++
++  // Create script ids for dynamic content scripts.
++  std::string error;
++  std::set<std::string> existing_script_ids =
++      loader->GetDynamicScriptIDs(UserScript::Source::kDynamicContentScript);
++  std::set<std::string> new_script_ids = scripting::CreateDynamicScriptIds(
++      scripts, UserScript::Source::kDynamicContentScript, existing_script_ids,
++      &error);
++
++  if (!error.empty()) {
++    CHECK(new_script_ids.empty());
++    return RespondNow(Error(std::move(error)));
++  }
++
++  // Parse content scripts.
++  std::u16string parse_error;
++  UserScriptList parsed_scripts;
++  std::set<std::string> persistent_script_ids;
++
++  bool allowed_in_incognito = scripting::ScriptsShouldBeAllowedInIncognito(
++      extension()->id(), browser_context());
++
++  parsed_scripts.reserve(scripts.size());
++  for (auto& script : scripts) {
++    if (!script.matches) {
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++          kEmptyMatchesError, UserScript::TrimPrefixFromScriptID(script.id))));
++    }
++
++    // Scripts will persist across sessions by default.
++    bool persist_across_sessions =
++        script.persist_across_sessions.value_or(true);
++
++    std::unique_ptr<UserScript> user_script =
++        ParseUserScript(browser_context(), *extension(), allowed_in_incognito,
++                        std::move(script), &parse_error);
++    if (!user_script) {
++      return RespondNow(Error(base::UTF16ToASCII(parse_error)));
++    }
++
++    if (persist_across_sessions) {
++      persistent_script_ids.insert(user_script->id());
++    }
++    parsed_scripts.push_back(std::move(user_script));
++  }
++  // The contents of `scripts` have all been std::move()'d.
++  scripts.clear();
++
++  // Add new script IDs now in case another call with the same script IDs is
++  // made immediately following this one.
++  loader->AddPendingDynamicScriptIDs(std::move(new_script_ids));
++
++  GetExtensionFileTaskRunner()->PostTaskAndReplyWithResult(
++      FROM_HERE,
++      base::BindOnce(&scripting::ValidateParsedScriptsOnFileThread,
++                     script_parsing::GetSymlinkPolicy(extension()),
++                     std::move(parsed_scripts)),
++      base::BindOnce(&ScriptingRegisterContentScriptsFunction::
++                         OnContentScriptFilesValidated,
++                     this, std::move(persistent_script_ids)));
++
++  // Balanced in `OnContentScriptFilesValidated()` or
++  // `OnContentScriptsRegistered()`.
++  AddRef();
++  return RespondLater();
++}
++
++void ScriptingRegisterContentScriptsFunction::OnContentScriptFilesValidated(
++    std::set<std::string> persistent_script_ids,
++    scripting::ValidateScriptsResult result) {
++  // We cannot proceed if the `browser_context` is not valid as the
++  // `ExtensionSystem` will not exist.
++  if (!browser_context()) {
++    Release();  // Matches the `AddRef()` in `Run()`.
++    return;
++  }
++
++  // We cannot proceed if the extension is uninstalled or unloaded in the middle
++  // of validating its script files.
++  ExtensionRegistry* registry = ExtensionRegistry::Get(browser_context());
++  if (!extension() ||
++      !registry->enabled_extensions().Contains(extension_id())) {
++    // Note: a Respond() is not needed if the system is shutting down or if the
++    // extension is no longer enabled.
++    Release();  // Matches the `AddRef()` in `Run()`.
++    return;
++  }
++
++  auto error = std::move(result.second);
++  auto scripts = std::move(result.first);
++  ExtensionUserScriptLoader* loader =
++      ExtensionSystem::Get(browser_context())
++          ->user_script_manager()
++          ->GetUserScriptLoaderForExtension(extension()->id());
++
++  if (error.has_value()) {
++    std::set<std::string> ids_to_remove;
++    for (const auto& script : scripts) {
++      ids_to_remove.insert(script->id());
++    }
++
++    loader->RemovePendingDynamicScriptIDs(std::move(ids_to_remove));
++    Respond(Error(std::move(*error)));
++    Release();  // Matches the `AddRef()` in `Run()`.
++    return;
++  }
++
++  loader->AddDynamicScripts(
++      std::move(scripts), std::move(persistent_script_ids),
++      base::BindOnce(
++          &ScriptingRegisterContentScriptsFunction::OnContentScriptsRegistered,
++          this));
++}
++
++void ScriptingRegisterContentScriptsFunction::OnContentScriptsRegistered(
++    const std::optional<std::string>& error) {
++  if (error.has_value())
++    Respond(Error(std::move(*error)));
++  else
++    Respond(NoArguments());
++  Release();  // Matches the `AddRef()` in `Run()`.
++}
++
++ScriptingGetRegisteredContentScriptsFunction::
++    ScriptingGetRegisteredContentScriptsFunction() = default;
++ScriptingGetRegisteredContentScriptsFunction::
++    ~ScriptingGetRegisteredContentScriptsFunction() = default;
++
++ExtensionFunction::ResponseAction
++ScriptingGetRegisteredContentScriptsFunction::Run() {
++  std::optional<api::scripting::GetRegisteredContentScripts::Params> params =
++      api::scripting::GetRegisteredContentScripts::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++
++  const std::optional<api::scripting::ContentScriptFilter>& filter =
++      params->filter;
++  std::set<std::string> id_filter;
++  if (filter && filter->ids) {
++    for (const std::string& id : *(filter->ids)) {
++      id_filter.insert(scripting::AddPrefixToDynamicScriptId(
++          id, UserScript::Source::kDynamicContentScript));
++    }
++  }
++
++  ExtensionUserScriptLoader* loader =
++      ExtensionSystem::Get(browser_context())
++          ->user_script_manager()
++          ->GetUserScriptLoaderForExtension(extension()->id());
++  const UserScriptList& dynamic_scripts = loader->GetLoadedDynamicScripts();
++
++  std::vector<api::scripting::RegisteredContentScript> script_infos;
++  std::set<std::string> persistent_script_ids =
++      loader->GetPersistentDynamicScriptIDs();
++  for (const std::unique_ptr<UserScript>& script : dynamic_scripts) {
++    if (script->GetSource() != UserScript::Source::kDynamicContentScript) {
++      continue;
++    }
++
++    if (!id_filter.empty() && !base::Contains(id_filter, script->id())) {
++      continue;
++    }
++
++    auto registered_script = CreateRegisteredContentScriptInfo(*script);
++    registered_script.persist_across_sessions =
++        base::Contains(persistent_script_ids, script->id());
++
++    // Remove the internally used prefix from the `script`'s ID before
++    // returning.
++    registered_script.id = script->GetIDWithoutPrefix();
++    script_infos.push_back(std::move(registered_script));
++  }
++
++  return RespondNow(
++      ArgumentList(api::scripting::GetRegisteredContentScripts::Results::Create(
++          script_infos)));
++}
++
++ScriptingUnregisterContentScriptsFunction::
++    ScriptingUnregisterContentScriptsFunction() = default;
++ScriptingUnregisterContentScriptsFunction::
++    ~ScriptingUnregisterContentScriptsFunction() = default;
++
++ExtensionFunction::ResponseAction
++ScriptingUnregisterContentScriptsFunction::Run() {
++  auto params =
++      api::scripting::UnregisterContentScripts::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++
++  std::optional<api::scripting::ContentScriptFilter>& filter = params->filter;
++  std::optional<std::vector<std::string>> ids = std::nullopt;
++  // TODO(crbug.com/40216362): `ids` should have an empty list when filter ids
++  // is empty, instead of a nullopt. Otherwise, we are incorrectly removing all
++  // content scripts when ids is empty.
++  if (filter && filter->ids && !filter->ids->empty()) {
++    ids = std::move(filter->ids);
++  }
++
++  std::string error;
++  bool removal_triggered = scripting::RemoveScripts(
++      ids, UserScript::Source::kDynamicContentScript, browser_context(),
++      extension()->id(),
++      base::BindOnce(&ScriptingUnregisterContentScriptsFunction::
++                         OnContentScriptsUnregistered,
++                     this),
++      &error);
++
++  if (!removal_triggered) {
++    CHECK(!error.empty());
++    return RespondNow(Error(std::move(error)));
++  }
++
++  return RespondLater();
++}
++
++void ScriptingUnregisterContentScriptsFunction::OnContentScriptsUnregistered(
++    const std::optional<std::string>& error) {
++  if (error.has_value())
++    Respond(Error(std::move(*error)));
++  else
++    Respond(NoArguments());
++}
++
++ScriptingUpdateContentScriptsFunction::ScriptingUpdateContentScriptsFunction() =
++    default;
++ScriptingUpdateContentScriptsFunction::
++    ~ScriptingUpdateContentScriptsFunction() = default;
++
++ExtensionFunction::ResponseAction ScriptingUpdateContentScriptsFunction::Run() {
++  std::optional<api::scripting::UpdateContentScripts::Params> params =
++      api::scripting::UpdateContentScripts::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++
++  std::vector<api::scripting::RegisteredContentScript>& scripts_to_update =
++      params->scripts;
++  std::string error;
++
++  // Add the prefix for dynamic content scripts onto the IDs of all
++  // `scripts_to_update` before continuing.
++  std::set<std::string> ids_to_update = scripting::CreateDynamicScriptIds(
++      scripts_to_update, UserScript::Source::kDynamicContentScript,
++      std::set<std::string>(), &error);
++
++  if (!error.empty()) {
++    CHECK(ids_to_update.empty());
++    return RespondNow(Error(std::move(error)));
++  }
++
++  ExtensionUserScriptLoader* loader =
++      ExtensionSystem::Get(browser_context())
++          ->user_script_manager()
++          ->GetUserScriptLoaderForExtension(extension()->id());
++
++  std::set<std::string> updated_script_ids_to_persist;
++  UserScriptList parsed_scripts = scripting::UpdateScripts(
++      scripts_to_update, UserScript::Source::kDynamicContentScript, *loader,
++      base::BindRepeating(&CreateRegisteredContentScriptInfo),
++      base::BindRepeating(&ScriptingUpdateContentScriptsFunction::ApplyUpdate,
++                          this, &updated_script_ids_to_persist),
++      &error);
++
++  if (!error.empty()) {
++    CHECK(parsed_scripts.empty());
++    return RespondNow(Error(std::move(error)));
++  }
++
++  // Add new script IDs now in case another call with the same script IDs is
++  // made immediately following this one.
++  loader->AddPendingDynamicScriptIDs(std::move(ids_to_update));
++
++  GetExtensionFileTaskRunner()->PostTaskAndReplyWithResult(
++      FROM_HERE,
++      base::BindOnce(&scripting::ValidateParsedScriptsOnFileThread,
++                     script_parsing::GetSymlinkPolicy(extension()),
++                     std::move(parsed_scripts)),
++      base::BindOnce(
++          &ScriptingUpdateContentScriptsFunction::OnContentScriptFilesValidated,
++          this, std::move(updated_script_ids_to_persist)));
++
++  // Balanced in `OnContentScriptFilesValidated()` or
++  // `OnContentScriptsRegistered()`.
++  AddRef();
++  return RespondLater();
++}
++
++std::unique_ptr<UserScript> ScriptingUpdateContentScriptsFunction::ApplyUpdate(
++    std::set<std::string>* script_ids_to_persist,
++    api::scripting::RegisteredContentScript& new_script,
++    api::scripting::RegisteredContentScript& original_script,
++    std::u16string* parse_error) {
++  if (new_script.matches) {
++    original_script.matches = std::move(new_script.matches);
++  }
++
++  if (new_script.exclude_matches) {
++    original_script.exclude_matches = std::move(new_script.exclude_matches);
++  }
++
++  if (new_script.js) {
++    original_script.js = std::move(new_script.js);
++  }
++
++  if (new_script.css) {
++    original_script.css = std::move(new_script.css);
++  }
++
++  if (new_script.all_frames) {
++    *original_script.all_frames = *new_script.all_frames;
++  }
++
++  if (new_script.match_origin_as_fallback) {
++    *original_script.match_origin_as_fallback =
++        *new_script.match_origin_as_fallback;
++  }
++
++  if (new_script.run_at != api::extension_types::RunAt::kNone) {
++    original_script.run_at = new_script.run_at;
++  }
++
++  // Note: for the update application, we disregard allowed_in_incognito.
++  // We'll set it on the resulting scripts.
++  constexpr bool kAllowedInIncognito = false;
++
++  // Parse content script.
++  std::unique_ptr<UserScript> parsed_script =
++      ParseUserScript(browser_context(), *extension(), kAllowedInIncognito,
++                      std::move(original_script), parse_error);
++  if (!parsed_script) {
++    return nullptr;
++  }
++
++  // Persist the updated script if the flag is specified as true, or if the
++  // original script is persisted and the flag is not specified.
++  if (new_script.persist_across_sessions.value_or(false) ||
++      (!new_script.persist_across_sessions &&
++       base::Contains(*script_ids_to_persist, new_script.id))) {
++    script_ids_to_persist->insert(new_script.id);
++  }
++
++  return parsed_script;
++}
++
++void ScriptingUpdateContentScriptsFunction::OnContentScriptFilesValidated(
++    std::set<std::string> persistent_script_ids,
++    scripting::ValidateScriptsResult result) {
++  // We cannot proceed if the `browser_context` is not valid as the
++  // `ExtensionSystem` will not exist.
++  if (!browser_context()) {
++    Release();  // Matches the `AddRef()` in `Run()`.
++    return;
++  }
++
++  // We cannot proceed if the extension is uninstalled or unloaded in the middle
++  // of validating its script files.
++  ExtensionRegistry* registry = ExtensionRegistry::Get(browser_context());
++  if (!extension() ||
++      !registry->enabled_extensions().Contains(extension_id())) {
++    // Note: a Respond() is not needed if the system is shutting down or if the
++    // extension is no longer enabled.
++    Release();  // Matches the `AddRef()` in `Run()`.
++    return;
++  }
++
++  auto error = std::move(result.second);
++  auto scripts = std::move(result.first);
++  ExtensionUserScriptLoader* loader =
++      ExtensionSystem::Get(browser_context())
++          ->user_script_manager()
++          ->GetUserScriptLoaderForExtension(extension()->id());
++
++  bool allowed_in_incognito = scripting::ScriptsShouldBeAllowedInIncognito(
++      extension()->id(), browser_context());
++
++  std::set<std::string> script_ids;
++  for (const auto& script : scripts) {
++    script_ids.insert(script->id());
++
++    script->set_incognito_enabled(allowed_in_incognito);
++  }
++
++  if (error.has_value()) {
++    loader->RemovePendingDynamicScriptIDs(script_ids);
++    Respond(Error(std::move(*error)));
++    Release();  // Matches the `AddRef()` in `Run()`.
++    return;
++  }
++
++  loader->UpdateDynamicScripts(
++      std::move(scripts), std::move(script_ids),
++      std::move(persistent_script_ids),
++      base::BindOnce(
++          &ScriptingUpdateContentScriptsFunction::OnContentScriptsUpdated,
++          this));
++}
++
++void ScriptingUpdateContentScriptsFunction::OnContentScriptsUpdated(
++    const std::optional<std::string>& error) {
++  if (error.has_value())
++    Respond(Error(std::move(*error)));
++  else
++    Respond(NoArguments());
++  Release();  // Matches the `AddRef()` in `Run()`.
++}
++
++}  // namespace extensions
+diff --git a/src/core/extensions/extensions_browser_client_qt.h b/src/core/extensions/extensions_browser_client_qt.h
+--- a/src/core/extensions/extensions_browser_client_qt.h
++++ b/src/core/extensions/extensions_browser_client_qt.h
+@@ -10,7 +10,9 @@
+ #ifndef EXTENSIONS_BROWSER_CLIENT_QT_H_
+ #define EXTENSIONS_BROWSER_CLIENT_QT_H_
+ 
++#include "base/no_destructor.h"
+ #include "extensions/browser/extensions_browser_client.h"
++#include "extensions/browser/safe_browsing_delegate.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ 
+@@ -114,7 +116,20 @@
+                                         content::BrowserContext *browser_context) override;
+ 
+     void CreateExtensionWebContentsObserver(content::WebContents *) override;
+-    extensions::SafeBrowsingDelegate* GetSafeBrowsingDelegate() override { return nullptr; }
++    // RooTitanium (0314): Chromium usa il delegato SENZA controllo (updateSessionRules,
++    // updateDynamicRules, executeScript, webRequest): con nullptr il processo cade
++    // (SIGSEGV aprendo la dashboard di uBlock Origin Lite). Il delegato base non fa nulla.
++    // RooTitanium (0314): schede = ExtensionWebContentsObserverQt::tabId()
++    void GetTabAndWindowIdForWebContents(content::WebContents *web_contents, int *tab_id,
++                                         int *window_id) override;
++    bool IsValidTabId(content::BrowserContext *browser_context, int tab_id, bool include_incognito,
++                      content::WebContents **web_contents) const override;
++    extensions::ScriptExecutor *GetScriptExecutorForTab(content::WebContents &web_contents) override;
++    extensions::SafeBrowsingDelegate* GetSafeBrowsingDelegate() override
++    {
++        static base::NoDestructor<extensions::SafeBrowsingDelegate> delegate;
++        return delegate.get();
++    }
+ 
+ private:
+     // Support for extension APIs.
+diff --git a/src/core/extensions/extensions_browser_client_qt.cpp b/src/core/extensions/extensions_browser_client_qt.cpp
+--- a/src/core/extensions/extensions_browser_client_qt.cpp
++++ b/src/core/extensions/extensions_browser_client_qt.cpp
+@@ -559,4 +559,41 @@
+ {
+     return mojo::PendingRemote<network::mojom::URLLoaderFactory>();
+ }
++// RooTitanium (0314): ID di scheda per chrome.scripting / sender.tab / webRequest
++void ExtensionsBrowserClientQt::GetTabAndWindowIdForWebContents(content::WebContents *web_contents,
++                                                                int *tab_id, int *window_id)
++{
++    *tab_id = -1;
++    *window_id = -1;
++    if (!ExtensionWebContentsObserverQt::isTab(web_contents))
++        return;
++    *tab_id = ExtensionWebContentsObserverQt::FromWebContents(web_contents)->tabId();
++    *window_id = 1;
++}
++
++bool ExtensionsBrowserClientQt::IsValidTabId(content::BrowserContext *browser_context, int tab_id,
++                                             bool include_incognito,
++                                             content::WebContents **web_contents) const
++{
++    content::WebContents *contents = ExtensionWebContentsObserverQt::webContentsForTabId(tab_id);
++    if (!contents)
++        return false;
++    content::BrowserContext *context = contents->GetBrowserContext();
++    if (context != browser_context) {
++        if (!include_incognito
++            || !const_cast<ExtensionsBrowserClientQt *>(this)->IsSameContext(context, browser_context))
++            return false;
++    }
++    if (web_contents)
++        *web_contents = contents;
++    return true;
++}
++
++ScriptExecutor *ExtensionsBrowserClientQt::GetScriptExecutorForTab(content::WebContents &web_contents)
++{
++    if (!ExtensionWebContentsObserverQt::isTab(&web_contents))
++        return nullptr;
++    return ExtensionWebContentsObserverQt::FromWebContents(&web_contents)->scriptExecutor();
++}
++
+ } // namespace extensions
+diff --git a/src/core/extensions/extension_web_contents_observer_qt.h b/src/core/extensions/extension_web_contents_observer_qt.h
+--- a/src/core/extensions/extension_web_contents_observer_qt.h
++++ b/src/core/extensions/extension_web_contents_observer_qt.h
+@@ -9,11 +9,15 @@
+ #ifndef EXTENSION_WEB_CONTENTS_OBSERVER_QT_H_
+ #define EXTENSION_WEB_CONTENTS_OBSERVER_QT_H_
+ 
++#include <memory>
++
+ #include "content/public/browser/web_contents_user_data.h"
+ #include "extensions/browser/extension_web_contents_observer.h"
+ 
+ namespace extensions {
+ 
++class ScriptExecutor;
++
+ class ExtensionWebContentsObserverQt
+     : public ExtensionWebContentsObserver
+     , public content::WebContentsUserData<ExtensionWebContentsObserverQt>
+@@ -27,9 +31,20 @@
+     // content::WebContentsObserver overrides.
+     void RenderFrameCreated(content::RenderFrameHost *render_frame_host) override;
+ 
++    // RooTitanium (0314): ID di scheda per chrome.scripting, sender.tab e webRequest.
++    // Qt non ha un modello di schede: ogni WebContents di una vista (non le pagine
++    // nascoste delle estensioni) riceve un ID progressivo, finestra unica = 1.
++    int tabId() const { return m_tabId; }
++    ScriptExecutor *scriptExecutor();
++    static bool isTab(content::WebContents *web_contents);
++    static content::WebContents *webContentsForTabId(int tab_id);
++
+ private:
+     friend class content::WebContentsUserData<ExtensionWebContentsObserverQt>;
+     WEB_CONTENTS_USER_DATA_KEY_DECL();
++
++    int m_tabId;
++    std::unique_ptr<ScriptExecutor> m_scriptExecutor;
+ };
+ 
+ } // namespace extensions
+diff --git a/src/core/extensions/extension_web_contents_observer_qt.cpp b/src/core/extensions/extension_web_contents_observer_qt.cpp
+--- a/src/core/extensions/extension_web_contents_observer_qt.cpp
++++ b/src/core/extensions/extension_web_contents_observer_qt.cpp
+@@ -12,7 +12,13 @@
+ #include "content/public/browser/child_process_security_policy.h"
+ #include "content/public/browser/render_process_host.h"
+ #include "content/public/browser/render_view_host.h"
++#include <map>
++
++#include "base/no_destructor.h"
+ #include "extensions/browser/extension_registry.h"
++#include "extensions/browser/script_executor.h"
++#include "extensions/browser/view_type_utils.h"
++#include "extensions/common/mojom/view_type.mojom.h"
+ #include "extensions/common/manifest.h"
+ #include "third_party/blink/public/common/chrome_debug_urls.h"
+ 
+@@ -20,14 +26,51 @@
+ 
+ namespace extensions {
+ 
++namespace {
++std::map<int, content::WebContents *> &tabMap()
++{
++    static base::NoDestructor<std::map<int, content::WebContents *>> map;
++    return *map;
++}
++int g_nextTabId = 1;
++} // namespace
++
+ ExtensionWebContentsObserverQt::ExtensionWebContentsObserverQt(content::WebContents *web_contents)
+     : ExtensionWebContentsObserver(web_contents)
+     , content::WebContentsUserData<ExtensionWebContentsObserverQt>(*web_contents)
++    , m_tabId(g_nextTabId++)
+ {
++    tabMap()[m_tabId] = web_contents;
+ }
+ 
+ ExtensionWebContentsObserverQt::~ExtensionWebContentsObserverQt()
+ {
++    tabMap().erase(m_tabId);
++}
++
++ScriptExecutor *ExtensionWebContentsObserverQt::scriptExecutor()
++{
++    if (!m_scriptExecutor)
++        m_scriptExecutor = std::make_unique<ScriptExecutor>(web_contents());
++    return m_scriptExecutor.get();
++}
++
++// static
++bool ExtensionWebContentsObserverQt::isTab(content::WebContents *web_contents)
++{
++    if (!web_contents || !FromWebContents(web_contents))
++        return false;
++    const mojom::ViewType type = GetViewType(web_contents);
++    return type == mojom::ViewType::kInvalid || type == mojom::ViewType::kTabContents;
++}
++
++// static
++content::WebContents *ExtensionWebContentsObserverQt::webContentsForTabId(int tab_id)
++{
++    auto it = tabMap().find(tab_id);
++    if (it == tabMap().end() || !isTab(it->second))
++        return nullptr;
++    return it->second;
+ }
+ 
+ // static
+diff --git a/src/core/extensions/messaging_delegate_qt.h b/src/core/extensions/messaging_delegate_qt.h
+--- a/src/core/extensions/messaging_delegate_qt.h
++++ b/src/core/extensions/messaging_delegate_qt.h
+@@ -24,6 +24,9 @@
+ 
+     // MessagingDelegate implementation.
+     std::optional<base::Value::Dict> MaybeGetTabInfo(content::WebContents *web_contents) override;
++    // RooTitanium (0314)
++    content::WebContents *GetWebContentsByTabId(content::BrowserContext *browser_context,
++                                                int tab_id) override;
+ };
+ 
+ } // namespace extensions
+diff --git a/src/core/extensions/messaging_delegate_qt.cpp b/src/core/extensions/messaging_delegate_qt.cpp
+--- a/src/core/extensions/messaging_delegate_qt.cpp
++++ b/src/core/extensions/messaging_delegate_qt.cpp
+@@ -6,6 +6,13 @@
+ 
+ #include <QtGlobal>
+ 
++#include "base/strings/utf_string_conversions.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/visibility.h"
++#include "content/public/browser/web_contents.h"
++
++#include "extension_web_contents_observer_qt.h"
++
+ namespace extensions {
+ 
+ MessagingDelegateQt::MessagingDelegateQt()
+@@ -14,8 +21,33 @@
+ 
+ std::optional<base::Value::Dict> MessagingDelegateQt::MaybeGetTabInfo(content::WebContents *web_contents)
+ {
+-    Q_UNUSED(web_contents);
+-    return std::nullopt;
++    // RooTitanium (0314): sender.tab per i messaggi dei content script (uBO Lite lo usa
++    // per insertCSS). Campi obbligatori di tabs.Tab; finestra unica, indice 0.
++    if (!ExtensionWebContentsObserverQt::isTab(web_contents))
++        return std::nullopt;
++    const bool active = web_contents->GetVisibility() == content::Visibility::VISIBLE;
++    base::Value::Dict tab;
++    tab.Set("id", ExtensionWebContentsObserverQt::FromWebContents(web_contents)->tabId());
++    tab.Set("index", 0);
++    tab.Set("windowId", 1);
++    tab.Set("selected", active);
++    tab.Set("highlighted", active);
++    tab.Set("active", active);
++    tab.Set("pinned", false);
++    tab.Set("url", web_contents->GetLastCommittedURL().spec());
++    tab.Set("title", base::UTF16ToUTF8(web_contents->GetTitle()));
++    tab.Set("status", web_contents->IsLoading() ? "loading" : "complete");
++    tab.Set("incognito", web_contents->GetBrowserContext()->IsOffTheRecord());
++    return tab;
++}
++
++content::WebContents *MessagingDelegateQt::GetWebContentsByTabId(content::BrowserContext *browser_context,
++                                                                 int tab_id)
++{
++    content::WebContents *contents = ExtensionWebContentsObserverQt::webContentsForTabId(tab_id);
++    if (!contents || contents->GetBrowserContext() != browser_context)
++        return nullptr;
++    return contents;
+ }
+ 
+ } // namespace extensions
+diff --git a/src/core/extensions/extension_system_qt.h b/src/core/extensions/extension_system_qt.h
+--- a/src/core/extensions/extension_system_qt.h
++++ b/src/core/extensions/extension_system_qt.h
+@@ -20,6 +20,7 @@
+ #include "base/memory/weak_ptr.h"
+ #include "build/build_config.h"
+ #include "extensions/browser/extension_system.h"
++#include "extensions/browser/state_store.h"
+ #include "extensions/common/extension_set.h"
+ 
+ namespace value_store {
+@@ -88,6 +89,11 @@
+     void LoadExtension(const base::Value::Dict &manifest, const base::FilePath &directory);
+ 
+     // The services that are shared between normal and incognito profiles.
++    // RooTitanium (0314): store degli script registrati con chrome.scripting, creato alla
++    // prima richiesta (il profilo QML nasce in memoria: percorso vuoto finche' non passa su
++    // disco). Dichiarato PRIMA di user_script_manager_: i loader ne tengono il puntatore.
++    scoped_refptr<value_store::ValueStoreFactory> dynamic_user_scripts_store_factory_;
++    std::unique_ptr<StateStore> dynamic_user_scripts_store_;
+     std::unique_ptr<ServiceWorkerManager> service_worker_manager_;
+     std::unique_ptr<QuotaService> quota_service_;
+     std::unique_ptr<UserScriptManager> user_script_manager_;
+diff --git a/src/core/extensions/extension_system_qt.cpp b/src/core/extensions/extension_system_qt.cpp
+--- a/src/core/extensions/extension_system_qt.cpp
++++ b/src/core/extensions/extension_system_qt.cpp
+@@ -245,7 +245,19 @@
+ 
+ StateStore *ExtensionSystemQt::dynamic_user_scripts_store()
+ {
+-    return nullptr;
++    // RooTitanium (0314): senza store gli script di chrome.scripting.registerContentScripts
++    // vivevano solo in memoria: a ogni avvio niente content script (filtri cosmetici di
++    // uBO Lite spenti) finche' il service worker non si risvegliava a registrarli di nuovo.
++    if (!dynamic_user_scripts_store_) {
++        if (browser_context_->IsOffTheRecord() || browser_context_->GetPath().empty())
++            return nullptr;
++        dynamic_user_scripts_store_factory_ =
++                base::MakeRefCounted<value_store::ValueStoreFactoryImpl>(browser_context_->GetPath());
++        dynamic_user_scripts_store_ = std::make_unique<StateStore>(
++                browser_context_, dynamic_user_scripts_store_factory_,
++                StateStore::BackendType::SCRIPTS, /*deferred_load=*/false);
++    }
++    return dynamic_user_scripts_store_.get();
+ }
+ 
+ scoped_refptr<value_store::ValueStoreFactory> ExtensionSystemQt::store_factory()
+diff --git a/src/core/content_browser_client_qt.cpp b/src/core/content_browser_client_qt.cpp
+--- a/src/core/content_browser_client_qt.cpp
++++ b/src/core/content_browser_client_qt.cpp
+@@ -123,6 +123,7 @@
+ #include "components/guest_view/browser/guest_view_base.h"
+ #include "extensions/browser/api/mime_handler_private/mime_handler_private.h"
+ #include "extensions/browser/event_router.h"
++#include "extensions/browser/renderer_startup_helper.h"
+ #include "extensions/browser/api/web_request/web_request_api.h"
+ #include "extensions/browser/extension_protocols.h"
+ #include "extensions/browser/extension_registry.h"
+@@ -523,6 +524,10 @@
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+     associated_registry->AddInterface<extensions::mojom::EventRouter>(base::BindRepeating(
+             &extensions::EventRouter::BindForRenderer, render_process_host->GetDeprecatedID()));
++    // RooTitanium (0314): RendererHost (GetMessageBundle = chrome.i18n, activity log) non era
++    // mai collegato → getMessage() vuoto in tutte le pagine delle estensioni. Come app_shell.
++    associated_registry->AddInterface<extensions::mojom::RendererHost>(base::BindRepeating(
++            &extensions::RendererStartupHelper::BindForRenderer, render_process_host->GetDeprecatedID()));
+ #else
+     Q_UNUSED(associated_registry);
+ #endif
+@@ -557,6 +562,8 @@
+                        mojo::PendingAssociatedReceiver<extensions::mojom::LocalFrameHost> receiver) {
+                         extensions::ExtensionWebContentsObserverQt::BindLocalFrameHost(std::move(receiver), render_frame_host);
+                     }, &rfh));
++    associated_registry.AddInterface<extensions::mojom::RendererHost>(base::BindRepeating(
++            &extensions::RendererStartupHelper::BindForRenderer, rfh.GetProcess()->GetDeprecatedID()));
+ #endif
+     associated_registry.AddInterface<autofill::mojom::AutofillDriver>(
+                 base::BindRepeating(

@@ -122,7 +122,8 @@ temporanee, poi tolte):
   Il suo service worker cade ancora su `chrome.permissions` (P3), quindi niente popup né
   impostazioni, ma il blocco di rete con i ruleset di default funziona già.
 
-### P3 in corso: patch 0314 (WIP, 29 nov notte) — `chrome.permissions` + `commands`
+### P3 in corso: patch 0314 (WIP, 29-30 nov) — `permissions`, `commands`, `scripting`, ID delle schede
+(file: `0314-rootitanium-estensioni-api-WIP.patch`, rinominata il 30 nov da `…-permissions-WIP`)
 Strada scelta: NON portare chrome/browser/extensions/api/* (trascina ExtensionService, Browser,
 TabStripModel…) ma scrivere versioni ridotte nello strato di Qt, come Qt fa già per `tabs.update`:
 schema in `qtwebengine/common/extensions/api/` (+ `schema.gni`), feature in
@@ -162,4 +163,30 @@ registrate da sole da `function_registration`) + `source_set` e dep in quel BUIL
   `runtime.sendMessage({what:"getConsoleOutput"})` dalla dashboard in un giro «buono»:
   `TypeError: Cannot read properties of undefined (reading 'getRegisteredContentScripts')`
   → manca **`chrome.scripting`**: è il prossimo pezzo di P3.
-- Poi: `tabs.query/sendMessage/create/reload`, `action` (setIcon/getBadgeText), `scripting`.
+- **30 nov — `chrome.scripting` ✅.** Lo `scripting_api` di Chrome
+  (`chrome/browser/extensions/api/scripting/`) dipende SOLO da `//extensions`: copiato quasi
+  identico in `qtwebengine/browser/extensions/api/scripting/` + `scripting.idl` nello schema Qt.
+  Serve `schema_include_rules = "extensions/common/api:extensions::api::%(namespace)s"` nei tre
+  target Qt (senza: `Cannot resolve type extensionTypes.RunAt`). Il permesso `scripting` era già
+  registrato (Qt carica i permessi di Chrome). uBO Lite: console vuota, 4 content script
+  registrati, dashboard stabile a ogni avvio (niente più ricarica a giorni alterni).
+- **30 nov — ID delle schede ✅.** Qt non ha schede: `ExtensionWebContentsObserverQt` (già su ogni
+  WebContents delle viste) ora dà un ID progressivo e tiene la mappa ID → WebContents + uno
+  `ScriptExecutor`; sono «schede» le WebContents con view type `kInvalid`/`kTabContents` (non le
+  pagine nascoste delle estensioni); finestra unica = 1. Collegati `IsValidTabId`,
+  `GetScriptExecutorForTab`, `GetTabAndWindowIdForWebContents` (anche `tabId` di webRequest) e
+  `MessagingDelegateQt::MaybeGetTabInfo`/`GetWebContentsByTabId` (= `sender.tab`, prima assente:
+  uBO Lite passava `tabId=false`). Collaudo: `executeScript`/`insertCSS` sulla scheda 1 con
+  ilmeteo.it ok; il content script di uBO Lite chiede `insertCSS` (80 caratteri) e va a buon fine.
+- **30 nov — script registrati persistenti ✅.** `dynamic_user_scripts_store()` di Qt = nullptr →
+  gli script di `registerContentScripts` vivevano in memoria: dopo ogni avvio NIENTE content
+  script finché il service worker non si svegliava. Ora uno `StateStore` (SCRIPTS) in
+  `<profilo>/Extension Scripts`, creato alla prima richiesta (il profilo QML nasce in memoria:
+  percorso vuoto finché non passa su disco; in incognito niente store). Al riavvio i contesti
+  isolated di uBO Lite ci sono subito. ⚠️ Collaudo: la preferenza `persistent_script_url_patterns`
+  finisce in `user_prefs.json` con ~10 s di ritardo: chiudere l'app con un segnale subito dopo la
+  registrazione la perde (in uso normale non succede; al più il worker la riscrive).
+- Strumenti di collaudo (scratchpad, da rifare se serve): CDP a livello browser per il service
+  worker (`Target.attachToTarget` flatten: `/json` non lo elenca), `Runtime.enable` sulla pagina
+  per vedere i contesti isolated delle estensioni; il worker vive ~30 s dopo l'ultimo evento.
+- Poi: `tabs.query/sendMessage/create/reload` (gli ID ci sono ora), `action` (setIcon/getBadgeText).
