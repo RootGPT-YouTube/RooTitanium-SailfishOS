@@ -2248,6 +2248,9 @@ Window {
     }
     function extOpenStore() {
         extSheetBox.open = false
+        // come dice la riga: lo store si apre in Versione desktop (resta accesa,
+        // si spegne dal menù come sempre)
+        if (!desktopMode) setDesktop(true)
         newTabUrl(false, extStoreUrl)
     }
     Connections {
@@ -5770,9 +5773,10 @@ ${histCss}
                 Rectangle { width: parent.width; height: 1; color: win.pal.border }
                 Repeater {
                     model: win.extMgr ? [
-                        { k: "store", l: win.t("Apri il Chrome Web Store", "Open the Chrome Web Store"),
-                          s: win.t("Scegli un'estensione e tocca «Aggiungi a RooTitanium»",
-                                   "Pick an extension and tap “Add to RooTitanium”") },
+                        { k: "store", l: win.t("Apri il Chrome Web Store in modalità Versione desktop",
+                                               "Open the Chrome Web Store in Desktop site mode"),
+                          s: win.t("Scegli un'estensione e tocca il pulsante blu «Aggiungi a RooTitanium»",
+                                   "Pick an extension and tap the blue “Add to RooTitanium” button") },
                         { k: "link", l: win.t("Installa da un link del Web Store…", "Install from a Web Store link…"),
                           s: win.t("Incolla l'indirizzo della pagina dell'estensione o il suo ID",
                                    "Paste the extension page address or its ID") },
@@ -5780,15 +5784,16 @@ ${histCss}
                           s: win.t("Un pacchetto già scaricato nel telefono", "A package already on the phone") }
                     ] : []
                     delegate: Rectangle {
-                        width: extFooter.width; height: 64*win.u
+                        width: extFooter.width; height: Math.max(64*win.u, extFootCol.height + 18*win.u)
                         color: extFootMa.pressed ? win.pal.neutralPress : "transparent"
                         Column {
+                            id: extFootCol
                             anchors.left: parent.left; anchors.leftMargin: 24*win.u
                             anchors.right: parent.right; anchors.rightMargin: 24*win.u
                             anchors.verticalCenter: parent.verticalCenter; spacing: 2*win.u
-                            Text { width: parent.width; elide: Text.ElideRight; text: modelData.l
+                            Text { width: parent.width; wrapMode: Text.WordWrap; text: modelData.l
                                 color: win.pal.link; font.pixelSize: 19*win.u }
-                            Text { width: parent.width; elide: Text.ElideRight; text: modelData.s
+                            Text { width: parent.width; wrapMode: Text.WordWrap; text: modelData.s
                                 color: win.pal.muted; font.pixelSize: 14*win.u }
                         }
                         MouseArea { id: extFootMa; anchors.fill: parent
