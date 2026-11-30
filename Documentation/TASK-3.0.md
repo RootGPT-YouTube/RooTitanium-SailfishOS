@@ -257,4 +257,4 @@ registrate da sole da `function_registration`) + `source_set` e dep in quel BUIL
   effetto, remove = errore.
 - QML: la vista del pannello ora nasce solo a pannello aperto (`Loader`): chiusa, su
   about:blank, risultava una scheda in più a `tabs.query`.
-- Prossimo: RPM 3.0 (motore aarch64 + armv7hl con 0313+0314, versione, collaudo completo).
+- ✅ 30 nov 2026: RPM 3.0-1 (aarch64 + armv7hl) con 0313+0314 e la voce «Estensioni»; motore aarch64 nell'RPM identico a quello collaudato. Lacune note: tabs.create restituisce undefined, primo onUpdated «loading» soppresso, action.setIcon senza effetto, action.openPopup dà errore. armv7hl non ancora provata su un telefono.
