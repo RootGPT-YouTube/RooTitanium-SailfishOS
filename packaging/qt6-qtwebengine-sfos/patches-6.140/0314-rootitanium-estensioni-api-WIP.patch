@@ -1,8 +1,9 @@
 diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
 --- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
-@@ -1,6 +1,8 @@
+@@ -1,6 +1,9 @@
  webengine_extensions_api_schema_files_ = [
++  "action.json",  # RooTitanium (patch 0314)
    "pdf_viewer_private.idl",
 +  "permissions.json",  # RooTitanium (patch 0314)
    "resources_private.idl",
@@ -29,10 +30,672 @@ diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn b/
  
    deps = [ "//extensions/common/api" ]
  
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+@@ -1,6 +1,8 @@
+-// Copyright (c) 2012 The Chromium Authors. All rights reserved.
++// Copyright 2012 The Chromium Authors
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
++// RooTitanium (patch 0314): get/query/reload/sendMessage/connect/create/update ed eventi
++// presi da chrome/common/extensions/api/tabs.json; Tab resta quello ridotto di Qt.
+ 
+ [
+   {
+@@ -8,21 +10,126 @@
+     "description": "Use the <code>chrome.tabs</code> API to interact with the browser's tab system. You can use this API to create, modify, and rearrange tabs in the browser.",
+     "types": [
+       {
++        "id": "TabStatus",
++        "type": "string",
++        "enum": [
++          "unloaded",
++          "loading",
++          "complete"
++        ],
++        "description": "The tab's loading status."
++      },
++      {
++        "id": "WindowType",
++        "type": "string",
++        "enum": [
++          "normal",
++          "popup",
++          "panel",
++          "app",
++          "devtools"
++        ],
++        "description": "The type of window."
++      },
++      {
++        "id": "MutedInfoReason",
++        "type": "string",
++        "description": "An event that caused a muted state change.",
++        "enum": [
++          {
++            "name": "user",
++            "description": "A user input action set the muted state."
++          },
++          {
++            "name": "capture",
++            "description": "Tab capture was started, forcing a muted state change."
++          },
++          {
++            "name": "extension",
++            "description": "An extension, identified by the extensionId field, set the muted state."
++          }
++        ]
++      },
++      {
++        "id": "MutedInfo",
++        "type": "object",
++        "description": "The tab's muted state and the reason for the last state change.",
++        "properties": {
++          "muted": {
++            "type": "boolean",
++            "description": "Whether the tab is muted (prevented from playing sound). The tab may be muted even if it has not played or is not currently playing sound. Equivalent to whether the 'muted' audio indicator is showing."
++          },
++          "reason": {
++            "$ref": "MutedInfoReason",
++            "optional": true,
++            "description": "The reason the tab was muted or unmuted. Not set if the tab's mute state has never been changed."
++          },
++          "extensionId": {
++            "type": "string",
++            "optional": true,
++            "description": "The ID of the extension that changed the muted state. Not set if an extension was not the reason the muted state last changed."
++          }
++        }
++      },
++      {
+         "id": "Tab",
+         "type": "object",
+         "properties": {
+-          "id": {"type": "integer", "minimum": 0, "description": "The ID of the tab. Tab IDs are unique within a browser session."},
+-          "index": {"type": "integer", "minimum": 0, "description": "The zero-based index of the tab within its window."},
+-          "windowId": {"type": "integer", "minimum": 0, "description": "The ID of the window the tab is contained within."},
+-          "selected": {"type": "boolean", "description": "Whether the tab is selected.", "nodoc": true},
+-          "highlighted": {"type": "boolean", "description": "Whether the tab is highlighted."},
+-          "active": {"type": "boolean", "description": "Whether the tab is active in its window."},
+-          "pinned": {"type": "boolean", "description": "Whether the tab is pinned."},
+-          "url": {"type": "string", "description": "The URL the tab is displaying."},
+-          "title": {"type": "string", "optional": true, "description": "The title of the tab. This may not be available if the tab is loading."},
+-          "favIconUrl": {"type": "string", "optional": true, "description": "The URL of the tab's favicon. This may not be available if the tab is loading."},
+-          "status": {"type": "string", "optional": true, "description": "Either <em>loading</em> or <em>complete</em>."},
+-          "incognito": {"type": "boolean", "description": "Whether the tab is in an incognito window."}
++          "id": {
++            "type": "integer",
++            "minimum": 0,
++            "description": "The ID of the tab. Tab IDs are unique within a browser session."
++          },
++          "index": {
++            "type": "integer",
++            "minimum": 0,
++            "description": "The zero-based index of the tab within its window."
++          },
++          "windowId": {
++            "type": "integer",
++            "minimum": 0,
++            "description": "The ID of the window the tab is contained within."
++          },
++          "selected": {
++            "type": "boolean",
++            "description": "Whether the tab is selected.",
++            "nodoc": true
++          },
++          "highlighted": {
++            "type": "boolean",
++            "description": "Whether the tab is highlighted."
++          },
++          "active": {
++            "type": "boolean",
++            "description": "Whether the tab is active in its window."
++          },
++          "pinned": {
++            "type": "boolean",
++            "description": "Whether the tab is pinned."
++          },
++          "url": {
++            "type": "string",
++            "description": "The URL the tab is displaying."
++          },
++          "title": {
++            "type": "string",
++            "optional": true,
++            "description": "The title of the tab. This may not be available if the tab is loading."
++          },
++          "favIconUrl": {
++            "type": "string",
++            "optional": true,
++            "description": "The URL of the tab's favicon. This may not be available if the tab is loading."
++          },
++          "status": {
++            "type": "string",
++            "optional": true,
++            "description": "Either <em>loading</em> or <em>complete</em>."
++          },
++          "incognito": {
++            "type": "boolean",
++            "description": "Whether the tab is in an incognito window."
++          }
+         }
+       }
+     ],
+@@ -34,6 +141,337 @@
+     },
+     "functions": [
+       {
++        "name": "get",
++        "type": "function",
++        "description": "Retrieves details about the specified tab.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "tab",
++              "$ref": "Tab"
++            }
++          ]
++        }
++      },
++      {
++        "name": "query",
++        "type": "function",
++        "description": "Gets all tabs that have the specified properties, or all tabs if no properties are specified.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "queryInfo",
++            "properties": {
++              "active": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are active in their windows."
++              },
++              "pinned": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are pinned."
++              },
++              "audible": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are audible."
++              },
++              "muted": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are muted."
++              },
++              "highlighted": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are highlighted."
++              },
++              "frozen": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are frozen. A frozen tab cannot execute tasks, including event handlers or timers. It is visible in the tab strip and its content is loaded in memory.  It is unfrozen on activation."
++              },
++              "discarded": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are discarded. A discarded tab is one whose content has been unloaded from memory, but is still visible in the tab strip. Its content is reloaded the next time it is activated."
++              },
++              "autoDiscardable": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs can be discarded automatically by the browser when resources are low."
++              },
++              "currentWindow": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are in the <a href='windows#current-window'>current window</a>."
++              },
++              "lastFocusedWindow": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tabs are in the last focused window."
++              },
++              "status": {
++                "$ref": "TabStatus",
++                "optional": true,
++                "description": "The tab loading status."
++              },
++              "title": {
++                "type": "string",
++                "optional": true,
++                "description": "Match page titles against a pattern. This property is ignored if the extension does not have the <code>\"tabs\"</code> permission or host permissions for the page."
++              },
++              "url": {
++                "choices": [
++                  {
++                    "type": "string"
++                  },
++                  {
++                    "type": "array",
++                    "items": {
++                      "type": "string"
++                    }
++                  }
++                ],
++                "optional": true,
++                "description": "Match tabs against one or more <a href='match_patterns'>URL patterns</a>. Fragment identifiers are not matched. This property is ignored if the extension does not have the <code>\"tabs\"</code> permission or host permissions for the page."
++              },
++              "groupId": {
++                "type": "integer",
++                "optional": true,
++                "minimum": -1,
++                "description": "The ID of the group that the tabs are in, or $(ref:tabGroups.TAB_GROUP_ID_NONE) for ungrouped tabs."
++              },
++              "splitViewId": {
++                "type": "integer",
++                "minimum": -1,
++                "optional": true,
++                "description": "The ID of the Split View that the tabs are in, or $(ref:tabs.SPLIT_VIEW_ID_NONE) for tabs that aren't in a Split View."
++              },
++              "windowId": {
++                "type": "integer",
++                "optional": true,
++                "minimum": -2,
++                "description": "The ID of the parent window, or $(ref:windows.WINDOW_ID_CURRENT) for the <a href='windows#current-window'>current window</a>."
++              },
++              "windowType": {
++                "$ref": "WindowType",
++                "optional": true,
++                "description": "The type of window the tabs are in."
++              },
++              "index": {
++                "type": "integer",
++                "optional": true,
++                "minimum": 0,
++                "description": "The position of the tabs within their windows."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "result",
++              "type": "array",
++              "items": {
++                "$ref": "Tab"
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "reload",
++        "type": "function",
++        "description": "Reload a tab.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0,
++            "optional": true,
++            "description": "The ID of the tab to reload; defaults to the selected tab of the current window."
++          },
++          {
++            "type": "object",
++            "name": "reloadProperties",
++            "optional": true,
++            "properties": {
++              "bypassCache": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether to bypass local caching. Defaults to <code>false</code>."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "sendMessage",
++        "nocompile": true,
++        "type": "function",
++        "description": "Sends a single message to the content script(s) in the specified tab, with an optional callback to run when a response is sent back.  The $(ref:runtime.onMessage) event is fired in each content script running in the specified tab for the current extension.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0
++          },
++          {
++            "type": "any",
++            "name": "message",
++            "description": "The message to send. This message should be a JSON-ifiable object."
++          },
++          {
++            "type": "object",
++            "name": "options",
++            "properties": {
++              "frameId": {
++                "type": "integer",
++                "optional": true,
++                "minimum": 0,
++                "description": "Send a message to a specific <a href='webNavigation#frame_ids'>frame</a> identified by <code>frameId</code> instead of all frames in the tab."
++              },
++              "documentId": {
++                "type": "string",
++                "optional": true,
++                "description": "Send a message to a specific <a href='webNavigation#document_ids'>document</a> identified by <code>documentId</code> instead of all frames in the tab."
++              }
++            },
++            "optional": true
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "response",
++              "type": "any",
++              "description": "The JSON response object sent by the handler of the message. If an error occurs while connecting to the specified tab, the callback is called with no arguments and $(ref:runtime.lastError) is set to the error message."
++            }
++          ]
++        }
++      },
++      {
++        "name": "connect",
++        "nocompile": true,
++        "type": "function",
++        "description": "Connects to the content script(s) in the specified tab. The $(ref:runtime.onConnect) event is fired in each content script running in the specified tab for the current extension. For more details, see <a href='messaging'>Content Script Messaging</a>.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0
++          },
++          {
++            "type": "object",
++            "name": "connectInfo",
++            "properties": {
++              "name": {
++                "type": "string",
++                "optional": true,
++                "description": "Is passed into onConnect for content scripts that are listening for the connection event."
++              },
++              "frameId": {
++                "type": "integer",
++                "optional": true,
++                "minimum": 0,
++                "description": "Open a port to a specific <a href='webNavigation#frame_ids'>frame</a> identified by <code>frameId</code> instead of all frames in the tab."
++              },
++              "documentId": {
++                "type": "string",
++                "optional": true,
++                "description": "Open a port to a specific <a href='webNavigation#document_ids'>document</a> identified by <code>documentId</code> instead of all frames in the tab."
++              }
++            },
++            "optional": true
++          }
++        ],
++        "returns": {
++          "$ref": "runtime.Port",
++          "description": "A port that can be used to communicate with the content scripts running in the specified tab. The port's $(ref:runtime.Port) event is fired if the tab closes or does not exist. "
++        }
++      },
++      {
++        "name": "create",
++        "type": "function",
++        "description": "Creates a new tab.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "createProperties",
++            "properties": {
++              "windowId": {
++                "type": "integer",
++                "minimum": -2,
++                "optional": true,
++                "description": "The window in which to create the new tab. Defaults to the <a href='windows#current-window'>current window</a>."
++              },
++              "index": {
++                "type": "integer",
++                "minimum": 0,
++                "optional": true,
++                "description": "The position the tab should take in the window. The provided value is clamped to between zero and the number of tabs in the window."
++              },
++              "url": {
++                "type": "string",
++                "optional": true,
++                "description": "The URL to initially navigate the tab to. Fully-qualified URLs must include a scheme (i.e., 'http://www.google.com', not 'www.google.com'). Relative URLs are relative to the current page within the extension. Defaults to the New Tab Page."
++              },
++              "active": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tab should become the active tab in the window. Does not affect whether the window is focused (see $(ref:windows.update)). Defaults to <var>true</var>."
++              },
++              "selected": {
++                "deprecated": "Please use <em>active</em>.",
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tab should become the selected tab in the window. Defaults to <var>true</var>"
++              },
++              "pinned": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the tab should be pinned. Defaults to <var>false</var>"
++              },
++              "openerTabId": {
++                "type": "integer",
++                "minimum": 0,
++                "optional": true,
++                "description": "The ID of the tab that opened this tab. If specified, the opener tab must be in the same window as the newly created tab."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "tab",
++              "$ref": "Tab",
++              "description": "The created tab."
++            }
++          ]
++        }
++      },
++      {
+         "name": "update",
+         "type": "function",
+         "description": "Modifies the properties of a tab. Properties that are not specified in <var>updateProperties</var> are not modified.",
+@@ -52,7 +490,7 @@
+               "url": {
+                 "type": "string",
+                 "optional": true,
+-                "description": "A URL to navigate the tab to. JavaScript URLs are not supported; use $(ref:tabs.executeScript) instead."
++                "description": "A URL to navigate the tab to. JavaScript URLs are not supported; use $(ref:scripting.executeScript) instead."
+               },
+               "active": {
+                 "type": "boolean",
+@@ -102,11 +540,161 @@
+               "name": "tab",
+               "$ref": "Tab",
+               "optional": true,
+-              "description": "Details about the updated tab. The $(ref:tabs.Tab) object does not contain <code>url</code>, <code>pendingUrl</code>, <code>title</code>, and <code>favIconUrl</code> if the <code>\"tabs\"</code> permission has not been requested."
++              "description": "Details about the updated tab. The <code>url</code>, <code>pendingUrl</code>, <code>title</code> and <code>favIconUrl</code> properties are only included on the $(ref:tabs.Tab) object if the extension has the <code>\"tabs\"</code> permission or has host permissions for the page."
+             }
+           ]
+         }
+       }
++    ],
++    "events": [
++      {
++        "name": "onCreated",
++        "type": "function",
++        "description": "Fired when a tab is created. Note that the tab's URL and tab group membership may not be set at the time this event is fired, but you can listen to onUpdated events so as to be notified when a URL is set or the tab is added to a tab group.",
++        "parameters": [
++          {
++            "$ref": "Tab",
++            "name": "tab",
++            "description": "Details of the tab that was created."
++          }
++        ]
++      },
++      {
++        "name": "onUpdated",
++        "type": "function",
++        "description": "Fired when a tab is updated.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0
++          },
++          {
++            "type": "object",
++            "name": "changeInfo",
++            "description": "Lists the changes to the state of the tab that was updated.",
++            "properties": {
++              "status": {
++                "$ref": "TabStatus",
++                "optional": true,
++                "description": "The tab's loading status."
++              },
++              "url": {
++                "type": "string",
++                "optional": true,
++                "description": "The tab's URL if it has changed."
++              },
++              "groupId": {
++                "type": "integer",
++                "optional": true,
++                "minimum": -1,
++                "description": "The tab's new group."
++              },
++              "splitViewId": {
++                "type": "integer",
++                "minimum": -1,
++                "optional": true,
++                "description": "The tab's new Split View."
++              },
++              "pinned": {
++                "type": "boolean",
++                "optional": true,
++                "description": "The tab's new pinned state."
++              },
++              "audible": {
++                "type": "boolean",
++                "optional": true,
++                "description": "The tab's new audible state."
++              },
++              "frozen": {
++                "type": "boolean",
++                "optional": true,
++                "description": "The tab's new frozen state."
++              },
++              "discarded": {
++                "type": "boolean",
++                "optional": true,
++                "description": "The tab's new discarded state."
++              },
++              "autoDiscardable": {
++                "type": "boolean",
++                "optional": true,
++                "description": "The tab's new auto-discardable state."
++              },
++              "mutedInfo": {
++                "$ref": "MutedInfo",
++                "optional": true,
++                "description": "The tab's new muted state and the reason for the change."
++              },
++              "favIconUrl": {
++                "type": "string",
++                "optional": true,
++                "description": "The tab's new favicon URL."
++              },
++              "title": {
++                "type": "string",
++                "optional": true,
++                "description": "The tab's new title."
++              }
++            }
++          },
++          {
++            "$ref": "Tab",
++            "name": "tab",
++            "description": "Gives the state of the tab that was updated."
++          }
++        ]
++      },
++      {
++        "name": "onActivated",
++        "type": "function",
++        "description": "Fires when the active tab in a window changes. Note that the tab's URL may not be set at the time this event fired, but you can listen to onUpdated events so as to be notified when a URL is set.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "activeInfo",
++            "properties": {
++              "tabId": {
++                "type": "integer",
++                "minimum": 0,
++                "description": "The ID of the tab that has become active."
++              },
++              "windowId": {
++                "type": "integer",
++                "minimum": 0,
++                "description": "The ID of the window the active tab changed inside of."
++              }
++            }
++          }
++        ]
++      },
++      {
++        "name": "onRemoved",
++        "type": "function",
++        "description": "Fired when a tab is closed.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0
++          },
++          {
++            "type": "object",
++            "name": "removeInfo",
++            "properties": {
++              "windowId": {
++                "type": "integer",
++                "minimum": 0,
++                "description": "The window whose tab is closed."
++              },
++              "isWindowClosing": {
++                "type": "boolean",
++                "description": "True when the tab was closed because its parent window was closed."
++              }
++            }
++          }
++        ]
++      }
+     ]
+   }
+ ]
 diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
-@@ -21,6 +21,39 @@
+@@ -21,13 +21,68 @@
    }
  }
  
@@ -49,6 +712,23 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b
 +    "//extensions/common",
 +    "//extensions/common/api",
 +    "//qtwebengine/common/extensions/api",
++  ]
++}
++
++# RooTitanium (patch 0314): chrome.action ridotta su ExtensionAction
++source_set("action") {
++  sources = [
++    "action/action_api.cc",
++    "action/action_api.h",
++  ]
++
++  deps = [
++    "//base",
++    "//content/public/browser",
++    "//content/public/common",
++    "//extensions/browser",
++    "//extensions/common",
++    "//skia",
 +  ]
 +}
 +
@@ -71,30 +751,327 @@ diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b
 +
  source_set("tabs") {
    sources = [
++    "tabs/tab_registry.cc",  # RooTitanium (patch 0314)
++    "tabs/tab_registry.h",
      "tabs/tabs_api.cc",
-@@ -54,9 +87,12 @@
+     "tabs/tabs_api.h",
+   ]
+ 
+   deps = [
++    "//base",
++    "//ui/base",
++    "//url",
+     "//chrome/common:buildflags",
+     "//content/public/browser",
+     "//extensions/browser",
+@@ -54,9 +109,13 @@
    impl_dir = "//qtwebengine/browser/extensions/api"
    bundle_name = "QtWebEngine"
    root_namespace = webengine_extensions_api_root_namespace
 +  schema_include_rules = "extensions/common/api:extensions::api::%(namespace)s"  # RooTitanium (0314)
  
    deps = [
++    ":action",
 +    ":permissions",
      ":resources_private",
 +    ":scripting",
      ":tabs",
      ":webrtc_desktop_capture_private",
      "//extensions/common/api",
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
+@@ -35,6 +35,32 @@
+   DECLARE_EXTENSION_FUNCTION("tabs.update", TABS_UPDATE)
+ };
+ 
++// RooTitanium (patch 0314): tabs.get/query/reload/create ridotte sul registro delle schede
++// (tab_registry.h); finestra unica, niente gruppi/audio/discard.
++class TabsGetFunction : public ExtensionFunction {
++  ~TabsGetFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("tabs.get", TABS_GET)
++};
++
++class TabsQueryFunction : public ExtensionFunction {
++  ~TabsQueryFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("tabs.query", TABS_QUERY)
++};
++
++class TabsReloadFunction : public ExtensionFunction {
++  ~TabsReloadFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("tabs.reload", TABS_RELOAD)
++};
++
++class TabsCreateFunction : public ExtensionFunction {
++  ~TabsCreateFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("tabs.create", TABS_CREATE)
++};
++
+ }  // namespace extensions
+ 
+ #endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
+@@ -8,6 +8,7 @@
+ 
+ #include "qtwebengine/browser/extensions/api/tabs/tabs_api.h"
+ #include "qtwebengine/common/extensions/api/tabs.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
+ 
+ #include "base/containers/contains.h"
+ #include "base/metrics/histogram_macros.h"
+@@ -22,6 +23,17 @@
+ #include "content/public/common/url_constants.h"
+ #include "extensions/common/error_utils.h"
+ #include "extensions/common/permissions/permissions_data.h"
++#include "extensions/common/mojom/api_permission_id.mojom-shared.h"
++#include "extensions/common/url_pattern.h"
++#include "extensions/common/url_pattern_set.h"
++#include "extensions/browser/extensions_browser_client.h"
++#include "base/strings/string_number_conversions.h"
++#include "content/public/browser/reload_type.h"
++#include "base/strings/pattern.h"
++#include "base/strings/utf_string_conversions.h"
++#include "content/public/browser/page_navigator.h"
++#include "content/public/browser/visibility.h"
++#include "ui/base/window_open_disposition.h"
+ 
+ #include <optional>
+ #include <string>
+@@ -110,11 +122,28 @@
+   int tab_id = -1;
+   std::string error;
+ 
+-  web_contents_ = GetSenderWebContents();
+-  if (!web_contents_) {
+-    return RespondNow(Error("The specified target is not found."));
++  // RooTitanium (0314): con tabId la scheda indicata; senza, quella del mittente (come
++  // prima: il visore PDF) o, dal service worker, la scheda attiva.
++  if (params->tab_id) {
++    tab_id = *params->tab_id;
++    web_contents_ = tab_registry::GetWebContents(tab_id);
++    if (!web_contents_ ||
++        !ExtensionsBrowserClient::Get()->IsSameContext(
++            web_contents_->GetBrowserContext(), browser_context())) {
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++          "No tab with id: *.", base::NumberToString(tab_id))));
++    }
+   } else {
+-    web_contents_ = guest_view::GuestViewBase::GetTopLevelWebContents(web_contents_);
++    web_contents_ = GetSenderWebContents();
++    if (web_contents_)
++      web_contents_ = guest_view::GuestViewBase::GetTopLevelWebContents(web_contents_);
++    if (!web_contents_ || !tab_registry::IsTab(web_contents_)) {
++      content::WebContents* active = tab_registry::GetActiveTab(browser_context());
++      if (active)
++        web_contents_ = active;
++    }
++    if (!web_contents_)
++      return RespondNow(Error("The specified target is not found."));
+   }
+ 
+   // Navigate the tab to a new location if the url is different.
+@@ -173,6 +202,8 @@
+ }
+ 
+ ExtensionFunction::ResponseValue TabsUpdateFunction::GetResult() {
++  if (web_contents_ && tab_registry::IsTab(web_contents_))
++    return WithArguments(tab_registry::ToTabValue(web_contents_));
+   return NoArguments();
+ }
+ 
+@@ -188,4 +219,171 @@
+   return Respond(GetResult());
+ }
+ 
++// ---------------------------------------------------------------------------
++// RooTitanium (patch 0314)
++
++namespace {
++
++// Come Chrome: url/title/favIconUrl solo con il permesso "tabs" o sull'host della scheda.
++base::Value::Dict ScrubbedTab(const Extension* extension,
++                              content::WebContents* contents) {
++  base::Value::Dict tab = tab_registry::ToTabValue(contents);
++  if (!extension)
++    return tab;
++  const PermissionsData* permissions = extension->permissions_data();
++  const GURL& url = contents->GetLastCommittedURL();
++  // Le proprie pagine (chrome-extension://<id>/) un'estensione le vede sempre.
++  if (permissions->HasAPIPermission(mojom::APIPermissionID::kTab) ||
++      permissions->HasHostPermission(url) ||
++      url::Origin::Create(url).IsSameOriginWith(extension->origin()))
++    return tab;
++  tab.Remove("url");
++  tab.Remove("title");
++  tab.Remove("favIconUrl");
++  return tab;
++}
++
++bool InContext(content::WebContents* contents, content::BrowserContext* context,
++               bool include_incognito) {
++  content::BrowserContext* other = contents->GetBrowserContext();
++  if (other == context)
++    return true;
++  return include_incognito &&
++         ExtensionsBrowserClient::Get()->IsSameContext(other, context);
++}
++
++}  // namespace
++
++ExtensionFunction::ResponseAction TabsGetFunction::Run() {
++  std::optional<tabs::Get::Params> params = tabs::Get::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  content::WebContents* contents = tab_registry::GetWebContents(params->tab_id);
++  if (!contents || !InContext(contents, browser_context(), include_incognito_information()))
++    return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++        "No tab with id: *.", base::NumberToString(params->tab_id))));
++  return RespondNow(WithArguments(ScrubbedTab(extension(), contents)));
++}
++
++ExtensionFunction::ResponseAction TabsQueryFunction::Run() {
++  std::optional<tabs::Query::Params> params = tabs::Query::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  const tabs::Query::Params::QueryInfo& query = params->query_info;
++
++  URLPatternSet url_patterns;
++  if (query.url) {
++    std::vector<std::string> patterns;
++    if (query.url->as_string)
++      patterns.push_back(*query.url->as_string);
++    else if (query.url->as_strings)
++      patterns = *query.url->as_strings;
++    for (const std::string& pattern_string : patterns) {
++      URLPattern pattern(URLPattern::SCHEME_ALL);
++      if (pattern.Parse(pattern_string) != URLPattern::ParseResult::kSuccess)
++        return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++            "Invalid url pattern '*'", pattern_string)));
++      url_patterns.AddPattern(pattern);
++    }
++  }
++
++  // Finestra unica: un windowId diverso da 1 (o da WINDOW_ID_CURRENT = -2) non ha schede;
++  // i tipi di finestra diversi da "normal" nemmeno.
++  if (query.window_id && *query.window_id != tab_registry::kWindowId &&
++      *query.window_id != -2)
++    return RespondNow(WithArguments(base::Value::List()));
++  if (query.window_type != tabs::WindowType::kNone &&
++      query.window_type != tabs::WindowType::kNormal)
++    return RespondNow(WithArguments(base::Value::List()));
++
++  base::Value::List result;
++  int index = 0;
++  for (content::WebContents* contents : tab_registry::GetAllTabs()) {
++    const int this_index = index++;
++    if (!InContext(contents, browser_context(), include_incognito_information()))
++      continue;
++    const bool active = tab_registry::IsActive(contents);
++    if (query.active && *query.active != active)
++      continue;
++    if (query.highlighted && *query.highlighted != active)
++      continue;
++    if (query.pinned && *query.pinned)
++      continue;
++    if (query.audible && *query.audible)
++      continue;
++    if (query.muted && *query.muted)
++      continue;
++    if (query.discarded && *query.discarded)
++      continue;
++    if (query.frozen && *query.frozen)
++      continue;
++    if (query.index && *query.index != this_index)
++      continue;
++    if (query.status != tabs::TabStatus::kNone) {
++      const bool loading = contents->IsLoading();
++      if ((query.status == tabs::TabStatus::kLoading) != loading)
++        continue;
++      if (query.status == tabs::TabStatus::kUnloaded)
++        continue;
++    }
++    if (query.title &&
++        !base::MatchPattern(base::UTF16ToUTF8(contents->GetTitle()), *query.title))
++      continue;
++    if (!url_patterns.is_empty() &&
++        !url_patterns.MatchesURL(contents->GetLastCommittedURL()))
++      continue;
++    result.Append(ScrubbedTab(extension(), contents));
++  }
++  return RespondNow(WithArguments(std::move(result)));
++}
++
++ExtensionFunction::ResponseAction TabsReloadFunction::Run() {
++  std::optional<tabs::Reload::Params> params = tabs::Reload::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  content::WebContents* contents = nullptr;
++  if (params->tab_id) {
++    contents = tab_registry::GetWebContents(*params->tab_id);
++    if (!contents || !InContext(contents, browser_context(), include_incognito_information()))
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++          "No tab with id: *.", base::NumberToString(*params->tab_id))));
++  } else {
++    contents = tab_registry::GetActiveTab(browser_context());
++    if (!contents)
++      return RespondNow(Error("No active tab"));
++  }
++  const bool bypass_cache = params->reload_properties &&
++                            params->reload_properties->bypass_cache.value_or(false);
++  contents->GetController().Reload(
++      bypass_cache ? content::ReloadType::BYPASSING_CACHE : content::ReloadType::NORMAL,
++      true);
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction TabsCreateFunction::Run() {
++  std::optional<tabs::Create::Params> params = tabs::Create::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  const tabs::Create::Params::CreateProperties& properties = params->create_properties;
++
++  GURL url(url::kAboutBlankURL);
++  std::string error;
++  if (properties.url && !PrepareURLForNavigation(*properties.url, extension(), &url, &error))
++    return RespondNow(Error(std::move(error)));
++
++  // La nuova scheda la apre RooTitanium: OpenURL su una scheda esistente con
++  // disposizione "nuova scheda" passa da WebContentsDelegateQt::OpenURLFromTab →
++  // createWindow → newWindowRequested in QML (la stessa strada di un link target=_blank).
++  content::WebContents* opener = tab_registry::GetActiveTab(browser_context());
++  if (!opener)
++    return RespondNow(Error("No tab to open a new tab from"));
++
++  content::OpenURLParams open_params(
++      url, content::Referrer(),
++      properties.active.value_or(true) ? WindowOpenDisposition::NEW_FOREGROUND_TAB
++                                       : WindowOpenDisposition::NEW_BACKGROUND_TAB,
++      ui::PAGE_TRANSITION_LINK, /*is_renderer_initiated=*/false);
++  open_params.user_gesture = true;
++  content::WebContents* created = opener->OpenURL(open_params, {});
++  if (!created || created == opener || !tab_registry::IsTab(created))
++    return RespondNow(NoArguments());
++  return RespondNow(WithArguments(ScrubbedTab(extension(), created)));
++}
++
+ }  // namespace extensions
 diff --git a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 --- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 +++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
-@@ -32,6 +32,20 @@
+@@ -32,6 +32,25 @@
      "dependencies": ["permission:pdfViewerPrivate"],
      "contexts": ["privileged_extension"]
    },
 +  "permissions": {
 +    "channel": "stable",
 +    "extension_types": ["extension", "legacy_packaged_app", "platform_app"],
++    "contexts": ["privileged_extension"]
++  },
++  "action": {
++    "channel": "stable",
++    "extension_types": ["extension"],
 +    "contexts": ["privileged_extension"]
 +  },
 +  "scripting": {
@@ -1930,6 +2907,965 @@ new file mode 100644
 +}
 +
 +}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.h
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.h
+@@ -0,0 +1,55 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0314): registro delle schede per le API delle estensioni.
++// Qt non ha un modello di schede: ExtensionWebContentsObserverQt (src/core) registra qui
++// ogni WebContents delle viste; tabs.*, scripting, sender.tab e webRequest leggono da qui.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_TAB_REGISTRY_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_TAB_REGISTRY_H_
++
++#include <optional>
++#include <vector>
++
++#include "base/values.h"
++
++namespace content {
++class BrowserContext;
++class WebContents;
++}  // namespace content
++
++namespace extensions {
++namespace tab_registry {
++
++// Finestra unica: RooTitanium ha una sola finestra.
++inline constexpr int kWindowId = 1;
++
++// Assegna un ID nuovo alla WebContents (chiamato una volta, alla creazione).
++int Register(content::WebContents* web_contents);
++void Unregister(int tab_id);
++// Toglie la voce di questa WebContents (alla sua distruzione), qualunque ID abbia.
++void UnregisterWebContents(content::WebContents* web_contents);
++// Scheda scartata (lifecycle Discarded): Qt crea una WebContents nuova; come in Chrome
++// l'ID resta quello di prima.
++void Reassign(content::WebContents* web_contents, int tab_id);
++
++// True se la WebContents e' una scheda (registrata e non una pagina nascosta
++// di un'estensione: background, offscreen, popup).
++bool IsTab(content::WebContents* web_contents);
++// ID della scheda o -1.
++int GetTabId(content::WebContents* web_contents);
++content::WebContents* GetWebContents(int tab_id);
++// Schede in ordine di creazione (= indice).
++std::vector<content::WebContents*> GetAllTabs();
++int GetIndex(content::WebContents* web_contents);
++bool IsActive(content::WebContents* web_contents);
++// La scheda visibile (o la piu' recente se nessuna lo e') nel contesto dato.
++content::WebContents* GetActiveTab(content::BrowserContext* context);
++
++// Dizionario conforme a tabs.Tab (campi obbligatori dello schema di Qt).
++base::Value::Dict ToTabValue(content::WebContents* web_contents);
++
++}  // namespace tab_registry
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_TAB_REGISTRY_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
+@@ -0,0 +1,142 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++
++#include <map>
++
++#include "base/no_destructor.h"
++#include "base/strings/utf_string_conversions.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/navigation_controller.h"
++#include "content/public/browser/navigation_entry.h"
++#include "content/public/browser/visibility.h"
++#include "content/public/browser/web_contents.h"
++#include "extensions/browser/view_type_utils.h"
++#include "extensions/common/mojom/view_type.mojom.h"
++
++namespace extensions {
++namespace tab_registry {
++
++namespace {
++
++std::map<int, content::WebContents*>& Map() {
++  static base::NoDestructor<std::map<int, content::WebContents*>> map;
++  return *map;
++}
++
++int g_next_id = 1;
++
++bool IsTabViewType(content::WebContents* web_contents) {
++  const mojom::ViewType type = GetViewType(web_contents);
++  return type == mojom::ViewType::kInvalid ||
++         type == mojom::ViewType::kTabContents;
++}
++
++}  // namespace
++
++int Register(content::WebContents* web_contents) {
++  const int id = g_next_id++;
++  Map()[id] = web_contents;
++  return id;
++}
++
++void Unregister(int tab_id) {
++  Map().erase(tab_id);
++}
++
++void UnregisterWebContents(content::WebContents* web_contents) {
++  for (auto it = Map().begin(); it != Map().end(); ++it) {
++    if (it->second == web_contents) {
++      Map().erase(it);
++      return;
++    }
++  }
++}
++
++void Reassign(content::WebContents* web_contents, int tab_id) {
++  UnregisterWebContents(web_contents);
++  Map()[tab_id] = web_contents;
++}
++
++int GetTabId(content::WebContents* web_contents) {
++  if (!web_contents || !IsTabViewType(web_contents))
++    return -1;
++  for (const auto& [id, contents] : Map()) {
++    if (contents == web_contents)
++      return id;
++  }
++  return -1;
++}
++
++bool IsTab(content::WebContents* web_contents) {
++  return GetTabId(web_contents) >= 0;
++}
++
++content::WebContents* GetWebContents(int tab_id) {
++  auto it = Map().find(tab_id);
++  if (it == Map().end() || !IsTabViewType(it->second))
++    return nullptr;
++  return it->second;
++}
++
++std::vector<content::WebContents*> GetAllTabs() {
++  std::vector<content::WebContents*> tabs;
++  for (const auto& [id, contents] : Map()) {
++    if (IsTabViewType(contents))
++      tabs.push_back(contents);
++  }
++  return tabs;
++}
++
++int GetIndex(content::WebContents* web_contents) {
++  int index = 0;
++  for (content::WebContents* contents : GetAllTabs()) {
++    if (contents == web_contents)
++      return index;
++    ++index;
++  }
++  return -1;
++}
++
++bool IsActive(content::WebContents* web_contents) {
++  return web_contents->GetVisibility() == content::Visibility::VISIBLE;
++}
++
++content::WebContents* GetActiveTab(content::BrowserContext* context) {
++  content::WebContents* last = nullptr;
++  for (content::WebContents* contents : GetAllTabs()) {
++    if (context && contents->GetBrowserContext() != context)
++      continue;
++    if (IsActive(contents))
++      return contents;
++    last = contents;
++  }
++  return last;
++}
++
++base::Value::Dict ToTabValue(content::WebContents* web_contents) {
++  const bool active = IsActive(web_contents);
++  base::Value::Dict tab;
++  tab.Set("id", GetTabId(web_contents));
++  tab.Set("index", GetIndex(web_contents));
++  tab.Set("windowId", kWindowId);
++  tab.Set("selected", active);
++  tab.Set("highlighted", active);
++  tab.Set("active", active);
++  tab.Set("pinned", false);
++  GURL url = web_contents->GetLastCommittedURL();
++  if (url.is_empty()) {
++    if (content::NavigationEntry* entry =
++            web_contents->GetController().GetVisibleEntry())
++      url = entry->GetURL();
++  }
++  tab.Set("url", url.spec());
++  tab.Set("title", base::UTF16ToUTF8(web_contents->GetTitle()));
++  tab.Set("status", web_contents->IsLoading() ? "loading" : "complete");
++  tab.Set("incognito", web_contents->GetBrowserContext()->IsOffTheRecord());
++  return tab;
++}
++
++}  // namespace tab_registry
++}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/action.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/action.json
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/action.json
+@@ -0,0 +1,418 @@
++// Copyright 2017 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "action",
++    "description": "Use the <code>chrome.action</code> API to control the extension's icon in the Google Chrome toolbar.",
++    "compiler_options": {
++      "implemented_in": "qtwebengine/browser/extensions/api/action/action_api.h"
++    },
++    "types": [
++      {
++        "id": "TabDetails",
++        "type": "object",
++        "properties": {
++          "tabId": { "type": "integer", "optional": true, "minimum": 0, "description": "The ID of the tab to query state for. If no tab is specified, the non-tab-specific state is returned." }
++        }
++      },
++      {
++        "id": "UserSettings",
++        "type": "object",
++        "properties": {
++          "isOnToolbar": {
++            "type": "boolean",
++            "description": "Whether the extension's action icon is visible on browser windows' top-level toolbar (i.e., whether the extension has been 'pinned' by the user)."
++          }
++        },
++        "description": "The collection of user-specified settings relating to an extension's action."
++      },
++      {
++        "id": "UserSettingsChange",
++        "type": "object",
++        "properties": {
++          "isOnToolbar": {
++            "type": "boolean",
++            "description": "Whether the extension's action icon is visible on browser windows' top-level toolbar (i.e., whether the extension has been 'pinned' by the user).",
++            "optional": true
++          }
++        }
++      },
++      {
++        "id": "OpenPopupOptions",
++        "type": "object",
++        "properties": {
++          "windowId": {
++            "type": "integer",
++            "description": "The ID of the window to open the action popup in. Defaults to the currently-active window if unspecified.",
++            "optional": true
++          }
++        }
++      }
++    ],
++    "functions": [{
++      "name": "setTitle",
++      "type": "function",
++      "description": "Sets the title of the action. This shows up in the tooltip.",
++      "parameters": [{
++        "name": "details",
++        "type": "object",
++        "properties": {
++          "title": {
++            "type": "string",
++            "description": "The string the action should display when moused over."
++          },
++          "tabId": {
++            "type": "integer",
++            "optional": true,
++            "minimum": 0,
++            "description": "Limits the change to when a particular tab is selected. Automatically resets when the tab is closed."
++          }
++        }
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [],
++        "optional": true
++      }
++    }, {
++      "name": "getTitle",
++      "type": "function",
++      "description": "Gets the title of the action.",
++      "parameters": [{
++        "name": "details",
++        "$ref": "TabDetails"
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [{
++          "name": "result",
++          "type": "string"
++        }]
++      }
++    }, {
++      "name": "setIcon",
++      "type": "function",
++      "description": "Sets the icon for the action. The icon can be specified either as the path to an image file or as the pixel data from a canvas element, or as dictionary of either one of those. Either the <b>path</b> or the <b>imageData</b> property must be specified.",
++      "parameters": [{
++        "name": "details",
++        "type": "object",
++        "properties": {
++          "imageData": {
++            "choices": [{
++              "$ref": "extensionTypes.ImageDataType"
++            }, {
++              "type": "object",
++              "additionalProperties": { "type": "any" }
++            }],
++            "optional": true,
++            "description": "Either an ImageData object or a dictionary {size -> ImageData} representing icon to be set. If the icon is specified as a dictionary, the actual image to be used is chosen depending on screen's pixel density. If the number of image pixels that fit into one screen space unit equals <code>scale</code>, then image with size <code>scale</code> * n will be selected, where n is the size of the icon in the UI. At least one image must be specified. Note that 'details.imageData = foo' is equivalent to 'details.imageData = {'16': foo}'"
++          },
++          "path": {
++            "choices": [{
++              "type": "string"
++            }, {
++              "type": "object",
++              "additionalProperties": { "type": "any" }
++            }],
++            "optional": true,
++            "description": "Either a relative image path or a dictionary {size -> relative image path} pointing to icon to be set. If the icon is specified as a dictionary, the actual image to be used is chosen depending on screen's pixel density. If the number of image pixels that fit into one screen space unit equals <code>scale</code>, then image with size <code>scale</code> * n will be selected, where n is the size of the icon in the UI. At least one image must be specified. Note that 'details.path = foo' is equivalent to 'details.path = {'16': foo}'"
++          },
++          "tabId": {
++            "type": "integer",
++            "optional": true,
++            "minimum": 0,
++            "description": "Limits the change to when a particular tab is selected. Automatically resets when the tab is closed."
++          }
++        }
++      }],
++      "returns_async": {
++        "name": "callback",
++        "optional": true,
++        "parameters": []
++      }
++    }, {
++      "name": "setPopup",
++      "type": "function",
++      "description": "Sets the HTML document to be opened as a popup when the user clicks on the action's icon.",
++      "parameters": [{
++        "name": "details",
++        "type": "object",
++        "properties": {
++          "tabId": {
++            "type": "integer",
++            "optional": true,
++            "minimum": 0,
++            "description": "Limits the change to when a particular tab is selected. Automatically resets when the tab is closed."
++          },
++          "popup": {
++            "type": "string",
++            "description": "The relative path to the HTML file to show in a popup. If set to the empty string (<code>''</code>), no popup is shown."
++          }
++        }
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [],
++        "optional": true
++      }
++    }, {
++      "name": "getPopup",
++      "type": "function",
++      "description": "Gets the html document set as the popup for this action.",
++      "parameters": [
++        {
++          "name": "details",
++          "$ref": "TabDetails"
++        }
++      ],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [
++          {
++            "name": "result",
++            "type": "string"
++          }
++        ]
++      }
++    }, {
++      "name": "setBadgeText",
++      "type": "function",
++      "description": "Sets the badge text for the action. The badge is displayed on top of the icon.",
++      "parameters": [{
++        "name": "details",
++        "type": "object",
++        "properties": {
++          "text": {
++            "type": "string",
++            "optional": true,
++            "description": "Any number of characters can be passed, but only about four can fit in the space. If an empty string (<code>''</code>) is passed, the badge text is cleared.  If <code>tabId</code> is specified and <code>text</code> is null, the text for the specified tab is cleared and defaults to the global badge text."
++          },
++          "tabId": {
++            "type": "integer",
++            "optional": true,
++            "minimum": 0,
++            "description": "Limits the change to when a particular tab is selected. Automatically resets when the tab is closed."
++          }
++        }
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [],
++        "optional": true
++      }
++    }, {
++      "name": "getBadgeText",
++      "type": "function",
++      "description": "Gets the badge text of the action. If no tab is specified, the non-tab-specific badge text is returned. If <a href='declarativeNetRequest#setExtensionActionOptions'>displayActionCountAsBadgeText</a> is enabled, a placeholder text will be returned unless the <a href='/docs/extensions/develop/concepts/declare-permissions#declarativeNetRequestFeedback'>declarativeNetRequestFeedback</a> permission is present or tab-specific badge text was provided.",
++      "parameters": [{
++        "name": "details",
++        "$ref": "TabDetails"
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [{
++          "name": "result",
++          "type": "string"
++        }]
++      }
++    }, {
++      "name": "setBadgeBackgroundColor",
++      "type": "function",
++      "description": "Sets the background color for the badge.",
++      "parameters": [{
++        "name": "details",
++        "type": "object",
++        "properties": {
++          "color": {
++            "description": "An array of four integers in the range [0,255] that make up the RGBA color of the badge. For example, opaque red is <code>[255, 0, 0, 255]</code>. Can also be a string with a CSS value, with opaque red being <code>#FF0000</code> or <code>#F00</code>.",
++            "choices": [
++              {"type": "string"},
++              {
++                "$ref": "extensionTypes.ColorArray"
++              }
++            ]
++          },
++          "tabId": {
++            "type": "integer",
++            "optional": true,
++            "minimum": 0,
++            "description": "Limits the change to when a particular tab is selected. Automatically resets when the tab is closed."
++          }
++        }
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [],
++        "optional": true
++      }
++    }, {
++      "name": "getBadgeBackgroundColor",
++      "type": "function",
++      "description": "Gets the background color of the action.",
++      "parameters": [{
++        "name": "details",
++        "$ref": "TabDetails"
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [{
++          "name": "result",
++          "$ref": "extensionTypes.ColorArray"
++        }]
++      }
++    }, {
++      "name": "setBadgeTextColor",
++      "type": "function",
++      "description": "Sets the text color for the badge.",
++      "parameters": [
++        {
++          "name": "details",
++          "type": "object",
++          "properties": {
++            "color": {
++              "description": "An array of four integers in the range [0,255] that make up the RGBA color of the badge. For example, opaque red is <code>[255, 0, 0, 255]</code>. Can also be a string with a CSS value, with opaque red being <code>#FF0000</code> or <code>#F00</code>. Not setting this value will cause a color to be automatically chosen that will contrast with the badge's background color so the text will be visible. Colors with alpha values equivalent to 0 will not be set and will return an error.",
++              "choices": [
++                {
++                  "type": "string"
++                },
++                {
++                  "$ref": "extensionTypes.ColorArray"
++                }
++              ]
++            },
++            "tabId": {
++              "type": "integer",
++              "optional": true,
++              "minimum": 0,
++              "description": "Limits the change to when a particular tab is selected. Automatically resets when the tab is closed."
++            }
++          }
++        }
++      ],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [],
++        "optional": true
++      }
++    }, {
++      "name": "getBadgeTextColor",
++      "type": "function",
++      "description": "Gets the text color of the action.",
++      "parameters": [
++        {
++          "name": "details",
++          "$ref": "TabDetails"
++        }
++      ],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [
++          {
++            "name": "result",
++            "$ref": "extensionTypes.ColorArray"
++          }
++        ]
++      }
++    }, {
++      "name": "enable",
++      "type": "function",
++      "description": "Enables the action for a tab. By default, actions are enabled.",
++      "parameters": [{
++        "type": "integer",
++        "optional": true,
++        "name": "tabId",
++        "minimum": 0,
++        "description": "The ID of the tab for which you want to modify the action."
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [],
++        "optional": true
++      }
++    }, {
++      "name": "disable",
++      "type": "function",
++      "description": "Disables the action for a tab.",
++      "parameters": [{
++        "type": "integer",
++        "optional": true,
++        "name": "tabId",
++        "minimum": 0,
++        "description": "The ID of the tab for which you want to modify the action."
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [],
++        "optional": true
++      }
++    }, {
++      "name": "isEnabled",
++      "type": "function",
++      "description": "Indicates whether the extension action is enabled for a tab (or globally if no <code>tabId</code> is provided). Actions enabled using only $(ref:declarativeContent) always return false.",
++      "parameters": [
++        {
++          "type": "integer",
++          "optional": true,
++          "name": "tabId",
++          "minimum": 0,
++          "description": "The ID of the tab for which you want check enabled status."
++        }
++      ],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [
++          {
++            "name": "isEnabled",
++            "type": "boolean",
++            "description": "True if the extension action is enabled."
++          }
++        ]
++      }
++    }, {
++      "name": "getUserSettings",
++      "type": "function",
++      "description": "Returns the user-specified settings relating to an extension's action.",
++      "parameters": [],
++      "returns_async": {
++        "name": "callback",
++        "parameters": [{
++          "name": "userSettings",
++          "$ref": "UserSettings"
++        }]
++      }
++    }, {
++      "name": "openPopup",
++      "type": "function",
++      "description": "Opens the extension's popup. Between Chrome 118 and Chrome 126, this is only available to policy installed extensions.",
++      "parameters": [{
++        "$ref": "OpenPopupOptions",
++        "name": "options",
++        "optional": true,
++        "description": "Specifies options for opening the popup."
++      }],
++      "returns_async": {
++        "name": "callback",
++        "parameters": []
++      }
++    }],
++    "events": [{
++      "name": "onClicked",
++      "type": "function",
++      "description": "Fired when an action icon is clicked.  This event will not fire if the action has a popup.",
++      "parameters": [{
++        "name": "tab",
++        "$ref": "tabs.Tab"
++      }]
++    }, {
++      "name": "onUserSettingsChanged",
++      "type": "function",
++      "description": "Fired when user-specified settings relating to an extension's action change.",
++      "parameters": [{
++        "name": "change",
++        "$ref": "UserSettingsChange"
++      }]
++    }]
++  }
++]
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/action/action_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/action/action_api.h
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/action/action_api.h
+@@ -0,0 +1,113 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0314): chrome.action ridotta sullo ExtensionAction di //extensions
++// (titolo, badge, popup, abilitazione per scheda). Niente barra degli strumenti: setIcon
++// non ha effetto; il popup lo apre l'interfaccia di RooTitanium (actionPopupUrl).
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_ACTION_ACTION_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_ACTION_ACTION_API_H_
++
++#include "extensions/browser/extension_function.h"
++
++namespace extensions {
++
++class ActionSetTitleFunction : public ExtensionFunction {
++  ~ActionSetTitleFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.setTitle", ACTION_SETTITLE)
++};
++
++class ActionGetTitleFunction : public ExtensionFunction {
++  ~ActionGetTitleFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.getTitle", ACTION_GETTITLE)
++};
++
++class ActionSetIconFunction : public ExtensionFunction {
++  ~ActionSetIconFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.setIcon", ACTION_SETICON)
++};
++
++class ActionSetPopupFunction : public ExtensionFunction {
++  ~ActionSetPopupFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.setPopup", ACTION_SETPOPUP)
++};
++
++class ActionGetPopupFunction : public ExtensionFunction {
++  ~ActionGetPopupFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.getPopup", ACTION_GETPOPUP)
++};
++
++class ActionSetBadgeTextFunction : public ExtensionFunction {
++  ~ActionSetBadgeTextFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.setBadgeText", ACTION_SETBADGETEXT)
++};
++
++class ActionGetBadgeTextFunction : public ExtensionFunction {
++  ~ActionGetBadgeTextFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.getBadgeText", ACTION_GETBADGETEXT)
++};
++
++class ActionSetBadgeBackgroundColorFunction : public ExtensionFunction {
++  ~ActionSetBadgeBackgroundColorFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.setBadgeBackgroundColor", ACTION_SETBADGEBACKGROUNDCOLOR)
++};
++
++class ActionGetBadgeBackgroundColorFunction : public ExtensionFunction {
++  ~ActionGetBadgeBackgroundColorFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.getBadgeBackgroundColor", ACTION_GETBADGEBACKGROUNDCOLOR)
++};
++
++class ActionSetBadgeTextColorFunction : public ExtensionFunction {
++  ~ActionSetBadgeTextColorFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.setBadgeTextColor", ACTION_SETBADGETEXTCOLOR)
++};
++
++class ActionGetBadgeTextColorFunction : public ExtensionFunction {
++  ~ActionGetBadgeTextColorFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.getBadgeTextColor", ACTION_GETBADGETEXTCOLOR)
++};
++
++class ActionEnableFunction : public ExtensionFunction {
++  ~ActionEnableFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.enable", ACTION_ENABLE)
++};
++
++class ActionDisableFunction : public ExtensionFunction {
++  ~ActionDisableFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.disable", ACTION_DISABLE)
++};
++
++class ActionIsEnabledFunction : public ExtensionFunction {
++  ~ActionIsEnabledFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.isEnabled", ACTION_ISENABLED)
++};
++
++class ActionGetUserSettingsFunction : public ExtensionFunction {
++  ~ActionGetUserSettingsFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.getUserSettings", ACTION_GETUSERSETTINGS)
++};
++
++class ActionOpenPopupFunction : public ExtensionFunction {
++  ~ActionOpenPopupFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("action.openPopup", ACTION_OPENPOPUP)
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_ACTION_ACTION_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/action/action_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/action/action_api.cc
+new file mode 100644
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/action/action_api.cc
+@@ -0,0 +1,206 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++#include "qtwebengine/browser/extensions/api/action/action_api.h"
++
++#include <string>
++
++#include "content/public/common/color_parser.h"
++#include "extensions/browser/extension_action.h"
++#include "extensions/browser/extension_action_manager.h"
++#include "extensions/common/extension.h"
++#include "third_party/skia/include/core/SkColor.h"
++
++namespace extensions {
++
++namespace {
++
++constexpr char kNoAction[] = "This extension has no action specified.";
++
++ExtensionAction* GetAction(ExtensionFunction* function) {
++  if (!function->extension())
++    return nullptr;
++  return ExtensionActionManager::Get(function->browser_context())
++      ->GetExtensionAction(*function->extension());
++}
++
++const base::Value::Dict* Details(const base::Value::List& args) {
++  if (args.empty() || !args[0].is_dict())
++    return nullptr;
++  return &args[0].GetDict();
++}
++
++int TabIdFrom(const base::Value::Dict* details) {
++  if (!details)
++    return ExtensionAction::kDefaultTabId;
++  std::optional<int> tab_id = details->FindInt("tabId");
++  return tab_id.value_or(ExtensionAction::kDefaultTabId);
++}
++
++// enable/disable/isEnabled: tabId e' il primo argomento (facoltativo), non un dizionario.
++int TabIdArg(const base::Value::List& args) {
++  if (!args.empty() && args[0].is_int())
++    return args[0].GetInt();
++  return ExtensionAction::kDefaultTabId;
++}
++
++bool ParseColor(const base::Value* value, SkColor* color) {
++  if (!value)
++    return false;
++  if (value->is_string())
++    return content::ParseCssColorString(value->GetString(), color);
++  if (value->is_list() && value->GetList().size() == 4) {
++    const base::Value::List& list = value->GetList();
++    int c[4];
++    for (size_t i = 0; i < 4; ++i) {
++      if (!list[i].is_int())
++        return false;
++      c[i] = list[i].GetInt();
++      if (c[i] < 0 || c[i] > 255)
++        return false;
++    }
++    *color = SkColorSetARGB(c[3], c[0], c[1], c[2]);
++    return true;
++  }
++  return false;
++}
++
++base::Value::List ColorToList(SkColor color) {
++  base::Value::List list;
++  list.Append(static_cast<int>(SkColorGetR(color)));
++  list.Append(static_cast<int>(SkColorGetG(color)));
++  list.Append(static_cast<int>(SkColorGetB(color)));
++  list.Append(static_cast<int>(SkColorGetA(color)));
++  return list;
++}
++
++}  // namespace
++
++#define RT_ACTION_OR_ERROR()                       \
++  ExtensionAction* action = GetAction(this);       \
++  if (!action)                                     \
++    return RespondNow(Error(kNoAction));
++
++ExtensionFunction::ResponseAction ActionSetTitleFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  const base::Value::Dict* details = Details(args());
++  EXTENSION_FUNCTION_VALIDATE(details);
++  const std::string* title = details->FindString("title");
++  EXTENSION_FUNCTION_VALIDATE(title);
++  action->SetTitle(TabIdFrom(details), *title);
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ActionGetTitleFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  return RespondNow(WithArguments(action->GetTitle(TabIdFrom(Details(args())))));
++}
++
++ExtensionFunction::ResponseAction ActionSetIconFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  // Nessuna barra in RooTitanium: l'icona non si vede da nessuna parte.
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ActionSetPopupFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  const base::Value::Dict* details = Details(args());
++  EXTENSION_FUNCTION_VALIDATE(details);
++  const std::string* popup = details->FindString("popup");
++  EXTENSION_FUNCTION_VALIDATE(popup);
++  GURL url;
++  if (!popup->empty())
++    url = extension()->GetResourceURL(*popup);
++  action->SetPopupUrl(TabIdFrom(details), url);
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ActionGetPopupFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  return RespondNow(
++      WithArguments(action->GetPopupUrl(TabIdFrom(Details(args()))).spec()));
++}
++
++ExtensionFunction::ResponseAction ActionSetBadgeTextFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  const base::Value::Dict* details = Details(args());
++  EXTENSION_FUNCTION_VALIDATE(details);
++  const int tab_id = TabIdFrom(details);
++  const std::string* text = details->FindString("text");
++  if (text)
++    action->SetBadgeText(tab_id, *text);
++  else
++    action->ClearBadgeText(tab_id);
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ActionGetBadgeTextFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  return RespondNow(
++      WithArguments(action->GetDisplayBadgeText(TabIdFrom(Details(args())))));
++}
++
++ExtensionFunction::ResponseAction ActionSetBadgeBackgroundColorFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  const base::Value::Dict* details = Details(args());
++  EXTENSION_FUNCTION_VALIDATE(details);
++  SkColor color;
++  if (!ParseColor(details->Find("color"), &color))
++    return RespondNow(Error("The color specification could not be parsed."));
++  action->SetBadgeBackgroundColor(TabIdFrom(details), color);
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ActionGetBadgeBackgroundColorFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  return RespondNow(WithArguments(
++      ColorToList(action->GetBadgeBackgroundColor(TabIdFrom(Details(args()))))));
++}
++
++ExtensionFunction::ResponseAction ActionSetBadgeTextColorFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  const base::Value::Dict* details = Details(args());
++  EXTENSION_FUNCTION_VALIDATE(details);
++  SkColor color;
++  if (!ParseColor(details->Find("color"), &color))
++    return RespondNow(Error("The color specification could not be parsed."));
++  action->SetBadgeTextColor(TabIdFrom(details), color);
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ActionGetBadgeTextColorFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  return RespondNow(WithArguments(
++      ColorToList(action->GetBadgeTextColor(TabIdFrom(Details(args()))))));
++}
++
++ExtensionFunction::ResponseAction ActionEnableFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  action->SetIsVisible(TabIdArg(args()), true);
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ActionDisableFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  action->SetIsVisible(TabIdArg(args()), false);
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ActionIsEnabledFunction::Run() {
++  RT_ACTION_OR_ERROR();
++  return RespondNow(WithArguments(action->GetIsVisible(TabIdArg(args()))));
++}
++
++ExtensionFunction::ResponseAction ActionGetUserSettingsFunction::Run() {
++  base::Value::Dict settings;
++  settings.Set("isOnToolbar", true);
++  return RespondNow(WithArguments(std::move(settings)));
++}
++
++ExtensionFunction::ResponseAction ActionOpenPopupFunction::Run() {
++  return RespondNow(Error("Failed to open popup."));
++}
++
++#undef RT_ACTION_OR_ERROR
++
++}  // namespace extensions
 diff --git a/src/core/extensions/extensions_browser_client_qt.h b/src/core/extensions/extensions_browser_client_qt.h
 --- a/src/core/extensions/extensions_browser_client_qt.h
 +++ b/src/core/extensions/extensions_browser_client_qt.h
@@ -1968,7 +3904,15 @@ diff --git a/src/core/extensions/extensions_browser_client_qt.h b/src/core/exten
 diff --git a/src/core/extensions/extensions_browser_client_qt.cpp b/src/core/extensions/extensions_browser_client_qt.cpp
 --- a/src/core/extensions/extensions_browser_client_qt.cpp
 +++ b/src/core/extensions/extensions_browser_client_qt.cpp
-@@ -559,4 +559,41 @@
+@@ -45,6 +45,7 @@
+ #include "component_extension_resource_manager_qt.h"
+ #include "extension_system_factory_qt.h"
+ #include "extension_web_contents_observer_qt.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
+ #include "extensions_api_client_qt.h"
+ #include "extensions_browser_client_qt.h"
+ #include "extension_host_delegate_qt.h"
+@@ -559,4 +560,41 @@
  {
      return mojo::PendingRemote<network::mojom::URLLoaderFactory>();
  }
@@ -1980,8 +3924,8 @@ diff --git a/src/core/extensions/extensions_browser_client_qt.cpp b/src/core/ext
 +    *window_id = -1;
 +    if (!ExtensionWebContentsObserverQt::isTab(web_contents))
 +        return;
-+    *tab_id = ExtensionWebContentsObserverQt::FromWebContents(web_contents)->tabId();
-+    *window_id = 1;
++    *tab_id = tab_registry::GetTabId(web_contents);
++    *window_id = tab_registry::kWindowId;
 +}
 +
 +bool ExtensionsBrowserClientQt::IsValidTabId(content::BrowserContext *browser_context, int tab_id,
@@ -2029,14 +3973,13 @@ diff --git a/src/core/extensions/extension_web_contents_observer_qt.h b/src/core
  class ExtensionWebContentsObserverQt
      : public ExtensionWebContentsObserver
      , public content::WebContentsUserData<ExtensionWebContentsObserverQt>
-@@ -27,9 +31,20 @@
+@@ -27,9 +31,19 @@
      // content::WebContentsObserver overrides.
      void RenderFrameCreated(content::RenderFrameHost *render_frame_host) override;
  
 +    // RooTitanium (0314): ID di scheda per chrome.scripting, sender.tab e webRequest.
 +    // Qt non ha un modello di schede: ogni WebContents di una vista (non le pagine
 +    // nascoste delle estensioni) riceve un ID progressivo, finestra unica = 1.
-+    int tabId() const { return m_tabId; }
 +    ScriptExecutor *scriptExecutor();
 +    static bool isTab(content::WebContents *web_contents);
 +    static content::WebContents *webContentsForTabId(int tab_id);
@@ -2045,7 +3988,7 @@ diff --git a/src/core/extensions/extension_web_contents_observer_qt.h b/src/core
      friend class content::WebContentsUserData<ExtensionWebContentsObserverQt>;
      WEB_CONTENTS_USER_DATA_KEY_DECL();
 +
-+    int m_tabId;
++    content::WebContents *m_contents; // solo come chiave nel registro delle schede
 +    std::unique_ptr<ScriptExecutor> m_scriptExecutor;
  };
  
@@ -2053,44 +3996,27 @@ diff --git a/src/core/extensions/extension_web_contents_observer_qt.h b/src/core
 diff --git a/src/core/extensions/extension_web_contents_observer_qt.cpp b/src/core/extensions/extension_web_contents_observer_qt.cpp
 --- a/src/core/extensions/extension_web_contents_observer_qt.cpp
 +++ b/src/core/extensions/extension_web_contents_observer_qt.cpp
-@@ -12,7 +12,13 @@
- #include "content/public/browser/child_process_security_policy.h"
+@@ -13,6 +13,8 @@
  #include "content/public/browser/render_process_host.h"
  #include "content/public/browser/render_view_host.h"
-+#include <map>
-+
-+#include "base/no_destructor.h"
  #include "extensions/browser/extension_registry.h"
 +#include "extensions/browser/script_executor.h"
-+#include "extensions/browser/view_type_utils.h"
-+#include "extensions/common/mojom/view_type.mojom.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
  #include "extensions/common/manifest.h"
  #include "third_party/blink/public/common/chrome_debug_urls.h"
  
-@@ -20,14 +26,51 @@
- 
- namespace extensions {
- 
-+namespace {
-+std::map<int, content::WebContents *> &tabMap()
-+{
-+    static base::NoDestructor<std::map<int, content::WebContents *>> map;
-+    return *map;
-+}
-+int g_nextTabId = 1;
-+} // namespace
-+
+@@ -23,11 +25,33 @@
  ExtensionWebContentsObserverQt::ExtensionWebContentsObserverQt(content::WebContents *web_contents)
      : ExtensionWebContentsObserver(web_contents)
      , content::WebContentsUserData<ExtensionWebContentsObserverQt>(*web_contents)
-+    , m_tabId(g_nextTabId++)
++    , m_contents(web_contents)
  {
-+    tabMap()[m_tabId] = web_contents;
++    tab_registry::Register(web_contents);
  }
  
  ExtensionWebContentsObserverQt::~ExtensionWebContentsObserverQt()
  {
-+    tabMap().erase(m_tabId);
++    tab_registry::UnregisterWebContents(m_contents);
 +}
 +
 +ScriptExecutor *ExtensionWebContentsObserverQt::scriptExecutor()
@@ -2103,19 +4029,13 @@ diff --git a/src/core/extensions/extension_web_contents_observer_qt.cpp b/src/co
 +// static
 +bool ExtensionWebContentsObserverQt::isTab(content::WebContents *web_contents)
 +{
-+    if (!web_contents || !FromWebContents(web_contents))
-+        return false;
-+    const mojom::ViewType type = GetViewType(web_contents);
-+    return type == mojom::ViewType::kInvalid || type == mojom::ViewType::kTabContents;
++    return tab_registry::IsTab(web_contents);
 +}
 +
 +// static
 +content::WebContents *ExtensionWebContentsObserverQt::webContentsForTabId(int tab_id)
 +{
-+    auto it = tabMap().find(tab_id);
-+    if (it == tabMap().end() || !isTab(it->second))
-+        return nullptr;
-+    return it->second;
++    return tab_registry::GetWebContents(tab_id);
  }
  
  // static
@@ -2135,7 +4055,7 @@ diff --git a/src/core/extensions/messaging_delegate_qt.h b/src/core/extensions/m
 diff --git a/src/core/extensions/messaging_delegate_qt.cpp b/src/core/extensions/messaging_delegate_qt.cpp
 --- a/src/core/extensions/messaging_delegate_qt.cpp
 +++ b/src/core/extensions/messaging_delegate_qt.cpp
-@@ -6,6 +6,13 @@
+@@ -6,6 +6,14 @@
  
  #include <QtGlobal>
  
@@ -2145,34 +4065,22 @@ diff --git a/src/core/extensions/messaging_delegate_qt.cpp b/src/core/extensions
 +#include "content/public/browser/web_contents.h"
 +
 +#include "extension_web_contents_observer_qt.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
 +
  namespace extensions {
  
  MessagingDelegateQt::MessagingDelegateQt()
-@@ -14,8 +21,33 @@
+@@ -14,8 +22,20 @@
  
  std::optional<base::Value::Dict> MessagingDelegateQt::MaybeGetTabInfo(content::WebContents *web_contents)
  {
 -    Q_UNUSED(web_contents);
 -    return std::nullopt;
 +    // RooTitanium (0314): sender.tab per i messaggi dei content script (uBO Lite lo usa
-+    // per insertCSS). Campi obbligatori di tabs.Tab; finestra unica, indice 0.
++    // per insertCSS).
 +    if (!ExtensionWebContentsObserverQt::isTab(web_contents))
 +        return std::nullopt;
-+    const bool active = web_contents->GetVisibility() == content::Visibility::VISIBLE;
-+    base::Value::Dict tab;
-+    tab.Set("id", ExtensionWebContentsObserverQt::FromWebContents(web_contents)->tabId());
-+    tab.Set("index", 0);
-+    tab.Set("windowId", 1);
-+    tab.Set("selected", active);
-+    tab.Set("highlighted", active);
-+    tab.Set("active", active);
-+    tab.Set("pinned", false);
-+    tab.Set("url", web_contents->GetLastCommittedURL().spec());
-+    tab.Set("title", base::UTF16ToUTF8(web_contents->GetTitle()));
-+    tab.Set("status", web_contents->IsLoading() ? "loading" : "complete");
-+    tab.Set("incognito", web_contents->GetBrowserContext()->IsOffTheRecord());
-+    return tab;
++    return tab_registry::ToTabValue(web_contents);
 +}
 +
 +content::WebContents *MessagingDelegateQt::GetWebContentsByTabId(content::BrowserContext *browser_context,
@@ -2263,3 +4171,347 @@ diff --git a/src/core/content_browser_client_qt.cpp b/src/core/content_browser_c
  #endif
      associated_registry.AddInterface<autofill::mojom::AutofillDriver>(
                  base::BindRepeating(
+diff --git a/src/core/web_contents_adapter.cpp b/src/core/web_contents_adapter.cpp
+--- a/src/core/web_contents_adapter.cpp
++++ b/src/core/web_contents_adapter.cpp
+@@ -93,6 +93,7 @@
+ 
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+ #include "extensions/extension_web_contents_observer_qt.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
+ #endif
+ 
+ using namespace Qt::StringLiterals;
+@@ -2232,6 +2233,10 @@
+         m_webContentsDelegate->DidStopLoading();
+     }
+ 
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0314): l'ID di scheda delle estensioni sopravvive allo scarto
++    const int rtTabId = extensions::tab_registry::GetTabId(m_webContents.get());
++#endif
+     content::WebContents::CreateParams createParams(m_profileAdapter->profile());
+     createParams.initially_hidden = true;
+     createParams.desired_renderer_state = content::WebContents::CreateParams::kNoRendererProcess;
+@@ -2271,6 +2276,8 @@
+ #endif
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+     extensions::ExtensionWebContentsObserverQt::CreateForWebContents(webContents());
++    if (rtTabId >= 0)
++        extensions::tab_registry::Reassign(webContents(), rtTabId);
+ #endif
+ }
+ 
+diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -301,6 +301,7 @@
+                 renderer/extensions/extensions_renderer_api_provider_qt.cpp renderer/extensions/extensions_renderer_api_provider_qt.h
+                 renderer/extensions/extensions_renderer_client_qt.cpp renderer/extensions/extensions_renderer_client_qt.h
+                 renderer/extensions/resource_request_policy_qt.cpp renderer/extensions/resource_request_policy_qt.h
++                renderer/extensions/tabs_hooks_delegate.cpp renderer/extensions/tabs_hooks_delegate.h
+                 renderer/plugins/loadable_plugin_placeholder_qt.cpp renderer/plugins/loadable_plugin_placeholder_qt.h
+                 extensions/api/management_api_delegate_qt.cpp extensions/api/management_api_delegate_qt.h
+                 extensions/extension_manager.cpp extensions/extension_manager.h
+diff --git a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.h b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.h
+--- a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.h
++++ b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.h
+@@ -22,8 +22,9 @@
+                                 NativeExtensionBindingsSystem *bindings_system,
+                                 V8SchemaRegistry *v8_schema_registry,
+                                 ScriptContext *context) const override {}
++    // RooTitanium (0314): hook di tabs.sendMessage/tabs.connect
+     void AddBindingsSystemHooks(Dispatcher *dispatcher,
+-                                NativeExtensionBindingsSystem *bindings_system) const override {}
++                                NativeExtensionBindingsSystem *bindings_system) const override;
+     void EnableCustomElementAllowlist() const override { }
+     void RequireWebViewModules(ScriptContext *context) const override { }
+ };
+diff --git a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
+--- a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
++++ b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
+@@ -6,6 +6,10 @@
+ 
+ #include "chrome/grit/renderer_resources.h"
+ #include "extensions/renderer/resource_bundle_source_map.h"
++#include "extensions/renderer/bindings/api_bindings_system.h"
++#include "extensions/renderer/native_extension_bindings_system.h"
++
++#include "tabs_hooks_delegate.h"
+ 
+ namespace extensions {
+ 
+@@ -15,4 +19,13 @@
+                                IDR_WEBRTC_DESKTOP_CAPTURE_PRIVATE_CUSTOM_BINDINGS_JS);
+ }
+ 
++void ExtensionsRendererAPIProviderQt::AddBindingsSystemHooks(Dispatcher *dispatcher,
++                                                             NativeExtensionBindingsSystem *bindings_system) const
++{
++    // RooTitanium (0314): senza questo hook tabs.sendMessage non esiste (in Chrome lo
++    // registra ChromeExtensionsRendererAPIProvider).
++    bindings_system->api_system()->RegisterHooksDelegate(
++            "tabs", std::make_unique<TabsHooksDelegate>(bindings_system->messaging_service()));
++}
++
+ } // namespace extensions
+diff --git a/src/core/renderer/extensions/tabs_hooks_delegate.h b/src/core/renderer/extensions/tabs_hooks_delegate.h
+new file mode 100644
+--- /dev/null
++++ b/src/core/renderer/extensions/tabs_hooks_delegate.h
+@@ -0,0 +1,56 @@
++// Copyright 2017 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++// RooTitanium (patch 0314): copia di chrome/renderer/extensions/api/tabs_hooks_delegate (tabs.sendMessage/connect).
++
++#ifndef QTWEBENGINE_RENDERER_EXTENSIONS_TABS_HOOKS_DELEGATE_H_
++#define QTWEBENGINE_RENDERER_EXTENSIONS_TABS_HOOKS_DELEGATE_H_
++
++#include "base/memory/raw_ptr.h"
++#include "extensions/renderer/bindings/api_binding_hooks_delegate.h"
++#include "extensions/renderer/bindings/api_signature.h"
++#include "v8/include/v8.h"
++
++namespace extensions {
++class NativeRendererMessagingService;
++class ScriptContext;
++
++// The custom hooks for the tabs API.
++class TabsHooksDelegate : public APIBindingHooksDelegate {
++ public:
++  explicit TabsHooksDelegate(NativeRendererMessagingService* messaging_service);
++
++  TabsHooksDelegate(const TabsHooksDelegate&) = delete;
++  TabsHooksDelegate& operator=(const TabsHooksDelegate&) = delete;
++
++  ~TabsHooksDelegate() override;
++
++  // APIBindingHooksDelegate:
++  APIBindingHooks::RequestResult HandleRequest(
++      const std::string& method_name,
++      const APISignature* signature,
++      v8::Local<v8::Context> context,
++      v8::LocalVector<v8::Value>* arguments,
++      const APITypeReferenceMap& refs) override;
++
++ private:
++  // Request handlers for the corresponding API methods.
++  APIBindingHooks::RequestResult HandleSendRequest(
++      ScriptContext* script_context,
++      const APISignature::V8ParseResult& parse_result);
++  APIBindingHooks::RequestResult HandleSendMessage(
++      ScriptContext* script_context,
++      const APISignature::V8ParseResult& parse_result);
++  APIBindingHooks::RequestResult HandleConnect(
++      ScriptContext* script_context,
++      const APISignature::V8ParseResult& parse_result);
++
++  // The messaging service to handle connect() and sendMessage() calls.
++  // Guaranteed to outlive this object.
++  const raw_ptr<NativeRendererMessagingService, DanglingUntriaged>
++      messaging_service_;
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_RENDERER_EXTENSIONS_TABS_HOOKS_DELEGATE_H_
+diff --git a/src/core/renderer/extensions/tabs_hooks_delegate.cpp b/src/core/renderer/extensions/tabs_hooks_delegate.cpp
+new file mode 100644
+--- /dev/null
++++ b/src/core/renderer/extensions/tabs_hooks_delegate.cpp
+@@ -0,0 +1,194 @@
++// Copyright 2017 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++// RooTitanium (patch 0314): copia di chrome/renderer/extensions/api/tabs_hooks_delegate (tabs.sendMessage/connect).
++
++#include "tabs_hooks_delegate.h"
++
++#include <string_view>
++
++#include "content/public/renderer/v8_value_converter.h"
++#include "extensions/common/api/messaging/message.h"
++#include "extensions/common/extension.h"
++#include "extensions/common/manifest.h"
++#include "extensions/common/mojom/message_port.mojom-shared.h"
++#include "extensions/renderer/api/messaging/message_target.h"
++#include "extensions/renderer/api/messaging/messaging_util.h"
++#include "extensions/renderer/api/messaging/native_renderer_messaging_service.h"
++#include "extensions/renderer/bindings/api_binding_types.h"
++#include "extensions/renderer/get_script_context.h"
++#include "extensions/renderer/script_context.h"
++#include "gin/converter.h"
++
++namespace extensions {
++
++namespace {
++
++using RequestResult = APIBindingHooks::RequestResult;
++
++constexpr char kConnect[] = "tabs.connect";
++constexpr char kSendMessage[] = "tabs.sendMessage";
++constexpr char kSendTabsRequest[] = "tabs.sendRequest";
++
++}  // namespace
++
++TabsHooksDelegate::TabsHooksDelegate(
++    NativeRendererMessagingService* messaging_service)
++    : messaging_service_(messaging_service) {}
++TabsHooksDelegate::~TabsHooksDelegate() = default;
++
++RequestResult TabsHooksDelegate::HandleRequest(
++    const std::string& method_name,
++    const APISignature* signature,
++    v8::Local<v8::Context> context,
++    v8::LocalVector<v8::Value>* arguments,
++    const APITypeReferenceMap& refs) {
++  // TODO(devlin): This logic is the same in the RuntimeCustomHooksDelegate -
++  // would it make sense to share it?
++  using Handler = RequestResult (TabsHooksDelegate::*)(
++      ScriptContext*, const APISignature::V8ParseResult&);
++  static const struct {
++    Handler handler;
++    std::string_view method;
++  } kHandlers[] = {
++      {&TabsHooksDelegate::HandleSendMessage, kSendMessage},
++      {&TabsHooksDelegate::HandleSendRequest, kSendTabsRequest},
++      {&TabsHooksDelegate::HandleConnect, kConnect},
++  };
++
++  ScriptContext* script_context = GetScriptContextFromV8ContextChecked(context);
++
++  Handler handler = nullptr;
++  for (const auto& handler_entry : kHandlers) {
++    if (handler_entry.method == method_name) {
++      handler = handler_entry.handler;
++      break;
++    }
++  }
++
++  if (!handler)
++    return RequestResult(RequestResult::NOT_HANDLED);
++
++  APISignature::V8ParseResult parse_result =
++      signature->ParseArgumentsToV8(context, *arguments, refs);
++  if (!parse_result.succeeded()) {
++    RequestResult result(RequestResult::INVALID_INVOCATION);
++    result.error = std::move(*parse_result.error);
++    return result;
++  }
++
++  return (this->*handler)(script_context, parse_result);
++}
++
++RequestResult TabsHooksDelegate::HandleSendRequest(
++    ScriptContext* script_context,
++    const APISignature::V8ParseResult& parse_result) {
++  const v8::LocalVector<v8::Value>& arguments = *parse_result.arguments;
++  DCHECK_EQ(3u, arguments.size());
++  // tabs.sendRequest() is restricted to MV2, so it should never be called with
++  // a promise based request as they are restricted to MV3 and above.
++  DCHECK_NE(binding::AsyncResponseType::kPromise, parse_result.async_type);
++
++  int tab_id = messaging_util::ExtractIntegerId(arguments[0]);
++  v8::Local<v8::Value> v8_message = arguments[1];
++  std::string error;
++
++  std::unique_ptr<Message> message = messaging_util::MessageFromV8(
++      script_context->v8_context(), v8_message,
++      messaging_util::GetSerializationFormat(*script_context), &error);
++  if (!message) {
++    RequestResult result(RequestResult::INVALID_INVOCATION);
++    result.error = std::move(error);
++    return result;
++  }
++
++  v8::Local<v8::Function> response_callback;
++  if (!arguments[2]->IsNull())
++    response_callback = arguments[2].As<v8::Function>();
++
++  messaging_service_->SendOneTimeMessage(
++      script_context, MessageTarget::ForTab(tab_id, messaging_util::kNoFrameId),
++      mojom::ChannelType::kSendRequest, *message, parse_result.async_type,
++      response_callback);
++
++  return RequestResult(RequestResult::HANDLED);
++}
++
++RequestResult TabsHooksDelegate::HandleSendMessage(
++    ScriptContext* script_context,
++    const APISignature::V8ParseResult& parse_result) {
++  const v8::LocalVector<v8::Value>& arguments = *parse_result.arguments;
++  DCHECK_EQ(4u, arguments.size());
++
++  int tab_id = messaging_util::ExtractIntegerId(arguments[0]);
++  messaging_util::MessageOptions options;
++  if (!arguments[2]->IsNull()) {
++    options = messaging_util::ParseMessageOptions(
++        script_context->v8_context(), arguments[2].As<v8::Object>(),
++        messaging_util::PARSE_FRAME_ID);
++  }
++
++  v8::Local<v8::Value> v8_message = arguments[1];
++  DCHECK(!v8_message.IsEmpty());
++  std::string error;
++
++  std::unique_ptr<Message> message = messaging_util::MessageFromV8(
++      script_context->v8_context(), v8_message,
++      messaging_util::GetSerializationFormat(*script_context), &error);
++  if (!message) {
++    RequestResult result(RequestResult::INVALID_INVOCATION);
++    result.error = std::move(error);
++    return result;
++  }
++
++  v8::Local<v8::Function> response_callback;
++  if (!arguments[3]->IsNull())
++    response_callback = arguments[3].As<v8::Function>();
++
++  v8::Local<v8::Promise> promise = messaging_service_->SendOneTimeMessage(
++      script_context,
++      MessageTarget::ForTab(tab_id, options.frame_id, options.document_id),
++      mojom::ChannelType::kSendMessage, *message, parse_result.async_type,
++      response_callback);
++  DCHECK_EQ(parse_result.async_type == binding::AsyncResponseType::kPromise,
++            !promise.IsEmpty())
++      << "SendOneTimeMessage should only return a Promise for promise based "
++         "API calls, otherwise it should be empty";
++
++  RequestResult result(RequestResult::HANDLED);
++  if (parse_result.async_type == binding::AsyncResponseType::kPromise) {
++    result.return_value = promise;
++  }
++  return result;
++}
++
++RequestResult TabsHooksDelegate::HandleConnect(
++    ScriptContext* script_context,
++    const APISignature::V8ParseResult& parse_result) {
++  const v8::LocalVector<v8::Value>& arguments = *parse_result.arguments;
++  DCHECK_EQ(2u, arguments.size());
++  DCHECK_EQ(binding::AsyncResponseType::kNone, parse_result.async_type);
++
++  int tab_id = messaging_util::ExtractIntegerId(arguments[0]);
++
++  messaging_util::MessageOptions options;
++  if (!arguments[1]->IsNull()) {
++    options = messaging_util::ParseMessageOptions(
++        script_context->v8_context(), arguments[1].As<v8::Object>(),
++        messaging_util::PARSE_FRAME_ID | messaging_util::PARSE_CHANNEL_NAME);
++  }
++
++  GinPort* port = messaging_service_->Connect(
++      script_context,
++      MessageTarget::ForTab(tab_id, options.frame_id, options.document_id),
++      options.channel_name,
++      messaging_util::GetSerializationFormat(*script_context));
++  DCHECK(port);
++
++  RequestResult result(RequestResult::HANDLED);
++  result.return_value =
++      port->GetWrapper(script_context->isolate()).ToLocalChecked();
++  return result;
++}
++
++}  // namespace extensions

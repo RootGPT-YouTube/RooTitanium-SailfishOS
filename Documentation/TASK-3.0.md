@@ -189,4 +189,28 @@ registrate da sole da `function_registration`) + `source_set` e dep in quel BUIL
 - Strumenti di collaudo (scratchpad, da rifare se serve): CDP a livello browser per il service
   worker (`Target.attachToTarget` flatten: `/json` non lo elenca), `Runtime.enable` sulla pagina
   per vedere i contesti isolated delle estensioni; il worker vive ~30 s dopo l'ultimo evento.
-- Poi: `tabs.query/sendMessage/create/reload` (gli ID ci sono ora), `action` (setIcon/getBadgeText).
+- **30 nov — `tabs` e `action` ✅.**
+  - Registro delle schede nello strato Chromium (`qtwebengine/browser/extensions/api/tabs/
+    tab_registry.{h,cc}`): `//content/browser` non è visibile da `//qtwebengine`, quindi niente
+    `WebContentsImpl::GetAllWebContents()`; l'observer di Qt registra/toglie le WebContents.
+    L'ID SOPRAVVIVE allo scarto della scheda (RooTitanium scarta dopo 60 s in background e Qt
+    ricrea la WebContents in `WebContentsAdapter::discard()`: lì si riassegna l'ID). Collaudato.
+  - `tabs.json` di Qt: `get/query/reload/sendMessage/connect/create/update` ed eventi
+    `onCreated/onUpdated/onActivated/onRemoved` presi da Chrome (gli eventi NON sono ancora
+    emessi); `Tab` resta quello ridotto di Qt. `query` filtra active/index/status/title/url/
+    windowId (finestra unica = 1); url/title nascosti senza permesso `tabs` o sull'host (tranne
+    le pagine dell'estensione stessa), come Chrome. `update` accetta `tabId` (prima: solo la
+    scheda del mittente). `create` apre la scheda via `OpenURL(NEW_FOREGROUND_TAB)` →
+    `createWindow` → QML; ⚠️ restituisce `undefined` perché RooTitanium crea la vista in modo
+    asincrono (la scheda però si apre).
+  - `tabs.sendMessage/connect`: in Chrome li fa il renderer con `TabsHooksDelegate`
+    (`chrome/renderer`, non compilato in Qt) → copiato in `src/core/renderer/extensions/` e
+    registrato in `ExtensionsRendererAPIProviderQt::AddBindingsSystemHooks`. Collaudato con un
+    listener iniettato via executeScript.
+  - `action`: schema di Chrome con `implemented_in` puntato su Qt; tutte le 16 funzioni (la
+    registrazione automatica le vuole tutte) su `ExtensionAction` di `//extensions`: titolo,
+    badge (testo/colori), popup, enable/disable/isEnabled per scheda; `setIcon` accettata
+    senza effetto (niente barra), `openPopup` = errore (il popup lo aprirà l'interfaccia di
+    RooTitanium da `QWebEngineExtensionInfo::actionPopupUrl`), `getUserSettings` = sul toolbar.
+- Prossimo: interfaccia in RooTitanium (lista estensioni, popup di uBO Lite in una vista che
+  NON conti come scheda: view type `kExtensionPopup`), eventi `tabs.on*`, `windows.create`.
