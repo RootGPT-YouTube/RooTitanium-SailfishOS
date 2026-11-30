@@ -1190,6 +1190,34 @@ Window {
   window.fetch = function(u, o){ if (poll(u && u.url || u, o && o.body)) return new Promise(function(){}); return f.apply(this, arguments); };
 })();`
 
+    // Chrome Web Store (3.0): la pagina di un'estensione si vede anche da mobile, ma
+    // «Aggiungi a Chrome» lì non c'è. Mettiamo noi un pulsante fisso «Aggiungi a
+    // RooTitanium» sulle pagine /detail/…/<ID>; il tocco arriva al QML via
+    // console.log, che scarica il .crx da Google e lo installa. Il sito è una
+    // app a pagina unica: l'indirizzo cambia senza ricaricare, quindi si
+    // ricontrolla ogni 800 ms (solo su chromewebstore.google.com).
+    readonly property string webStoreJs: `(function(){
+  if (window.__rtWs || location.hostname !== 'chromewebstore.google.com') return; window.__rtWs = true;
+  var b = null;
+  function id(){ var m = location.pathname.match(/^\\/detail\\/(?:[^\\/]+\\/)?([a-p]{32})(?:[\\/?#]|$)/); return m ? m[1] : ''; }
+  function tick(){
+    var x = id();
+    if (!x) { if (b) b.style.display = 'none'; return; }
+    if (!b) {
+      b = document.createElement('button');
+      b.textContent = '%LABEL%';
+      b.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:2147483647;'
+        + 'padding:12px 22px;border:0;border-radius:24px;background:#1a73e8;color:#fff;font:500 16px sans-serif;white-space:nowrap;'
+        + 'box-shadow:0 2px 8px rgba(0,0,0,.35)';
+      b.addEventListener('click', function(e){ e.preventDefault(); e.stopPropagation();
+        console.log('__rtext:' + b.dataset.id); });
+      (document.body || document.documentElement).appendChild(b);
+    }
+    b.dataset.id = x; b.style.display = '';
+  }
+  tick(); setInterval(tick, 800);
+})();`.replace("%LABEL%", t("＋ Aggiungi a RooTitanium", "＋ Add to RooTitanium"))
+
     // Zoom su tutti i siti (richiesta utenti 30 ott, m.gpnbonus.ru): il pinch
     // va sulla page scale di Chromium (--enable-viewport), che rispetta il
     // <meta viewport> del sito; user-scalable=no o maximum-scale=1 la
@@ -1496,6 +1524,13 @@ Window {
             injectionPoint: WebEngineScript.DocumentCreation,
             worldId: WebEngineScript.MainWorld,
             runsOnSubFrames: false   // la page scale è del frame principale
+        })
+        s.push({
+            name: "rtWebStore",
+            sourceCode: webStoreJs,
+            injectionPoint: WebEngineScript.DocumentReady,
+            worldId: WebEngineScript.MainWorld,
+            runsOnSubFrames: false
         })
         s.push({
             name: "rtSiteQuirks",
@@ -2093,6 +2128,9 @@ Window {
             extRefresh()
         })
         em.installFinished.connect(function(e) {
+            // lo zip temporaneo (da .crx o dal Web Store) non serve più: è già scompattato
+            for (var z = 0; z < extTmpZips.length; z++) rtNative.removeFile(extTmpZips[z])
+            extTmpZips = []
             if (e.error) {
                 toast.show(win.t("Estensione non aggiunta: ", "Extension not added: ") + e.error)
             } else {
@@ -2170,13 +2208,57 @@ Window {
             if (!url) { extSheetBox.open = true; return }
             var path = decodeURIComponent(url.replace(/^file:\/\//, ""))
             if (!/\.(zip|crx)$/i.test(path)) {
-                toast.show(win.t("Scegli il file .zip dell'estensione (Manifest V3)",
-                                 "Choose the extension's .zip file (Manifest V3)"))
+                toast.show(win.t("Scegli il file .zip o .crx dell'estensione (Manifest V3)",
+                                 "Choose the extension's .zip or .crx file (Manifest V3)"))
                 extSheetBox.open = true; return
+            }
+            // il motore installa solo .zip: del .crx si tiene lo zip che ha dentro
+            if (/\.crx$/i.test(path)) {
+                var zip = rtNative.crxToZip(path)
+                if (!zip) {
+                    toast.show(win.t("Questo .crx non è leggibile", "This .crx can't be read"))
+                    extSheetBox.open = true; return
+                }
+                extTmpZips = extTmpZips.concat([zip])
+                path = zip
             }
             extMgr.installExtension(path)
             extSheetBox.open = true
         })
+    }
+    // Chrome Web Store: dal link della pagina di un'estensione (o dal solo ID)
+    property var extTmpZips: []           // zip temporanei da cancellare a installazione finita
+    property bool extFetching: false
+    readonly property string extStoreUrl: "https://chromewebstore.google.com/category/extensions"
+    function extStoreId(s) {
+        var m = ("" + s).match(/(?:^|[\/=])([a-p]{32})(?:[\/?#&]|$)/)
+        return m ? m[1] : ""
+    }
+    function extFromStore(s) {
+        if (!extMgr) return
+        var id = extStoreId(s)
+        if (!id) {
+            toast.show(win.t("Non trovo l'ID dell'estensione in questo link", "No extension ID found in this link"))
+            return
+        }
+        if (extFetching) return
+        extFetching = true
+        toast.show(win.t("Scarico l'estensione dal Chrome Web Store…", "Downloading the extension from the Chrome Web Store…"))
+        rtNative.fetchStoreExtension(id)
+    }
+    function extOpenStore() {
+        extSheetBox.open = false
+        newTabUrl(false, extStoreUrl)
+    }
+    Connections {
+        target: typeof rtNative !== "undefined" ? rtNative : null
+        ignoreUnknownSignals: true
+        function onStoreExtensionFetched(id, ok, zip, err) {
+            win.extFetching = false
+            if (!ok) { toast.show(win.t("Download non riuscito: ", "Download failed: ") + err); return }
+            win.extTmpZips = win.extTmpZips.concat([zip])
+            win.extMgr.installExtension(zip)
+        }
     }
     function extRemove(x) {
         if (!extMgr) return
@@ -4861,6 +4943,9 @@ ${histCss}
                         if (message === "__rtsel:open") { win.openSelectMenu(this); return }
                         if (message.indexOf("__rtswipe:") === 0) { win.onSwipeMsg(this, message.substring(10)); return }
                         if (message.indexOf("__rtah:") === 0) { win.onAntiHijackMsg(this, message.substring(7)); return }
+                        if (message.indexOf("__rtext:") === 0
+                            && /^https:\/\/chromewebstore\.google\.com\//.test("" + this.url)) {
+                            win.extFromStore(message.substring(8)); return }
                         // con la diagnostica attiva anche i console.log: spesso e' li'
                         // che i siti scrivono il motivo di un errore
                         if (rtDiag || level >= WebEngineView.WarningMessageLevel)
@@ -5623,8 +5708,8 @@ ${histCss}
                 anchors.left: parent.left; anchors.right: parent.right
                 anchors.leftMargin: 24*win.u; anchors.rightMargin: 24*win.u
                 wrapMode: Text.WordWrap; color: win.pal.muted; font.pixelSize: 17*win.u
-                text: win.extMgr ? win.t("Nessuna estensione. Puoi aggiungere estensioni di Chrome (Manifest V3) dal loro file .zip, per esempio uBlock Origin Lite.",
-                                         "No extensions. You can add Chrome extensions (Manifest V3) from their .zip file, for example uBlock Origin Lite.")
+                text: win.extMgr ? win.t("Nessuna estensione. Apri il Chrome Web Store, scegli un'estensione (Manifest V3, per esempio uBlock Origin Lite) e tocca «Aggiungi a RooTitanium». Va anche un file .zip o .crx.",
+                                         "No extensions. Open the Chrome Web Store, pick an extension (Manifest V3, for example uBlock Origin Lite) and tap “Add to RooTitanium”. A .zip or .crx file works too.")
                                  : win.t("Questa versione del motore non supporta le estensioni.",
                                          "This engine version does not support extensions.")
             }
@@ -5678,17 +5763,123 @@ ${histCss}
                 }
             }
 
-            Rectangle {
+            Column {
                 id: extFooter
                 anchors.bottom: parent.bottom; anchors.bottomMargin: 8*win.u
-                width: parent.width; height: win.extMgr ? 64*win.u : 0; visible: win.extMgr !== null
-                color: extAddMa.pressed ? win.pal.neutralPress : "transparent"
-                Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: win.pal.border }
-                Text { anchors.left: parent.left; anchors.leftMargin: 24*win.u
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: win.t("＋ Aggiungi estensione (.zip)…", "＋ Add extension (.zip)…")
-                    color: win.pal.link; font.pixelSize: 19*win.u }
-                MouseArea { id: extAddMa; anchors.fill: parent; onClicked: win.extAdd() }
+                width: parent.width; visible: win.extMgr !== null
+                Rectangle { width: parent.width; height: 1; color: win.pal.border }
+                Repeater {
+                    model: win.extMgr ? [
+                        { k: "store", l: win.t("Apri il Chrome Web Store", "Open the Chrome Web Store"),
+                          s: win.t("Scegli un'estensione e tocca «Aggiungi a RooTitanium»",
+                                   "Pick an extension and tap “Add to RooTitanium”") },
+                        { k: "link", l: win.t("Installa da un link del Web Store…", "Install from a Web Store link…"),
+                          s: win.t("Incolla l'indirizzo della pagina dell'estensione o il suo ID",
+                                   "Paste the extension page address or its ID") },
+                        { k: "file", l: win.t("＋ Aggiungi da un file (.zip o .crx)…", "＋ Add from a file (.zip or .crx)…"),
+                          s: win.t("Un pacchetto già scaricato nel telefono", "A package already on the phone") }
+                    ] : []
+                    delegate: Rectangle {
+                        width: extFooter.width; height: 64*win.u
+                        color: extFootMa.pressed ? win.pal.neutralPress : "transparent"
+                        Column {
+                            anchors.left: parent.left; anchors.leftMargin: 24*win.u
+                            anchors.right: parent.right; anchors.rightMargin: 24*win.u
+                            anchors.verticalCenter: parent.verticalCenter; spacing: 2*win.u
+                            Text { width: parent.width; elide: Text.ElideRight; text: modelData.l
+                                color: win.pal.link; font.pixelSize: 19*win.u }
+                            Text { width: parent.width; elide: Text.ElideRight; text: modelData.s
+                                color: win.pal.muted; font.pixelSize: 14*win.u }
+                        }
+                        MouseArea { id: extFootMa; anchors.fill: parent
+                            onClicked: modelData.k === "store" ? win.extOpenStore()
+                                     : modelData.k === "link" ? extLinkBox.show()
+                                     : win.extAdd() }
+                    }
+                }
+            }
+        }
+    }
+
+    // «Installa da un link del Web Store»: se la scheda aperta è già la pagina di
+    // un'estensione, il campo parte col suo indirizzo
+    Item {
+        id: extLinkBox
+        property bool open: false
+        function show() {
+            var cur = win.currentView ? "" + win.currentView.url : ""
+            extLinkInput.text = win.extStoreId(cur) ? cur : ""
+            open = true
+            extLinkInput.forceActiveFocus()
+        }
+        function go() {
+            var s = extLinkInput.text.trim()
+            if (!win.extStoreId(s)) {
+                toast.show(win.t("Non trovo l'ID dell'estensione in questo link", "No extension ID found in this link"))
+                return
+            }
+            open = false; extSheetBox.open = false
+            Qt.inputMethod.hide()
+            win.extFromStore(s)
+        }
+        onOpenChanged: if (!open) Qt.inputMethod.hide()
+        anchors.fill: parent
+        visible: open || opacity > 0; z: 95
+        opacity: open ? 1 : 0; enabled: open
+        InOut on opacity {}
+        Rectangle { anchors.fill: parent; color: "black"; opacity: 0.45
+            MouseArea { anchors.fill: parent; onClicked: extLinkBox.open = false } }
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: parent.height * 0.18
+            width: parent.width * 0.9
+            height: extLinkCol.height + 32*win.u
+            color: win.pal.card; radius: 12*win.u
+            MouseArea { anchors.fill: parent }
+            Column {
+                id: extLinkCol
+                anchors.top: parent.top; anchors.topMargin: 16*win.u
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.leftMargin: 22*win.u; anchors.rightMargin: 22*win.u
+                spacing: 14*win.u
+                Text { width: parent.width; wrapMode: Text.WordWrap; color: win.pal.fg; font.pixelSize: 19*win.u
+                    text: win.t("Link della pagina dell'estensione nel Chrome Web Store, oppure il suo ID (32 lettere)",
+                                "Link to the extension page on the Chrome Web Store, or its ID (32 letters)") }
+                Rectangle {
+                    width: parent.width; height: 52*win.u; radius: 8*win.u
+                    color: "transparent"; border.width: 1; border.color: win.pal.border
+                    TextInput {
+                        id: extLinkInput
+                        anchors.fill: parent; anchors.leftMargin: 12*win.u; anchors.rightMargin: 12*win.u
+                        verticalAlignment: TextInput.AlignVCenter
+                        color: win.pal.fg; font.pixelSize: 18*win.u; clip: true
+                        inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhUrlCharactersOnly
+                        selectByMouse: true
+                        onAccepted: extLinkBox.go()
+                        Text { anchors.verticalCenter: parent.verticalCenter; visible: extLinkInput.text.length === 0
+                            text: "https://chromewebstore.google.com/detail/…"; color: win.pal.faint
+                            font.pixelSize: 18*win.u; elide: Text.ElideRight; width: parent.width }
+                    }
+                }
+                Row {
+                    anchors.right: parent.right; spacing: 12*win.u
+                    Rectangle { width: extLinkPasteTxt.paintedWidth + 28*win.u; height: 46*win.u; radius: 23*win.u
+                        color: extLinkPasteMa.pressed ? win.pal.neutralPress : "transparent"
+                        Text { id: extLinkPasteTxt; anchors.centerIn: parent; text: win.t("Incolla", "Paste")
+                            color: win.pal.link; font.pixelSize: 19*win.u }
+                        MouseArea { id: extLinkPasteMa; anchors.fill: parent
+                            onClicked: { extLinkInput.selectAll(); extLinkInput.paste() } } }
+                    Rectangle { width: extLinkNoTxt.paintedWidth + 28*win.u; height: 46*win.u; radius: 23*win.u
+                        color: extLinkNoMa.pressed ? win.pal.neutralPress : "transparent"
+                        Text { id: extLinkNoTxt; anchors.centerIn: parent; text: win.t("Annulla", "Cancel")
+                            color: win.pal.link; font.pixelSize: 19*win.u }
+                        MouseArea { id: extLinkNoMa; anchors.fill: parent; onClicked: extLinkBox.open = false } }
+                    Rectangle { width: extLinkGoTxt.paintedWidth + 28*win.u; height: 46*win.u; radius: 23*win.u
+                        color: extLinkGoMa.pressed ? win.pal.neutralPress : "transparent"
+                        Text { id: extLinkGoTxt; anchors.centerIn: parent; text: win.t("Installa", "Install")
+                            color: win.pal.link; font.pixelSize: 19*win.u; font.bold: true }
+                        MouseArea { id: extLinkGoMa; anchors.fill: parent; onClicked: extLinkBox.go() } }
+                }
             }
         }
     }

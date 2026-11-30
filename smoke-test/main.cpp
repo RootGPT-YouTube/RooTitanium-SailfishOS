@@ -1687,6 +1687,89 @@ public:
         });
     }
 
+    // --- Estensioni: i .crx del Chrome Web Store ---
+    // L'installatore di Qt prende solo un .zip o una cartella. Un .crx è uno
+    // zip con davanti un'intestazione firmata: CRX3 = "Cr24", versione 3,
+    // lunghezza dell'intestazione (protobuf); CRX2 = "Cr24", versione 2,
+    // lunghezza della chiave, lunghezza della firma. La togliamo e passiamo
+    // all'installatore lo zip che resta, in una cartella nascosta dell'app (mai
+    // nella home visibile); il QML lo cancella a installazione finita. La firma
+    // non la verifichiamo: come per un .zip scelto dall'utente, conta la fonte.
+    static qint64 crxZipOffset(const QByteArray &d)
+    {
+        auto u32 = [&d](int at) -> quint32 {
+            const auto *p = reinterpret_cast<const uchar *>(d.constData() + at);
+            return quint32(p[0]) | quint32(p[1]) << 8 | quint32(p[2]) << 16 | quint32(p[3]) << 24;
+        };
+        qint64 off = -1;
+        if (d.startsWith("PK\x03\x04")) off = 0;                       // è già uno zip
+        else if (d.size() >= 12 && d.startsWith("Cr24")) {
+            const quint32 ver = u32(4);
+            if (ver == 3) off = 12 + qint64(u32(8));
+            else if (ver == 2 && d.size() >= 16) off = 16 + qint64(u32(8)) + qint64(u32(12));
+        }
+        if (off < 0 || off + 4 > d.size() || d.mid(off, 4) != QByteArray("PK\x03\x04", 4)) return -1;
+        return off;
+    }
+    static QString rtExtCacheDir()
+    {
+        return QDir::homePath() + QStringLiteral("/.cache/harbour-rootitanium/estensioni");
+    }
+    static QString writeExtZip(const QByteArray &d, const QString &name, QString *err)
+    {
+        const qint64 off = crxZipOffset(d);
+        if (off < 0) { *err = QStringLiteral("non è un file .crx o .zip valido"); return QString(); }
+        QDir().mkpath(rtExtCacheDir());
+        QSaveFile out(rtExtCacheDir() + QLatin1Char('/') + name + QStringLiteral(".zip"));
+        if (!out.open(QIODevice::WriteOnly) || out.write(d.constData() + off, d.size() - off) != d.size() - off
+            || !out.commit()) {
+            *err = QStringLiteral("non riesco a scrivere in ") + rtExtCacheDir();
+            return QString();
+        }
+        return out.fileName();
+    }
+    // .crx scelto dal selettore: restituisce lo zip da installare ("" = errore)
+    Q_INVOKABLE QString crxToZip(const QString &path)
+    {
+        QFile f(path);
+        if (f.size() > 128 * 1024 * 1024 || !f.open(QIODevice::ReadOnly)) return QString();
+        QString err;
+        return writeExtZip(f.readAll(), QStringLiteral("locale-") + QString::number(QDateTime::currentMSecsSinceEpoch()), &err);
+    }
+    // Scarica dal Web Store l'estensione con questo ID (32 lettere a-p), dallo
+    // stesso indirizzo che usa Chrome per gli aggiornamenti. Solo da lì.
+    Q_INVOKABLE void fetchStoreExtension(const QString &id)
+    {
+        static const QRegularExpression okId(QStringLiteral("^[a-p]{32}$"));
+        if (!okId.match(id).hasMatch()) {
+            emit storeExtensionFetched(id, false, QString(), QStringLiteral("ID non valido"));
+            return;
+        }
+        if (!m_nam) m_nam = new QNetworkAccessManager(this);
+        QUrl u(QStringLiteral("https://clients2.google.com/service/update2/crx?response=redirect&prodversion=")
+               + QString::fromLatin1(qWebEngineChromiumVersion())
+               + QStringLiteral("&acceptformat=crx2,crx3&x=id%3D") + id + QStringLiteral("%26uc"));
+        QNetworkRequest rq(u);
+        rq.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+        QNetworkReply *r = m_nam->get(rq);
+        connect(r, &QNetworkReply::downloadProgress, this, [r](qint64 got, qint64) {
+            if (got > 128 * 1024 * 1024) r->abort();
+        });
+        connect(r, &QNetworkReply::finished, this, [this, r, id] {
+            r->deleteLater();
+            const int http = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (r->error() != QNetworkReply::NoError || http != 200) {
+                emit storeExtensionFetched(id, false, QString(),
+                    http == 204 || http == 404 ? QStringLiteral("estensione non trovata nel Web Store")
+                                               : r->errorString());
+                return;
+            }
+            QString err;
+            const QString zip = writeExtZip(r->readAll(), id, &err);
+            emit storeExtensionFetched(id, !zip.isEmpty(), zip, err);
+        });
+    }
+
     Q_INVOKABLE void quitApp()
     {
         std::thread([] {
@@ -1700,6 +1783,7 @@ public:
 signals:
     void translationFileFetched(const QString &pair, const QString &name, bool ok, const QString &error);
     void translationFetchProgress(const QString &pair, const QString &name, qint64 received, qint64 total);
+    void storeExtensionFetched(const QString &id, bool ok, const QString &zipPath, const QString &error);
 
 private:
     void pauseBlanking() { mceCall(QStringLiteral("req_display_blanking_pause")); }
