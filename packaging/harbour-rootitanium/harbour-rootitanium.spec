@@ -18,7 +18,7 @@
 
 Name:       harbour-rootitanium
 Version:    3.0
-Release:    1
+Release:    2
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,12 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Mon Nov 30 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.0-2
+- Install extensions straight from the Chrome Web Store: on an extension page
+  a blue "Add to RooTitanium" button downloads and installs it
+- The Extensions panel can open the Chrome Web Store (in Desktop site mode),
+  install from a Web Store link or ID, and add a .crx file as well as a .zip
+
 * Mon Nov 30 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.0-1
 - Chrome extensions (Manifest V3): new "Extensions" item in the menu to install
   an extension from a .zip or .crx file, turn it on or off, remove it, open its
