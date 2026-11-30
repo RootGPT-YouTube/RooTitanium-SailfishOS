@@ -258,3 +258,11 @@ registrate da sole da `function_registration`) + `source_set` e dep in quel BUIL
 - QML: la vista del pannello ora nasce solo a pannello aperto (`Loader`): chiusa, su
   about:blank, risultava una scheda in più a `tabs.query`.
 - ✅ 30 nov 2026: RPM 3.0-1 (aarch64 + armv7hl) con 0313+0314 e la voce «Estensioni»; motore aarch64 nell'RPM identico a quello collaudato. Lacune note: tabs.create restituisce undefined, primo onUpdated «loading» soppresso, action.setIcon senza effetto, action.openPopup dà errore. armv7hl non ancora provata su un telefono.
+- ✅ 30 nov 2026 sera: RPM 3.0-2 (stesso motore). Installazione dal Chrome Web Store: sulle
+  pagine `/detail/…/<ID>` un pulsante «Aggiungi a RooTitanium» (user script `rtWebStore`,
+  canale `__rtext:<ID>`); `rtNative.fetchStoreExtension` scarica il `.crx` dall'indirizzo
+  degli aggiornamenti di Chrome e ne toglie l'intestazione CRX2/CRX3, perché l'installatore di
+  Qt accetta solo `.zip` o cartelle (`extension_installer.cpp`). Stessa cosa per un `.crx`
+  scelto dal selettore (`crxToZip`). Nel foglio: Apri il Chrome Web Store (in Versione
+  desktop), Installa da un link del Web Store, Aggiungi da un file (.zip o .crx). L'ID
+  dell'estensione installata è generato da Qt dal percorso, non è quello del Web Store.
