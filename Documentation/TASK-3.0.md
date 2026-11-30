@@ -139,4 +139,27 @@ registrate da sole da `function_registration`) + `source_set` e dep in quel BUIL
   (thread principale fermo nel ciclo d'attesa, SIGINT). Da capire domani: guardare il processo
   renderer della pagina dell'estensione (crash del renderer? `type=renderer` con gdb attaccato a
   quello, non al browser), e se dipende da permissions.getAll o dal service worker che si sveglia.
+- **30 nov — crash risolto.** Era il processo PRINCIPALE (audit: `ANOM_ABEND … sig=11`), non il
+  renderer. Metodo: core dump (il `core_pattern` di sistema scrive in `/var/cache/core-dumps`, di
+  root 700 → il core dell'app non si salva; puntato per la prova su `/home/debugging/…` e poi
+  rimesso), frame pointer risaliti a mano in gdb sul telefono, `addr2line` sul PC con la lib non
+  strippata. Pila: `DeclarativeNetRequestUpdateSessionRulesFunction::Run()` ← service worker.
+  Causa: `ExtensionsBrowserClientQt::GetSafeBrowsingDelegate()` = `nullptr`, che Chromium usa
+  senza controllo (anche `updateDynamicRules`, `executeScript`, webRequest). Cura: delegato base
+  (non fa nulla) in un `base::NoDestructor`.
+- **30 nov — `chrome.i18n` vuoto.** Dashboard aperta ma piena di «_»: `getMessage()` restituiva
+  "" anche per `@@extension_id`. Qt non registra mai `mojom::RendererHost`
+  (`RendererStartupHelper::BindForRenderer`), da cui passa `GetMessageBundle`: il renderer riceve
+  una mappa vuota e la mette in cache per tutto il processo. Cura: registrarlo per processo
+  (`ExposeInterfacesToRenderer`) e per frame, come fa app_shell. Il service worker intanto
+  risponde bene (`getOptionsPageData`: 8 ruleset attivi, ita-0 compreso).
+  ✅ Collaudato: `getMessage()` pieno, dashboard con 1429 caratteri di testo.
+- **30 nov — «Extension context invalidated» un avvio sì e uno no.** Non è il motore: è uBO
+  Lite. `start()` del suo service worker fallisce, lui salva `goodStart=false` e chiama
+  `runtime.reload()` UNA volta (uBOL-home#199); all'avvio dopo fallisce di nuovo ma non ricarica.
+  La ricarica invalida i contesti delle pagine aperte (le API privilegiate restano visibili,
+  `runtime.id` = undefined, ogni chiamata lancia). Errore letto con
+  `runtime.sendMessage({what:"getConsoleOutput"})` dalla dashboard in un giro «buono»:
+  `TypeError: Cannot read properties of undefined (reading 'getRegisteredContentScripts')`
+  → manca **`chrome.scripting`**: è il prossimo pezzo di P3.
 - Poi: `tabs.query/sendMessage/create/reload`, `action` (setIcon/getBadgeText), `scripting`.

@@ -360,3 +360,63 @@ new file mode 100644
 +}
 +
 +}  // namespace extensions
+diff --git a/src/core/extensions/extensions_browser_client_qt.h b/src/core/extensions/extensions_browser_client_qt.h
+--- a/src/core/extensions/extensions_browser_client_qt.h
++++ b/src/core/extensions/extensions_browser_client_qt.h
+@@ -10,7 +10,9 @@
+ #ifndef EXTENSIONS_BROWSER_CLIENT_QT_H_
+ #define EXTENSIONS_BROWSER_CLIENT_QT_H_
+ 
++#include "base/no_destructor.h"
+ #include "extensions/browser/extensions_browser_client.h"
++#include "extensions/browser/safe_browsing_delegate.h"
+ #include "mojo/public/cpp/bindings/pending_receiver.h"
+ #include "mojo/public/cpp/bindings/pending_remote.h"
+ 
+@@ -114,7 +116,14 @@
+                                         content::BrowserContext *browser_context) override;
+ 
+     void CreateExtensionWebContentsObserver(content::WebContents *) override;
+-    extensions::SafeBrowsingDelegate* GetSafeBrowsingDelegate() override { return nullptr; }
++    // RooTitanium (0314): Chromium usa il delegato SENZA controllo (updateSessionRules,
++    // updateDynamicRules, executeScript, webRequest): con nullptr il processo cade
++    // (SIGSEGV aprendo la dashboard di uBlock Origin Lite). Il delegato base non fa nulla.
++    extensions::SafeBrowsingDelegate* GetSafeBrowsingDelegate() override
++    {
++        static base::NoDestructor<extensions::SafeBrowsingDelegate> delegate;
++        return delegate.get();
++    }
+ 
+ private:
+     // Support for extension APIs.
+diff --git a/src/core/content_browser_client_qt.cpp b/src/core/content_browser_client_qt.cpp
+--- a/src/core/content_browser_client_qt.cpp
++++ b/src/core/content_browser_client_qt.cpp
+@@ -123,6 +123,7 @@
+ #include "components/guest_view/browser/guest_view_base.h"
+ #include "extensions/browser/api/mime_handler_private/mime_handler_private.h"
+ #include "extensions/browser/event_router.h"
++#include "extensions/browser/renderer_startup_helper.h"
+ #include "extensions/browser/api/web_request/web_request_api.h"
+ #include "extensions/browser/extension_protocols.h"
+ #include "extensions/browser/extension_registry.h"
+@@ -523,6 +524,10 @@
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+     associated_registry->AddInterface<extensions::mojom::EventRouter>(base::BindRepeating(
+             &extensions::EventRouter::BindForRenderer, render_process_host->GetDeprecatedID()));
++    // RooTitanium (0314): RendererHost (GetMessageBundle = chrome.i18n, activity log) non era
++    // mai collegato → getMessage() vuoto in tutte le pagine delle estensioni. Come app_shell.
++    associated_registry->AddInterface<extensions::mojom::RendererHost>(base::BindRepeating(
++            &extensions::RendererStartupHelper::BindForRenderer, render_process_host->GetDeprecatedID()));
+ #else
+     Q_UNUSED(associated_registry);
+ #endif
+@@ -557,6 +562,8 @@
+                        mojo::PendingAssociatedReceiver<extensions::mojom::LocalFrameHost> receiver) {
+                         extensions::ExtensionWebContentsObserverQt::BindLocalFrameHost(std::move(receiver), render_frame_host);
+                     }, &rfh));
++    associated_registry.AddInterface<extensions::mojom::RendererHost>(base::BindRepeating(
++            &extensions::RendererStartupHelper::BindForRenderer, rfh.GetProcess()->GetDeprecatedID()));
+ #endif
+     associated_registry.AddInterface<autofill::mojom::AutofillDriver>(
+                 base::BindRepeating(
