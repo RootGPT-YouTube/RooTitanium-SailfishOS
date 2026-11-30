@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    2.9.11
+Version:    3.0
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,17 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Mon Nov 30 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.0-1
+- Chrome extensions (Manifest V3): new "Extensions" item in the menu to install
+  an extension from a .zip or .crx file, turn it on or off, remove it, open its
+  popup and its options page. Tested with uBlock Origin Lite, which now blocks
+  ads and trackers
+- The engine now supports the extension APIs used by most content blockers and
+  simple extensions: declarativeNetRequest, scripting, tabs, action, windows,
+  permissions, commands, storage, i18n, runtime and tab events
+- Extensions follow the system language and stay installed and enabled
+  after a restart
+
 * Sun Nov 29 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 2.9.11-1
 - New "Translate page" item in the menu: translates the page on the phone with
   the Bergamot engine (the same used by Firefox), the page text never leaves the
