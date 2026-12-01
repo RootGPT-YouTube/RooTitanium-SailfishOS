@@ -18,7 +18,7 @@
 
 Name:       harbour-rootitanium
 Version:    3.0
-Release:    2
+Release:    3
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,12 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Tue Dec 01 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.0-3
+- Fix a page crash when an extension sends a form while the page is still
+  loading (Yahoo consent page with the uBlock Origin Lite cookie filter):
+  the page went black and could not be opened
+- A page crash is no longer reported as "low memory"
+
 * Mon Nov 30 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.0-2
 - Install extensions straight from the Chrome Web Store: on an extension page
   a blue "Add to RooTitanium" button downloads and installs it

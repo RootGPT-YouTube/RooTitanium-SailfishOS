@@ -1,0 +1,19 @@
+--- a/src/3rdparty/chromium/third_party/blink/renderer/core/script/html_parser_script_runner.cc
++++ b/src/3rdparty/chromium/third_party/blink/renderer/core/script/html_parser_script_runner.cc
+@@ -261,6 +261,16 @@
+     return;
+   }
+ 
++  // RooTitanium (patch 0315): il parser e' gia' stato staccato (Detach() ha
++  // azzerato document_), per esempio perche' uno script di estensione ha
++  // inviato un modulo in POST mentre la pagina stava ancora caricando (uBO Lite
++  // col filtro cookie sulla pagina dei consensi di Yahoo). Senza questa guardia
++  // GetTaskRunner() viene chiamato su un Document nullo: SIGSEGV nel renderer.
++  // Non resta niente da eseguire per un parser staccato.
++  if (!document_) {
++    return;
++  }
++
+   // Posting the script execution part to a new task so that we can allow
+   // yielding for cooperative scheduling. Cooperative scheduling requires that
+   // the Blink C++ stack be thin when it executes JavaScript.

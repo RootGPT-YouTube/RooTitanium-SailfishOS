@@ -458,20 +458,31 @@ Window {
     function onRenderDead(view, status) {
         console.warn("[rt] renderer terminato, stato " + status + (view === currentView ? " (scheda attiva)" : ""))
         view.renderDead = true
+        // Crashed = errore del motore (es. SIGSEGV su consent.yahoo.com, 1/12):
+        // dire «mancanza di memoria» mandava l'utente a cercare un guasto che non c'era
+        view.renderCrashed = (status === WebEngineView.CrashedTerminationStatus)
         if (view === currentView) Qt.callLater(renderRecover, view)
     }
     function renderRecover(view) {
         if (!view || !view.renderDead) return
         // 20 s non bastavano: sullo XA2 il killer colpiva ogni 22-23 s = ricarica infinita
         if (Date.now() - view.renderRecoverAt < 120000) {
-            toast.show(win.t("La pagina si è chiusa di nuovo per mancanza di memoria. Chiudi altre app (es. Android) o riavvia RooTitanium.",
-                             "The page closed again due to low memory. Close other apps (e.g. Android) or restart RooTitanium."))
+            if (view.renderCrashed)
+                toast.show(win.t("La pagina si è bloccata di nuovo per un errore del motore del browser. Prova a disattivare le estensioni per questo sito.",
+                                 "The page crashed again due to a browser engine error. Try disabling extensions for this site."))
+            else
+                toast.show(win.t("La pagina si è chiusa di nuovo per mancanza di memoria. Chiudi altre app (es. Android) o riavvia RooTitanium.",
+                                 "The page closed again due to low memory. Close other apps (e.g. Android) or restart RooTitanium."))
             return
         }
         view.renderRecoverAt = Date.now()
         view.renderDead = false
-        toast.show(win.t("Pagina ricaricata: il sistema l'aveva chiusa per liberare memoria",
-                         "Page reloaded: the system had closed it to free memory"))
+        if (view.renderCrashed)
+            toast.show(win.t("Pagina ricaricata dopo un errore del motore del browser",
+                             "Page reloaded after a browser engine error"))
+        else
+            toast.show(win.t("Pagina ricaricata: il sistema l'aveva chiusa per liberare memoria",
+                             "Page reloaded: the system had closed it to free memory"))
         var k = view.localPage
         if (k === "home") goHome(view)
         else if (k === "incognito") loadInternal(view, "incognito", incognitoHtml(), "about:blank")
@@ -4714,6 +4725,8 @@ ${histCss}
                     // renderer ucciso (vedi win.renderRecover)
                     property bool renderDead: false
                     property real renderRecoverAt: 0
+                    // true = il renderer è andato in crash (SIGSEGV…), non ucciso per memoria
+                    property bool renderCrashed: false
                     onRenderProcessTerminated: function(status, code) {
                         // anche lo stato «normale»: a zygote morto Chromium non sa
                         // leggere l'uscita e la dichiara normale (misurato 7/11)
