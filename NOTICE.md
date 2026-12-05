@@ -133,6 +133,16 @@ has obtained the module on their own can point RooTitanium to it (Settings ›
 Widevine, or the `RT_WIDEVINE_PATH` environment variable); RooTitanium then
 passes its path to the engine (`--widevine-path`).
 
+This is the method documented by Qt itself: the Widevine plugin is not bundled
+with Qt WebEngine, and an application can point the engine to a copy the user
+already has with the `--widevine-path` option
+(https://doc.qt.io/qtwebengine/qtwebengine-features.html, "HTML5 DRM"). Linux
+distributions follow the same principle of not redistributing the module: for
+example Debian's `widevine-installer` package (section `contrib`, arm64,
+https://packages.debian.org/sid/widevine-installer) contains only an installer
+script, which the user runs to download the library from Google; the package
+itself does not include it.
+
 **Additional permission (GPL-3.0 section 7).** As the copyright holder of the
 RooTitanium application code, the author grants the additional permission to
 run RooTitanium together with a Content Decryption Module that the user has
