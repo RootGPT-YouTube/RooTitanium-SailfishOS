@@ -526,6 +526,41 @@ Window {
     readonly property string uaMobile: "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeMajor + ".0.0.0 Mobile Safari/537.36"
     readonly property string uaDesktop: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeMajor + ".0.0.0 Safari/537.36"
     function setDesktop(on) { desktopMode = on; applyClientHints(); if (currentView) currentView.reload() }
+    // User agent scelto dall'utente (Impostazioni › User agent, 5 dic 2026):
+    // "android" = uaMobile (predefinito), "sailfish" = Chrome mobile che dice
+    // Sailfish OS invece di Android (proposta di un utente: certi siti vedono
+    // «Android» e rimandano al Play Store), "custom" = stringa libera (es. un
+    // Chrome desktop per i siti di streaming con Widevine). «Versione desktop»
+    // del menù ⋮ resta sopra a tutto: è una scelta temporanea, per pagina.
+    property string cfgUaMode: "android"
+    property string cfgUaCustom: ""
+    readonly property string uaSailfish: "Mozilla/5.0 (Linux; Sailfish OS) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chromeMajor + ".0.0.0 Mobile Safari/537.36"
+    function chosenUA() {
+        if (cfgUaMode === "sailfish") return uaSailfish
+        if (cfgUaMode === "custom" && cfgUaCustom.length) return cfgUaCustom
+        return uaMobile
+    }
+    // Ripulisce la stringa libera: diventa un header HTTP, quindi niente a capo
+    // (iniezione di header) né caratteri fuori dall'ASCII stampabile
+    function cleanUA(v) {
+        return ("" + v).replace(/[^\x20-\x7e]/g, " ").replace(/\s+/g, " ").trim().substring(0, 400)
+    }
+    // Identità che i Client Hints devono raccontare per lo UA in uso: se lo UA
+    // dice Windows e i Sec-CH-UA dicono Android, gli anti-bot lo notano
+    function uaIdentity(ua) {
+        var p = /Android/.test(ua) ? "Android"
+              : /Windows/.test(ua) ? "Windows"
+              : /CrOS/.test(ua) ? "Chrome OS"
+              : /Macintosh|Mac OS X/.test(ua) ? "macOS"
+              : "Linux"
+        return { chromium: /Chrome\//.test(ua), mobile: /Mobile/.test(ua), platform: p }
+    }
+    function setUaMode(mode, custom) {
+        if (custom !== undefined) { cfgUaCustom = cleanUA(custom); kvSet("set_uacustom", cfgUaCustom) }
+        cfgUaMode = (mode === "sailfish" || mode === "custom") ? mode : "android"
+        kvSet("set_uamode", cfgUaMode)
+        applyClientHints()
+    }
     // zoom voluto delle view: lato corto dello SCHERMO / 412 (viewport CSS
     // ~412px in portrait), 1.0 in modalità desktop
     function wantZoom() { return desktopMode ? 1.0 : Math.max(1.0, Math.min(Screen.width, Screen.height) / 412) }
@@ -546,7 +581,7 @@ Window {
     readonly property string uaFirefox: "Mozilla/5.0 (Mobile; rv:91.0) Gecko/91.0 Firefox/91.0"
     function effectiveUA() {
         if (firefoxMode) return uaFirefox
-        return desktopMode ? uaDesktop : uaMobile
+        return desktopMode ? uaDesktop : chosenUA()
     }
 
     // Client Hints (Sec-CH-UA-*/navigator.userAgentData) coerenti con lo UA:
@@ -554,21 +589,31 @@ Window {
     // in platformVersion (lo UA ridotto resta "10; K"). API REVISION(6,8):
     // guardia try, l'app deve partire anche su runtime più vecchi
     function applyClientHints() {
-        var m = !desktopMode
+        var id = uaIdentity(effectiveUA())
+        var m = id.mobile
+        var android = id.platform === "Android"
+        // anche l'interceptor C++ (Sec-CH-UA low-entropy) deve dire lo stesso
+        try { if (typeof rtNative !== "undefined") rtNative.setUaHints(id.chromium && !firefoxMode, m, id.platform) } catch(e) {}
         var profs = [normalProfile, incognitoProfile]
         for (var i = 0; i < profs.length; i++) {
             try {
                 var ch = profs[i].clientHints
                 // firefoxMode: Gecko non manda ALCUN Client Hint → li spengo tutti
                 // (niente header Sec-CH-UA*). isAllClientHintsEnabled è REV(6,8)
-                if (firefoxMode) { ch.isAllClientHintsEnabled = false; continue }
+                // idem con uno UA personalizzato che non è Chrome (es. Firefox)
+                if (firefoxMode || !id.chromium) { ch.isAllClientHintsEnabled = false; continue }
                 ch.isAllClientHintsEnabled = true
                 ch.mobile = m
-                ch.platform = m ? "Android" : "Linux"
-                ch.platformVersion = m ? "13.0.0" : "6.5.0"
-                ch.model = m ? "Pixel 7" : ""
-                ch.arch = m ? "" : "x86"
-                ch.bitness = m ? "" : "64"
+                ch.platform = id.platform
+                // Android vero: versione reale, modello, arch/bitness VUOTI.
+                // Gli altri: valori plausibili per la piattaforma dichiarata
+                ch.platformVersion = android ? "13.0.0"
+                                   : id.platform === "Windows" ? "15.0.0"
+                                   : id.platform === "macOS" ? "14.6.0"
+                                   : id.platform === "Chrome OS" ? "16093.68.0" : "6.5.0"
+                ch.model = android ? "Pixel 7" : ""
+                ch.arch = (android || m) ? "" : (id.platform === "macOS" ? "arm" : "x86")
+                ch.bitness = (android || m) ? "" : "64"
                 ch.wow64 = false
                 // Brand list allineata all'header sec-ch-ua dell'interceptor C++
                 // (main.cpp): il low-entropy dice "Google Chrome";v="<major>", il JS
@@ -791,6 +836,9 @@ Window {
         if (!engineFor(cfgSearch)) cfgSearch = "duckduckgo"
         cfgDlDir        = kvGet("set_dldir", "downloads")
         cfgTrLang       = kvGet("set_trlang", "")
+        cfgUaCustom     = cleanUA(kvGet("set_uacustom", ""))
+        cfgUaMode       = kvGet("set_uamode", "android")
+        if (cfgUaMode !== "sailfish" && cfgUaMode !== "custom") cfgUaMode = "android"
         if (!dlDirs[cfgDlDir]) cfgDlDir = "downloads"
         cfgReaderPx     = parseInt(kvGet("set_readerpx", "19")) || 19
         cfg3pCookies    = kvGet("set_3pcookies", "1") === "1"
@@ -818,6 +866,7 @@ Window {
         if (k === "search")        { if (engineFor(v)) { cfgSearch = v; kvSet("set_search", v) } return }
         if (k === "dldir")         { if (dlDirs[v]) { cfgDlDir = v; kvSet("set_dldir", v) } return }
         if (k === "trlang")        { cfgTrLang = (v === "sys") ? "" : v; kvSet("set_trlang", cfgTrLang); return }
+        if (k === "ua")            { setUaMode(v); return }
         var on = v === "1"
         if (k === "js")            { cfgJs = on;        kvSet("set_js", v) }
         else if (k === "cookies")  { cfgCookies = on;   kvSet("set_cookies", v) }
@@ -1692,6 +1741,9 @@ Window {
             // motori personalizzati (task 2.5 #1): form GET name+url, ✕ per id
             var mAddS  = u.match(/^https:\/\/settings\.local\/addsearch\?n=([^&]*)&u=(.*)$/)
             var mDelS  = u.match(/^https:\/\/settings\.local\/delsearch\?id=(c[a-z0-9]+)$/)
+            // User agent personalizzato e percorso di Widevine (5 dic 2026)
+            var mSUa   = u.match(/^https:\/\/settings\.local\/setua\?u=(.*)$/)
+            var mSWv   = u.match(/^https:\/\/settings\.local\/setwv\?p=(.*)$/)
             var formDec = function(x) { try { return decodeURIComponent(x.replace(/\+/g, "%20")) } catch(e) { return "" } }
             win.settingsClearArm = (u === "https://settings.local/cleardata")
             if (mSet) {
@@ -1706,6 +1758,18 @@ Window {
                 toast.show(win.cfgHome.length ? "Pagina iniziale salvata" : "Pagina iniziale: HOME di RooTitanium")
             }
             else if (mAddS) win.addCustomEngine(formDec(mAddS[1]), formDec(mAddS[2]))
+            else if (mSUa) {
+                var ua = win.cleanUA(formDec(mSUa[1]))
+                win.setUaMode(ua.length ? "custom" : "android", ua)
+                toast.show(ua.length ? win.t("User agent personalizzato salvato: vale dalle pagine caricate adesso", "Custom user agent saved: it applies to pages loaded from now on")
+                                     : win.t("User agent: torna il predefinito", "User agent: back to the default"))
+            }
+            else if (mSWv) {
+                var wv = formDec(mSWv[1]).trim()
+                if (typeof rtNative !== "undefined") rtNative.setStartupWidevinePath(wv)
+                toast.show(wv.length ? win.t("Percorso di Widevine salvato: vale dal prossimo avvio dell'app", "Widevine path saved: it takes effect next time the app starts")
+                                     : win.t("Widevine: percorso tolto, vale dal prossimo avvio", "Widevine: path removed, takes effect on next start"))
+            }
             else if (mDelS) win.removeCustomEngine(mDelS[1])
             else if (u === "https://settings.local/cleardata2") win.clearBrowsingData()
             win.loadInternal(view, "settings", win.settingsHtml(), "https://settings.local/")
@@ -1891,6 +1955,46 @@ Window {
     property string ctxImg: ""
     property var ctxModel: []
 
+    // Voci chrome.contextMenus delle estensioni (patch 0317 del motore): il motore
+    // dice quali voci valgono per il punto toccato (rtmenus_query), qui si
+    // disegnano in fondo al menù e il tocco torna al motore (rtmenus_click), che
+    // manda contextMenus.onClicked all'estensione. Più voci della stessa
+    // estensione stanno sotto il suo nome, come in Chrome.
+    property string ctxExtInfo: "{}"
+    function extMenuItems(info) {
+        if (typeof rtNative === "undefined" || !rtNative.extMenusAvailable()) return []
+        ctxExtInfo = JSON.stringify(info)
+        var l = []
+        try { l = JSON.parse(rtNative.extMenuQuery(ctxExtInfo) || "[]") } catch (e) { return [] }
+        var perExt = {}, ordine = []
+        for (var i = 0; i < l.length; i++) {
+            if (!perExt[l[i].ext]) { perExt[l[i].ext] = []; ordine.push(l[i].ext) }
+            perExt[l[i].ext].push(l[i])
+        }
+        var out = []
+        for (var k = 0; k < ordine.length; k++) {
+            var voci = perExt[ordine[k]]
+            // come Chrome: il nome dell'estensione fa da titolo solo se ha più
+            // voci di primo livello (con una sola, quella è già il suo «menù»)
+            var primo = voci.filter(function(x) { return x.depth === 0 }).length
+            var gruppo = primo > 1
+            if (gruppo) out.push({ l: voci[0].extName, dis: true, hdr: true })
+            for (var j = 0; j < voci.length; j++) {
+                var v = voci[j]
+                if (v.type === "separator") { out.push({ sep: true }); continue }
+                // una voce con figli in Chrome apre un sottomenù e non manda clic:
+                // qui è un'etichetta, con i figli rientrati sotto
+                var padre = j + 1 < voci.length && voci[j + 1].depth > v.depth
+                var segno = v.type === "checkbox" ? (v.checked ? "☑ " : "☐ ")
+                          : v.type === "radio" ? (v.checked ? "◉ " : "○ ") : ""
+                var rientro = new Array((gruppo ? 1 : 0) + v.depth + 1).join("   ")
+                out.push(padre ? { l: rientro + v.title, dis: true, hdr: true }
+                               : { l: rientro + segno + v.title, a: "ext\t" + v.ext + "\t" + v.key, dis: !v.enabled })
+            }
+        }
+        return out
+    }
+
     function showContext(view, req) {
         menu.open = false
         ctxView = view
@@ -1922,6 +2026,13 @@ Window {
             items.push({ l: win.t("Incolla", "Paste"), a: "paste" })
             items.push({ l: win.t("Seleziona tutto", "Select all"), a: "selall" })
         }
+        var media = req.mediaType === ContextMenuRequest.MediaTypeImage ? "image"
+                  : req.mediaType === ContextMenuRequest.MediaTypeVideo ? "video"
+                  : req.mediaType === ContextMenuRequest.MediaTypeAudio ? "audio" : ""
+        var ext = extMenuItems({ pageUrl: "" + view.url, linkUrl: ctxLink,
+                                 srcUrl: media ? "" + req.mediaUrl : "", mediaType: media,
+                                 selectionText: sel, editable: editable })
+        if (ext.length) { if (items.length) items.push({ sep: true }); items = items.concat(ext) }
         if (items.length) items.push({ sep: true })
         items.push({ l: win.t("Indietro", "Back"), a: "back",    dis: !view.canGoBack })
         items.push({ l: win.t("Avanti", "Forward"),   a: "forward", dis: !view.canGoForward })
@@ -1966,6 +2077,17 @@ Window {
         if (f & TouchSelectionMenuRequest.Paste) items.push({ l: win.t("Incolla", "Paste"), a: "paste" })
         items.push({ l: win.t("Seleziona tutto", "Select all"), a: "selall" })
         ctxModel = items
+        // voci delle estensioni per la selezione: il testo selezionato va chiesto
+        // alla pagina (la richiesta del menù touch non lo porta)
+        if (typeof rtNative !== "undefined" && rtNative.extMenusAvailable()) {
+            var editabile = (f & TouchSelectionMenuRequest.Paste) !== 0
+            view.runJavaScript("String(window.getSelection())", function(testo) {
+                if (!ctxMenu.open || !ctxMenu.touchSel || ctxView !== view || !testo) return
+                var ext = win.extMenuItems({ pageUrl: "" + view.url, selectionText: "" + testo,
+                                             editable: editabile })
+                if (ext.length) ctxModel = ctxModel.concat([{ sep: true }]).concat(ext)
+            })
+        }
 
         // selectionBounds è relativo alla WebEngineView e NON comprende i pallini:
         // quelli scendono altri 26 px sotto il bordo inferiore della selezione
@@ -2646,6 +2768,11 @@ ${a.c}
         if (a === "ub_selall") { urlbar.forceActiveFocus(); urlbar.selectAll(); return }
         if (a === "ub_copy")   { if (urlbar.selectedText.length === 0) urlbar.selectAll(); urlbar.copy(); toast.show(win.t("Copiato negli appunti", "Copied to clipboard")); return }
         if (a === "ub_paste")  { urlbar.forceActiveFocus(); urlbar.paste(); return }
+        if (a.indexOf("ext\t") === 0) {
+            var parti = a.split("\t")
+            rtNative.extMenuClick(parti[1], parti[2], ctxExtInfo)
+            return
+        }
         var v = ctxView
         if (!v) return
         if (a === "link_newtab")      newTabUrl(false, ctxLink)
@@ -2689,7 +2816,7 @@ ${a.c}
         // Web Push dei siti via UnifiedPush/Foghorn (task 2.8 #0). rtPushReady =
         // il motore ha il ponte: senza, Chromium userebbe i server Google
         isPushServiceEnabled: typeof rtPushReady !== "undefined" && rtPushReady === true && win.cfgPushSites
-        httpUserAgent: win.firefoxMode ? win.uaFirefox : (win.desktopMode ? win.uaDesktop : win.uaMobile)
+        httpUserAgent: win.firefoxMode ? win.uaFirefox : (win.desktopMode ? win.uaDesktop : win.chosenUA())
         // senza, l'header Accept-Language MANCAVA del tutto (nessun browser
         // vero fa così: altro segnale bot per #7); pilota anche navigator.languages
         httpAcceptLanguage: win.acceptLang
@@ -2704,7 +2831,7 @@ ${a.c}
         id: incognitoProfile
         // incognito: permessi solo in memoria, nessuna traccia su disco
         persistentPermissionsPolicy: WebEngineProfile.StoreInMemory
-        httpUserAgent: win.firefoxMode ? win.uaFirefox : (win.desktopMode ? win.uaDesktop : win.uaMobile)
+        httpUserAgent: win.firefoxMode ? win.uaFirefox : (win.desktopMode ? win.uaDesktop : win.chosenUA())
         httpAcceptLanguage: win.acceptLang
         onDownloadRequested: function(download) { win.handleDownload(download, true) }
         // stesso interceptor header Sec-CH-UA anche in incognito
@@ -3066,7 +3193,7 @@ ${body}
     // (task 1.4). Ritorna "" per le chiavi che devono comunque ricaricare
     // (uitheme ricolora tutta la pagina; cleardata/sethome cambiano struttura).
     function settingsLiveJs(k, v) {
-        if (k === "search" || k === "dldir" || k === "trlang") {   // radio: sposta il pallino nel gruppo
+        if (k === "search" || k === "dldir" || k === "trlang" || k === "ua") {   // radio: sposta il pallino nel gruppo
             return "(function(){var g=document.querySelectorAll('.rg_" + k + "');"
                  + "for(var i=0;i<g.length;i++)g[i].classList.remove('on');"
                  + "var a=document.getElementById('rad_" + k + "_" + v + "');"
@@ -3121,6 +3248,23 @@ ${body}
                  + '<span class="rad rg_trlang' + (on ? ' on' : '') + '"></span>'
                  + '<span class="sbody"><span class="st">' + l[1] + '</span></span></a>'
         }).join("")
+        // User agent: tre scelte + stringa libera
+        var uaRow = function(v, title, desc) {
+            return '<a class="srow" id="rad_ua_' + v + '" href="https://settings.local/set?k=ua&v=' + v + '">'
+                 + '<span class="rad rg_ua' + (cfgUaMode === v ? ' on' : '') + '"></span>'
+                 + '<span class="sbody"><span class="st">' + title + '</span>'
+                 + '<span class="sd" style="word-break:break-all">' + htmlEsc(desc) + '</span></span></a>'
+        }
+        var uaRows = uaRow("android", win.t("Predefinito (Android)", "Default (Android)"), uaMobile)
+                   + uaRow("sailfish", "Sailfish OS", uaSailfish)
+                   + (cfgUaCustom.length ? uaRow("custom", win.t("Personalizzato", "Custom"), cfgUaCustom) : "")
+        // Widevine: stato in QUESTO processo + percorso salvato per il prossimo avvio
+        var wvNow = (typeof rtNative !== "undefined") ? "" + rtNative.widevineStatus() : ""
+        var wvSaved = (typeof rtNative !== "undefined") ? "" + rtNative.startupWidevinePath() : ""
+        var wvText = wvNow.indexOf("on:") === 0 ? win.t("Passato al motore (se il sito non riproduce, la libreria potrebbe non essere compatibile): ", "Passed to the engine (if a site won't play, the library may not be compatible): ") + wvNow.substring(3)
+                   : wvNow.indexOf("missing:") === 0 ? win.t("File non trovato: ", "File not found: ") + wvNow.substring(8)
+                   : wvNow.indexOf("space:") === 0 ? win.t("Il percorso non può contenere spazi: ", "The path cannot contain spaces: ") + wvNow.substring(6)
+                   : win.t("Non impostato", "Not set")
         var clearRow = settingsClearArm
             ? '<div class="srow"><span class="sbody"><span class="st" style="color:var(--danger)">' + win.t("Pulire i dati di navigazione?", "Clear browsing data?") + '</span>'
               + '<span class="sd">' + win.t("Cronologia, elenco download, cache e sessione", "History, download list, cache and session") + '</span></span>'
@@ -3205,6 +3349,21 @@ ${sToggle("swipenav", cfgSwipeNav, win.t("Swipe per Indietro e Avanti", "Swipe f
 ${sToggle("forcezoom", cfgForceZoom, win.t("Zoom su tutti i siti", "Zoom on all websites"), win.t("Allarga e rimpicciolisci con due dita anche le pagine che lo vietano", "Pinch to zoom in and out even on pages that block it"))}
 ${sToggle("gpuraster", cfgGpuRaster, win.t("Disegna le pagine con la GPU", "Draw pages with the GPU"), (typeof rtNative !== "undefined" && rtNative.gpuRasterAutoOff() ? win.t("Spento in automatico su questa GPU, che disegna strisce sulle pagine. ", "Turned off automatically on this GPU, which draws stripes on pages. ") : "") + win.t("Spegnilo se le pagine mostrano strisce o riquadri sbagliati. Attivo al prossimo avvio dell'app", "Turn it off if pages show stripes or wrong blocks. Takes effect next time the app starts"))}
 ${sToggle("antihijack", cfgAntiHijack, win.t("Blocca link nascosti e pubblicità a sorpresa", "Block hidden links and surprise ads"), win.t("Un tocco apre un altro sito solo se hai toccato un link visibile verso quel sito: niente popup o pagine pubblicitarie quando premi play su un video", "A tap opens another site only if you tapped a visible link to it: no popups or ad pages when you press play on a video"))}
+<h2>User agent</h2>
+<div class="sd" style="padding:4px 2px 6px">${win.t("Come RooTitanium si presenta ai siti. Alcuni siti, vedendo «Android», rimandano alla loro app nel Play Store. Vale dalle pagine caricate dopo il cambio; «Versione desktop» nel menù ⋮ ha la precedenza.", "How RooTitanium introduces itself to websites. Some sites see “Android” and send you to their Play Store app. Applies to pages loaded after the change; “Desktop site” in the ⋮ menu takes precedence.")}</div>
+${uaRows}
+<form action="https://settings.local/setua" method="get">
+<input name="u" value="${htmlEsc(cfgUaCustom)}" placeholder="${win.t("User agent personalizzato", "Custom user agent")}" autocapitalize="off" autocorrect="off">
+<button>${win.t("Usa", "Use")}</button>
+</form>
+<div class="sd" style="padding:8px 2px 0">${win.t("Vuoto + Usa = torna al predefinito. Per Netflix e simili serve un Chrome desktop, es.:", "Empty + Use = back to the default. Netflix and similar sites need a desktop Chrome, e.g.:")} <span style="word-break:break-all">${htmlEsc(uaDesktop.replace("x86_64", "aarch64"))}</span></div>
+<h2>Widevine (DRM)</h2>
+<div class="sd" style="padding:4px 2px 6px">${win.t("RooTitanium non contiene Widevine, che serve ai siti di streaming a pagamento. Se lo hai installato tu, scrivi qui il percorso completo del file libwidevinecdm.so (della stessa architettura dell'app). Vale dal prossimo avvio.", "RooTitanium does not include Widevine, which paid streaming sites need. If you installed it yourself, enter the full path of the libwidevinecdm.so file here (same architecture as the app). Takes effect next time the app starts.")}</div>
+<div class="srow dis"><span class="sbody"><span class="st">${win.t("Stato", "Status")}</span><span class="sd" style="word-break:break-all">${htmlEsc(wvText)}</span></span></div>
+<form action="https://settings.local/setwv" method="get">
+<input name="p" value="${htmlEsc(wvSaved)}" placeholder="/…/libwidevinecdm.so" inputmode="url" autocapitalize="off" autocorrect="off">
+<button>${win.t("Salva", "Save")}</button>
+</form>
 <h2>${win.t("Informazioni", "About")}</h2>
 <a class="srow" href="https://about.local/"><span class="sbody"><span class="st">${win.t("Informazioni su RooTitanium", "About RooTitanium")}</span><span class="sd">${win.t("Versione, crediti e licenza", "Version, credits and license")}</span></span><span class="chev">›</span></a>
 </body></html>`
@@ -5277,7 +5436,11 @@ ${histCss}
                 anchors.right: parent.right; anchors.rightMargin: 20*win.u
                 anchors.verticalCenter: parent.verticalCenter
                 text: entry ? entry.l : ""
-                color: (entry && entry.dis === true) ? win.pal.faint : win.pal.fg
+                // hdr = titolo di gruppo delle voci delle estensioni (non toccabile
+                // ma non «disabilitato»: attenuato e in grassetto)
+                color: (entry && entry.hdr === true) ? win.pal.muted
+                     : (entry && entry.dis === true) ? win.pal.faint : win.pal.fg
+                font.bold: entry ? entry.hdr === true : false
                 font.pixelSize: 21*win.u; elide: Text.ElideRight
             }
             MouseArea { id: crma; anchors.fill: parent

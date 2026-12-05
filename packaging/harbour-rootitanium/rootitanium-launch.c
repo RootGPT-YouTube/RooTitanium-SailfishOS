@@ -162,7 +162,10 @@ int main(int argc, char **argv) {
 
     /* Chromium: no sandbox (bundle non installato di sistema), EGL, fix touch */
     setenv("QTWEBENGINE_DISABLE_SANDBOX", "1", 1);
-    setenv("QTWEBENGINE_CHROMIUM_FLAGS",
+    /* I flag che l'utente mette in QTWEBENGINE_CHROMIUM_FLAGS (es.
+     * --widevine-path) si AGGIUNGONO ai nostri, in coda: prima li
+     * sostituivano tutti e si perdevano sandbox, EGL, scala e tocco. */
+    static const char rt_flags[] =
            "--no-sandbox --disable-gpu-sandbox --use-gl=egl --disable-seccomp-filter-sandbox "
            "--touch-events=enabled "
            "--blink-settings=availablePointerTypes=2,availableHoverTypes=1,primaryPointerType=2,primaryHoverType=1 "
@@ -177,7 +180,21 @@ int main(int argc, char **argv) {
            /* WebRTC non deve rivelare gli IP locali (LAN) ai siti */
            "--force-webrtc-ip-handling-policy=default_public_interface_only "
            /* una pagina pubblica non puo' sondare la rete locale */
-           "--enable-features=BlockInsecurePrivateNetworkRequests", 0);
+           "--enable-features=BlockInsecurePrivateNetworkRequests";
+    {
+        const char *user = getenv("QTWEBENGINE_CHROMIUM_FLAGS");
+        if (user && *user) {
+            size_t n = sizeof(rt_flags) + 1 + strlen(user);
+            char *all = malloc(n);
+            if (all) {
+                snprintf(all, n, "%s %s", rt_flags, user);
+                setenv("QTWEBENGINE_CHROMIUM_FLAGS", all, 1);
+                free(all);
+            }
+        } else {
+            setenv("QTWEBENGINE_CHROMIUM_FLAGS", rt_flags, 1);
+        }
+    }
 
     /* execv del binario webengine-smoke, ma con argv[0] FORGIATO =
      * /usr/bin/harbour-rootitanium, cioe' il PERCORSO COMPLETO del binario

@@ -1,0 +1,3233 @@
+--- a/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.cc
++++ b/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.cc
+@@ -36,9 +36,23 @@
+ 
+ }  // namespace
+ 
++// RooTitanium (patch 0317): le quote di chrome.storage.sync (storage.json)
++SettingsStorageQuotaEnforcer::Limits GetSyncQuotaLimits() {
++  SettingsStorageQuotaEnforcer::Limits limits = {
++      static_cast<size_t>(api::storage::sync::QUOTA_BYTES),
++      static_cast<size_t>(api::storage::sync::QUOTA_BYTES_PER_ITEM),
++      static_cast<size_t>(api::storage::sync::MAX_ITEMS)};
++  return limits;
++}
++
+ LocalValueStoreCache::LocalValueStoreCache(
+-    scoped_refptr<value_store::ValueStoreFactory> factory)
+-    : storage_factory_(std::move(factory)), quota_(GetLocalQuotaLimits()) {
++    scoped_refptr<value_store::ValueStoreFactory> factory,
++    settings_namespace::Namespace area)
++    : storage_factory_(std::move(factory)),
++      settings_namespace_(area),
++      quota_(area == settings_namespace::SYNC
++                 ? GetSyncQuotaLimits()
++                 : GetLocalQuotaLimits()) {
+   DCHECK_CURRENTLY_ON(BrowserThread::UI);
+ }
+ 
+@@ -68,11 +82,11 @@
+   DCHECK(IsOnBackendSequence());
+   storage_map_.erase(extension_id);
+ 
+-  value_store_util::DeleteValueStore(settings_namespace::LOCAL,
++  value_store_util::DeleteValueStore(settings_namespace_,
+                                      value_store_util::ModelType::APP,
+                                      extension_id, storage_factory_);
+ 
+-  value_store_util::DeleteValueStore(settings_namespace::LOCAL,
++  value_store_util::DeleteValueStore(settings_namespace_,
+                                      value_store_util::ModelType::EXTENSION,
+                                      extension_id, storage_factory_);
+ }
+@@ -88,7 +102,7 @@
+       extension->is_app() ? value_store_util::ModelType::APP
+                           : value_store_util::ModelType::EXTENSION;
+   std::unique_ptr<value_store::ValueStore> store =
+-      value_store_util::CreateSettingsStore(settings_namespace::LOCAL,
++      value_store_util::CreateSettingsStore(settings_namespace_,
+                                             model_type, extension->id(),
+                                             storage_factory_);
+   std::unique_ptr<SettingsStorageQuotaEnforcer> storage(
+--- a/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.h
++++ b/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.h
+@@ -10,6 +10,7 @@
+ #include "base/compiler_specific.h"
+ #include "base/memory/scoped_refptr.h"
+ #include "extensions/browser/api/storage/settings_storage_quota_enforcer.h"
++#include "extensions/browser/api/storage/settings_namespace.h"
+ #include "extensions/browser/api/storage/value_store_cache.h"
+ #include "extensions/common/extension_id.h"
+ 
+@@ -23,8 +24,12 @@
+ // another for extensions. Each backend takes care of persistence.
+ class LocalValueStoreCache : public ValueStoreCache {
+  public:
++  // RooTitanium (patch 0317): namespace SYNC = chrome.storage.sync tenuta in
++  // locale, come Chrome senza un account sincronizzato (QtWebEngine non ha il
++  // servizio di sincronizzazione e prima rispondeva «"sync" is not available»).
+   explicit LocalValueStoreCache(
+-      scoped_refptr<value_store::ValueStoreFactory> factory);
++      scoped_refptr<value_store::ValueStoreFactory> factory,
++      settings_namespace::Namespace area = settings_namespace::LOCAL);
+ 
+   LocalValueStoreCache(const LocalValueStoreCache&) = delete;
+   LocalValueStoreCache& operator=(const LocalValueStoreCache&) = delete;
+@@ -46,6 +51,8 @@
+   // The Factory to use for creating new ValueStores.
+   const scoped_refptr<value_store::ValueStoreFactory> storage_factory_;
+ 
++  const settings_namespace::Namespace settings_namespace_;
++
+   // Quota limits (see SettingsStorageQuotaEnforcer).
+   const SettingsStorageQuotaEnforcer::Limits quota_;
+ 
+--- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
++++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+@@ -56,6 +56,14 @@
+     "extension_types": ["extension", "legacy_packaged_app", "platform_app"],
+     "contexts": ["privileged_extension"]
+   },
++  "contextMenus": {
++    "dependencies": ["permission:contextMenus"],
++    "contexts": ["privileged_extension"]
++  },
++  "webNavigation": {
++    "dependencies": ["permission:webNavigation"],
++    "contexts": ["privileged_extension"]
++  },
+   "tabs": {
+     "channel": "stable",
+     "extension_types": ["extension", "legacy_packaged_app"],
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+@@ -108,6 +108,52 @@
+   ]
+ }
+ 
++# RooTitanium (patch 0317): chrome.contextMenus nostra (voci su disco, menù disegnato
++# dall'app tramite rtmenus_query/rtmenus_click)
++source_set("context_menus") {
++  sources = [
++    "context_menus/context_menus_api.cc",
++    "context_menus/context_menus_api.h",
++  ]
++
++  deps = [
++    ":tabs",
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++    "//url",
++  ]
++}
++
++# RooTitanium (patch 0317): chrome.webNavigation di Chrome, adattata a tab_registry
++source_set("web_navigation") {
++  sources = [
++    "web_navigation/frame_navigation_state.cc",
++    "web_navigation/frame_navigation_state.h",
++    "web_navigation/web_navigation_api.cc",
++    "web_navigation/web_navigation_api.h",
++    "web_navigation/web_navigation_api_constants.cc",
++    "web_navigation/web_navigation_api_constants.h",
++    "web_navigation/web_navigation_api_helpers.cc",
++    "web_navigation/web_navigation_api_helpers.h",
++  ]
++
++  deps = [
++    ":tabs",
++    "//base",
++    "//content/public/browser",
++    "//content/public/common",
++    "//extensions/browser",
++    "//extensions/common",
++    "//extensions/common:mojom",
++    "//net",
++    "//qtwebengine/common/extensions/api",
++    "//ui/base",
++    "//url",
++  ]
++}
++
+ source_set("webrtc_desktop_capture_private") {
+   sources = [
+     "webrtc_desktop_capture_private/webrtc_desktop_capture_private_api.cc",
+@@ -129,10 +175,12 @@
+ 
+   deps = [
+     ":action",
++    ":context_menus",  # RooTitanium (patch 0317)
+     ":permissions",
+     ":resources_private",
+     ":scripting",
+     ":tabs",
++    ":web_navigation",  # RooTitanium (patch 0317)
+     ":webrtc_desktop_capture_private",
+     ":windows",
+     "//extensions/common/api",
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -1,10 +1,12 @@
+ webengine_extensions_api_schema_files_ = [
+   "action.json",  # RooTitanium (patch 0314)
++  "context_menus.json",  # RooTitanium (patch 0317)
+   "pdf_viewer_private.idl",
+   "permissions.json",  # RooTitanium (patch 0314)
+   "resources_private.idl",
+   "scripting.idl",  # RooTitanium (patch 0314)
+   "tabs.json",
++  "web_navigation.json",  # RooTitanium (patch 0317)
+   "webrtc_desktop_capture_private.idl",
+   "windows.json",  # RooTitanium (patch 0314)
+ ]
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+@@ -547,6 +547,25 @@
+       }
+     ],
+     "events": [
++      // RooTitanium (patch 0317): mai inviato (lo scarto di una scheda tiene il suo ID),
++      // ma deve esistere: Privacy Badger e Malwarebytes lo registrano all'avvio
++      {
++        "name": "onReplaced",
++        "type": "function",
++        "description": "Fired when a tab is replaced with another tab due to prerendering or instant.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "addedTabId",
++            "minimum": 0
++          },
++          {
++            "type": "integer",
++            "name": "removedTabId",
++            "minimum": 0
++          }
++        ]
++      },
+       {
+         "name": "onCreated",
+         "type": "function",
+--- a/src/core/browser_main_parts_qt.cpp
++++ b/src/core/browser_main_parts_qt.cpp
+@@ -40,6 +40,7 @@
+ #include "extensions/browser/api/messaging/message_service.h"
+ #include "extensions/browser/api/declarative_net_request/rules_monitor_service.h"
+ #include "extensions/browser/api/web_request/web_request_api.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
+ #include "extensions/common/constants.h"
+ #include "extensions/common/extensions_client.h"
+ #include "extensions/extensions_browser_client_qt.h"
+@@ -257,6 +258,7 @@
+     // all'avvio sul POCO, 29 nov).
+     extensions::declarative_net_request::RulesMonitorService::GetFactoryInstance();
+     extensions::WebRequestAPI::GetFactoryInstance();
++    extensions::WebNavigationAPI::GetFactoryInstance();  // RooTitanium (0317)
+     storage_monitor::StorageMonitor::Create();
+ 
+ #if BUILDFLAG(ENABLE_PLUGINS)
+--- a/src/core/extensions/extensions_api_client_qt.cpp
++++ b/src/core/extensions/extensions_api_client_qt.cpp
+@@ -18,6 +18,8 @@
+ 
+ #include <memory>
+ 
++#include "components/value_store/value_store_factory.h"  // RooTitanium (0317)
++#include "extensions/browser/api/storage/local_value_store_cache.h"  // RooTitanium (0317)
+ #include "extensions/browser/guest_view/app_view/app_view_guest_delegate.h"
+ #include "extensions/browser/guest_view/extensions_guest_view_manager_delegate.h"
+ #include "extensions/browser/guest_view/mime_handler_view/mime_handler_view_guest_delegate.h"
+@@ -88,4 +90,18 @@
+ #endif
+ }
+ 
++// RooTitanium (patch 0317): Chrome senza un account sincronizzato tiene
++// chrome.storage.sync in locale; Qt non registrava nessuna cache per SYNC e ogni
++// chiamata falliva con «"sync" is not available in this instance of Chrome»
++// (Dark Reader, Ghostery, Bitwarden…). Stessa cache di LOCAL, con le quote di sync
++// e una cartella propria («Sync Extension Settings»).
++void ExtensionsAPIClientQt::AddAdditionalValueStoreCaches(
++        content::BrowserContext *context,
++        const scoped_refptr<value_store::ValueStoreFactory> &factory,
++        SettingsChangedCallback observer,
++        std::map<settings_namespace::Namespace, raw_ptr<ValueStoreCache, CtnExperimental>> *caches)
++{
++    (*caches)[settings_namespace::SYNC] = new LocalValueStoreCache(factory, settings_namespace::SYNC);
++}
++
+ } // namespace extensions
+--- a/src/core/extensions/extensions_api_client_qt.h
++++ b/src/core/extensions/extensions_api_client_qt.h
+@@ -34,6 +34,13 @@
+     MessagingDelegate *GetMessagingDelegate() override;
+     std::unique_ptr<DisplayInfoProvider> CreateDisplayInfoProvider() const override;
+     ManagementAPIDelegate *CreateManagementAPIDelegate() const override;
++    // RooTitanium (patch 0317): chrome.storage.sync tenuta in locale
++    void AddAdditionalValueStoreCaches(
++            content::BrowserContext *context,
++            const scoped_refptr<value_store::ValueStoreFactory> &factory,
++            SettingsChangedCallback observer,
++            std::map<settings_namespace::Namespace,
++                     raw_ptr<ValueStoreCache, CtnExperimental>> *caches) override;
+ 
+ private:
+     std::unique_ptr<FileSystemDelegate> m_fileSystemDelegate;
+--- a/src/core/extensions/extension_web_contents_observer_qt.cpp
++++ b/src/core/extensions/extension_web_contents_observer_qt.cpp
+@@ -20,6 +20,7 @@
+ #include "extensions/browser/extension_registry.h"
+ #include "extensions/browser/script_executor.h"
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
+ #include "extensions/common/manifest.h"
+ #include "third_party/blink/public/common/chrome_debug_urls.h"
+ 
+@@ -113,6 +114,10 @@
+ void ExtensionWebContentsObserverQt::CreateForWebContents(content::WebContents *web_contents)
+ {
+     content::WebContentsUserData<ExtensionWebContentsObserverQt>::CreateForWebContents(web_contents);
++    // RooTitanium (patch 0317): eventi chrome.webNavigation (in Chrome li attacca
++    // tab_helpers.cc a ogni scheda; qui a ogni WebContents, e l'osservatore
++    // ignora da sé le pagine nascoste delle estensioni)
++    WebNavigationTabObserver::CreateForWebContents(web_contents);
+ 
+     // Initialize this instance if necessary.
+     FromWebContents(web_contents)->Initialize();
+--- a/src/core/profile_qt.cpp
++++ b/src/core/profile_qt.cpp
+@@ -43,6 +43,8 @@
+ #include "extensions/extension_system_qt.h"
+ #include "extensions/browser/api/declarative_net_request/rules_monitor_service.h"
+ #include "extensions/browser/api/web_request/web_request_api.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
++#include "qtwebengine/browser/extensions/api/context_menus/context_menus_api.h"  // RooTitanium (0317)
+ #include "extensions/browser/api/web_request/extension_web_request_event_router.h"
+ 
+ // RooTitanium (patch 0313): ExtensionPrefs::prefs_ e' privato e non ha un setter; per non
+@@ -91,6 +93,12 @@
+     // es. l'incognito), durante lo spegnimento non si crea piu' → nullptr → SIGSEGV
+     // alla chiusura dell'app.
+     extensions::WebRequestEventRouter::Get(this);
++    // RooTitanium (0317): webNavigation. Il servizio osserva l'aggiunta dei listener e
++    // crea il router (onCreatedNavigationTarget); gli altri eventi partono comunque
++    // dall'osservatore della scheda.
++    extensions::WebNavigationAPI::GetFactoryInstance()->Get(this);
++    // contextMenus: voci salvate dalle estensioni nelle sessioni precedenti
++    extensions::context_menus_store::Init(this);
+ #endif
+ 
+     initUserAgentMetadata();
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/web_navigation.json
+@@ -0,0 +1,434 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "webNavigation",
++    "description": "Use the <code>chrome.webNavigation</code> API to receive notifications about the status of navigation requests in-flight.",
++    "types": [
++      {
++        "id": "TransitionType",
++        "type": "string",
++        "enum": ["link", "typed", "auto_bookmark", "auto_subframe", "manual_subframe", "generated", "start_page", "form_submit", "reload", "keyword", "keyword_generated"],
++        "description": "Cause of the navigation. The same transition types as defined in the history API are used. These are the same transition types as defined in the <a href=\"history#transition_types\">history API</a> except with <code>\"start_page\"</code> in place of <code>\"auto_toplevel\"</code> (for backwards compatibility)."
++      },
++      {
++        "id": "TransitionQualifier",
++        "type": "string",
++        "enum": ["client_redirect", "server_redirect", "forward_back", "from_address_bar"]
++      }
++    ],
++    "functions": [
++      {
++        "name": "getFrame",
++        "type": "function",
++        "description": "Retrieves information about the given frame. A frame refers to an &lt;iframe&gt; or a &lt;frame&gt; of a web page and is identified by a tab ID and a frame ID.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "description": "Information about the frame to retrieve information about.",
++            "properties": {
++              "tabId": { "type": "integer", "optional": true, "minimum": 0, "description": "The ID of the tab in which the frame is." },
++              "processId": {
++                "type": "integer",
++                "optional": true,
++                "deprecated": "Frames are now uniquely identified by their tab ID and frame ID; the process ID is no longer needed and therefore ignored.",
++                "description": "The ID of the process that runs the renderer for this tab."
++              },
++              "frameId": { "type": "integer", "optional": true, "minimum": 0, "description": "The ID of the frame in the given tab." },
++              "documentId": { "type": "string", "optional": true, "description": "The UUID of the document. If the frameId and/or tabId are provided they will be validated to match the document found by provided document ID." }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "type": "object",
++              "name": "details",
++              "optional": true,
++              "description": "Information about the requested frame, null if the specified frame ID and/or tab ID are invalid.",
++              "properties": {
++                "errorOccurred": {
++                  "type": "boolean",
++                  "description": "True if the last navigation in this frame was interrupted by an error, i.e. the onErrorOccurred event fired."
++                },
++                "url": {
++                  "type": "string",
++                  "description": "The URL currently associated with this frame, if the frame identified by the frameId existed at one point in the given tab. The fact that an URL is associated with a given frameId does not imply that the corresponding frame still exists."
++                },
++                "parentFrameId": {
++                  "type": "integer",
++                  "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."
++                },
++                "documentId": {
++                  "type": "string",
++                  "description": "A UUID of the document loaded."
++                },
++                "parentDocumentId": {
++                  "type": "string",
++                  "optional": true,
++                  "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."
++                },
++                "documentLifecycle": {
++                  "$ref": "extensionTypes.DocumentLifecycle",
++                  "description": "The lifecycle the document is in."
++                },
++                "frameType": {
++                  "$ref": "extensionTypes.FrameType",
++                  "description": "The type of frame the navigation occurred in."
++                }
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "getAllFrames",
++        "type": "function",
++        "description": "Retrieves information about all frames of a given tab.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "description": "Information about the tab to retrieve all frames from.",
++            "properties": {
++              "tabId": { "type": "integer", "minimum": 0, "description": "The ID of the tab." }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "details",
++              "type": "array",
++              "description": "A list of frames in the given tab, null if the specified tab ID is invalid.",
++              "optional": true,
++              "items": {
++                "type": "object",
++                "properties": {
++                  "errorOccurred": {
++                    "type": "boolean",
++                    "description": "True if the last navigation in this frame was interrupted by an error, i.e. the onErrorOccurred event fired."
++                  },
++                  "processId": {
++                    "type": "integer",
++                    "description": "The ID of the process that runs the renderer for this frame."
++                  },
++                  "frameId": {
++                    "type": "integer",
++                    "description": "The ID of the frame. 0 indicates that this is the main frame; a positive value indicates the ID of a subframe."
++                  },
++                  "parentFrameId": {
++                    "type": "integer",
++                    "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."
++                  },
++                  "url": {
++                    "type": "string",
++                    "description": "The URL currently associated with this frame."
++                  },
++                  "documentId": {
++                    "type": "string",
++                    "description": "A UUID of the document loaded."
++                  },
++                  "parentDocumentId": {
++                    "type": "string",
++                    "optional": true,
++                    "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."
++                  },
++                  "documentLifecycle": {
++                    "$ref": "extensionTypes.DocumentLifecycle",
++                    "description": "The lifecycle the document is in."
++                  },
++                  "frameType": {
++                    "$ref": "extensionTypes.FrameType",
++                    "description": "The type of frame the navigation occurred in."
++                  }
++                }
++              }
++            }
++          ]
++        }
++      }
++    ],
++    "events": [
++      {
++        "name": "onBeforeNavigate",
++        "type": "function",
++        "description": "Fired when a navigation is about to occur.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation is about to occur."},
++              "url": {"type": "string"},
++              "processId": {
++                "type": "integer",
++                "description": "The value of -1.",
++                "deprecated": "The processId is no longer set for this event, since the process which will render the resulting document is not known until onCommit."
++              },
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique for a given tab and process."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "timeStamp": {"type": "number", "description": "The time when the browser was about to start the navigation, in milliseconds since the epoch."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onCommitted",
++        "type": "function",
++        "description": "Fired when a navigation is committed. The document (and the resources it refers to, such as images and subframes) might still be downloading, but at least part of the document has been received from the server and the browser has decided to switch to the new document.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
++              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
++              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onDOMContentLoaded",
++        "type": "function",
++        "description": "Fired when the page's DOM is fully constructed, but the referenced resources may not finish loading.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "timeStamp": {"type": "number", "description": "The time when the page's DOM was fully constructed, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onCompleted",
++        "type": "function",
++        "description": "Fired when a document, including the resources it refers to, is completely loaded and initialized.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "timeStamp": {"type": "number", "description": "The time when the document finished loading, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onErrorOccurred",
++        "type": "function",
++        "description": "Fired when an error occurs and the navigation is aborted. This can happen if either a network error occurred, or the user aborted the navigation.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {
++                "type": "integer",
++                "description": "The value of -1.",
++                "deprecated": "The processId is no longer set for this event."
++              },
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "error": {"type": "string", "description": "The error description."},
++              "timeStamp": {"type": "number", "description": "The time when the error occurred, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onCreatedNavigationTarget",
++        "type": "function",
++        "description": "Fired when a new window, or a new tab in an existing window, is created to host a navigation.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "sourceTabId": {"type": "integer", "description": "The ID of the tab in which the navigation is triggered."},
++              "sourceProcessId": {"type": "integer", "description": "The ID of the process that runs the renderer for the source frame."},
++              "sourceFrameId": {"type": "integer", "description": "The ID of the frame with sourceTabId in which the navigation is triggered. 0 indicates the main frame."},
++              "url": {"type": "string", "description": "The URL to be opened in the new window."},
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the url is opened"},
++              "timeStamp": {"type": "number", "description": "The time when the browser was about to create a new view, in milliseconds since the epoch."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onReferenceFragmentUpdated",
++        "type": "function",
++        "description": "Fired when the reference fragment of a frame was updated. All future events for that frame will use the updated URL.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
++              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
++              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onTabReplaced",
++        "type": "function",
++        "description": "Fired when the contents of the tab is replaced by a different (usually previously pre-rendered) tab.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "replacedTabId": {"type": "integer", "description": "The ID of the tab that was replaced."},
++              "tabId": {"type": "integer", "description": "The ID of the tab that replaced the old tab."},
++              "timeStamp": {"type": "number", "description": "The time when the replacement happened, in milliseconds since the epoch."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onHistoryStateUpdated",
++        "type": "function",
++        "description": "Fired when the frame's history was updated to a new URL. All future events for that frame will use the updated URL.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
++              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
++              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      }
++    ]
++  }
++]
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/context_menus.json
+@@ -0,0 +1,356 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "contextMenus",
++    "description": "Use the <code>chrome.contextMenus</code> API to add items to Google Chrome's context menu. You can choose what types of objects your context menu additions apply to, such as images, hyperlinks, and pages.",
++    "properties": {
++      "ACTION_MENU_TOP_LEVEL_LIMIT": {
++        "value": 6,
++        "description": "The maximum number of top level extension items that can be added to an extension action context menu. Any items beyond this limit will be ignored."
++      }
++    },
++    "types": [
++      {
++        "id": "ContextType",
++        "type": "string",
++        "enum": ["all", "page", "frame", "selection", "link", "editable", "image", "video", "audio", "launcher", "browser_action", "page_action", "action"],
++        "description": "The different contexts a menu can appear in. Specifying 'all' is equivalent to the combination of all other contexts except for 'launcher'. The 'launcher' context is only supported by apps and is used to add menu items to the context menu that appears when clicking the app icon in the launcher/taskbar/dock/etc. Different platforms might put limitations on what is actually supported in a launcher context menu."
++      },
++      {
++        "id": "ItemType",
++        "type": "string",
++        "enum": ["normal", "checkbox", "radio", "separator"],
++        "description": "The type of menu item."
++      },
++      {
++        "id": "OnClickData",
++        "type": "object",
++        "description": "Information sent when a context menu item is clicked.",
++        "properties": {
++          "menuItemId": {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "description": "The ID of the menu item that was clicked."
++          },
++          "parentMenuItemId": {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "optional": true,
++            "description": "The parent ID, if any, for the item clicked."
++          },
++          "mediaType": {
++            "type": "string",
++            "optional": true,
++            "description": "One of 'image', 'video', or 'audio' if the context menu was activated on one of these types of elements."
++          },
++          "linkUrl": {
++            "type": "string",
++            "optional": true,
++            "description": "If the element is a link, the URL it points to."
++          },
++          "srcUrl": {
++            "type": "string",
++            "optional": true,
++            "description": "Will be present for elements with a 'src' URL."
++          },
++          "pageUrl": {
++            "type": "string",
++            "optional": true,
++            "description": "The URL of the page where the menu item was clicked. This property is not set if the click occured in a context where there is no current page, such as in a launcher context menu."
++          },
++          "frameUrl": {
++            "type": "string",
++            "optional": true,
++            "description": " The URL of the frame of the element where the context menu was clicked, if it was in a frame."
++          },
++          "frameId": {
++            "type": "integer",
++            "optional": true,
++            "description": " The <a href='webNavigation#frame_ids'>ID of the frame</a> of the element where the context menu was clicked, if it was in a frame."
++          },
++          "selectionText": {
++            "type": "string",
++            "optional": true,
++            "description": "The text for the context selection, if any."
++          },
++          "editable": {
++            "type": "boolean",
++            "description": "A flag indicating whether the element is editable (text input, textarea, etc.)."
++          },
++          "wasChecked": {
++            "type": "boolean",
++            "optional": true,
++            "description": "A flag indicating the state of a checkbox or radio item before it was clicked."
++          },
++          "checked": {
++            "type": "boolean",
++            "optional": true,
++            "description": "A flag indicating the state of a checkbox or radio item after it is clicked."
++          }
++        }
++      },
++      {
++        "id": "CreateProperties",
++        "type": "object",
++        "description": "Properties of the new context menu item.",
++        "properties": {
++          "type": {
++            "$ref": "ItemType",
++            "optional": true,
++            "description": "The type of menu item. Defaults to <code>normal</code>."
++          },
++          "id": {
++            "type": "string",
++            "optional": true,
++            "description": "The unique ID to assign to this item. Mandatory for event pages. Cannot be the same as another ID for this extension."
++          },
++          "title": {
++            "type": "string",
++            "optional": true,
++            "description": "The text to display in the item; this is <em>required</em> unless <code>type</code> is <code>separator</code>. When the context is <code>selection</code>, use <code>%s</code> within the string to show the selected text. For example, if this parameter's value is \"Translate '%s' to Pig Latin\" and the user selects the word \"cool\", the context menu item for the selection is \"Translate 'cool' to Pig Latin\"."
++          },
++          "checked": {
++            "type": "boolean",
++            "optional": true,
++            "description": "The initial state of a checkbox or radio button: <code>true</code> for selected, <code>false</code> for unselected. Only one radio button can be selected at a time in a given group."
++          },
++          "contexts": {
++            "type": "array",
++            "items": {
++              "$ref": "ContextType"
++            },
++            "minItems": 1,
++            "optional": true,
++            "description": "List of contexts this menu item will appear in. Defaults to <code>['page']</code>."
++          },
++          "visible": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Whether the item is visible in the menu."
++          },
++          "onclick": {
++            "type": "function",
++            "optional": true,
++            "description": "A function that is called back when the menu item is clicked. This is not available inside of a service worker; instead, you should register a listener for $(ref:contextMenus.onClicked).",
++            "parameters": [
++              {
++                "name": "info",
++                "$ref": "OnClickData",
++                "description": "Information about the item clicked and the context where the click happened."
++              },
++              {
++                "name": "tab",
++                "$ref": "tabs.Tab",
++                "description": "The details of the tab where the click took place. This parameter is not present for platform apps."
++              }
++            ]
++          },
++          "parentId": {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "optional": true,
++            "description": "The ID of a parent menu item; this makes the item a child of a previously added item."
++          },
++          "documentUrlPatterns": {
++            "type": "array",
++            "items": {"type": "string"},
++            "optional": true,
++            "description": "Restricts the item to apply only to documents or frames whose URL matches one of the given patterns. For details on pattern formats, see <a href='/docs/extensions/develop/concepts/match-patterns'>Match Patterns</a>."
++          },
++          "targetUrlPatterns": {
++            "type": "array",
++            "items": {"type": "string"},
++            "optional": true,
++            "description": "Similar to <code>documentUrlPatterns</code>, filters based on the <code>src</code> attribute of <code>img</code>, <code>audio</code>, and <code>video</code> tags and the <code>href</code> attribute of <code>a</code> tags."
++          },
++          "enabled": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Whether this context menu item is enabled or disabled. Defaults to <code>true</code>."
++          }
++        }
++      }
++    ],
++    "functions": [
++      {
++        "name": "create",
++        "type": "function",
++        "description": "Creates a new context menu item. If an error occurs during creation, it may not be detected until the creation callback fires; details will be in $(ref:runtime.lastError).",
++        "returns": {
++          "choices": [
++            { "type": "integer" },
++            { "type": "string" }
++          ],
++          "description": "The ID of the newly created item."
++        },
++        "parameters": [
++          {
++            "$ref": "CreateProperties",
++            "name": "createProperties"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "description": "Called when the item has been created in the browser. If an error occurs during creation, details will be available in $(ref:runtime.lastError).",
++          "parameters": [],
++          "does_not_support_promises": "Synchronous return and callback crbug.com/1143032"
++        }
++      },
++      {
++        "name": "update",
++        "type": "function",
++        "description": "Updates a previously created context menu item.",
++        "parameters": [
++          {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "name": "id",
++            "description": "The ID of the item to update."
++          },
++          {
++            "type": "object",
++            "name": "updateProperties",
++            "description": "The properties to update. Accepts the same values as the $(ref:contextMenus.create) function.",
++            // We need to preserve null because we use it as an indication to clear the callback.
++            "preserveNull": true,
++            "properties": {
++              "type": {
++                "$ref": "ItemType",
++                "optional": true
++              },
++              "title": {
++                "type": "string",
++                "optional": true
++              },
++              "checked": {
++                "type": "boolean",
++                "optional": true
++              },
++              "contexts": {
++                "type": "array",
++                "items": {
++                  "$ref": "ContextType"
++                },
++                "minItems": 1,
++                "optional": true
++              },
++              "visible": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the item is visible in the menu."
++              },
++              "onclick": {
++                "type": "function",
++                "optional": true,
++                "parameters": [
++                  {
++                    "name": "info",
++                    "$ref": "OnClickData"
++                  },
++                  {
++                    "name": "tab",
++                    "$ref": "tabs.Tab",
++                    "description": "The details of the tab where the click took place. This parameter is not present for platform apps."
++                  }
++                ]
++              },
++              "parentId": {
++                "choices": [
++                  { "type": "integer" },
++                  { "type": "string" }
++                ],
++                "optional": true,
++                "description": "The ID of the item to be made this item's parent. Note: You cannot set an item to become a child of its own descendant."
++              },
++              "documentUrlPatterns": {
++                "type": "array",
++                "items": {"type": "string"},
++                "optional": true
++              },
++              "targetUrlPatterns": {
++                "type": "array",
++                "items": {"type": "string"},
++                "optional": true
++              },
++              "enabled": {
++                "type": "boolean",
++                "optional": true
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [],
++          "description": "Called when the context menu has been updated."
++        }
++      },
++      {
++        "name": "remove",
++        "type": "function",
++        "description": "Removes a context menu item.",
++        "parameters": [
++          {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "name": "menuItemId",
++            "description": "The ID of the context menu item to remove."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [],
++          "description": "Called when the context menu has been removed."
++        }
++      },
++      {
++        "name": "removeAll",
++        "type": "function",
++        "description": "Removes all context menu items added by this extension.",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [],
++          "description": "Called when removal is complete."
++        }
++      }
++    ],
++    "events": [
++      {
++        "name": "onClicked",
++        "type": "function",
++        "description": "Fired when a context menu item is clicked.",
++        "parameters": [
++          {
++            "name": "info",
++            "$ref": "OnClickData",
++            "description": "Information about the item clicked and the context where the click happened."
++          },
++          {
++            "name": "tab",
++            "$ref": "tabs.Tab",
++            "description": "The details of the tab where the click took place. If the click did not take place in a tab, this parameter will be missing.",
++            "optional": true
++          }
++        ]
++      }
++    ]
++  }
++]
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.cc
+@@ -0,0 +1,534 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0318) — vedi context_menus_api.h.
++
++#include "qtwebengine/browser/extensions/api/context_menus/context_menus_api.h"
++
++#include <algorithm>
++#include <cstdlib>
++#include <iterator>
++#include <cstring>
++#include <map>
++#include <memory>
++#include <set>
++#include <string>
++#include <vector>
++
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/json/json_reader.h"
++#include "base/json/json_writer.h"
++#include "base/memory/raw_ptr.h"
++#include "base/no_destructor.h"
++#include "base/scoped_observation.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/strings/string_util.h"
++#include "base/task/thread_pool.h"
++#include "base/values.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/web_contents.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_event_histogram_value.h"
++#include "extensions/browser/extension_registry.h"
++#include "extensions/browser/extension_registry_observer.h"
++#include "extensions/browser/uninstall_reason.h"
++#include "extensions/common/extension.h"
++#include "extensions/common/manifest_handlers/background_info.h"
++#include "extensions/common/url_pattern.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "url/gurl.h"
++
++namespace extensions {
++
++namespace {
++
++// ---------------------------------------------------------------- voci
++
++// Una voce di menù così come l'ha creata l'estensione. «id» è int (generato
++// dal renderer) o stringa: onClicked deve restituirlo dello stesso tipo.
++struct Voce {
++  base::Value id;
++  base::Value parent;  // NONE se di primo livello
++  std::string type = "normal";
++  std::string title;
++  bool checked = false;
++  bool visible = true;
++  bool enabled = true;
++  std::vector<std::string> contexts;  // vuoto = ["page"]
++  std::vector<std::string> document_url_patterns;
++  std::vector<std::string> target_url_patterns;
++};
++
++std::string Chiave(const base::Value& id) {
++  if (id.is_int())
++    return "i:" + base::NumberToString(id.GetInt());
++  if (id.is_string())
++    return "s:" + id.GetString();
++  return std::string();
++}
++
++base::Value::Dict VoceAValore(const Voce& v) {
++  base::Value::Dict d;
++  d.Set("id", v.id.Clone());
++  if (!v.parent.is_none())
++    d.Set("parentId", v.parent.Clone());
++  d.Set("type", v.type);
++  d.Set("title", v.title);
++  d.Set("checked", v.checked);
++  d.Set("visible", v.visible);
++  d.Set("enabled", v.enabled);
++  base::Value::List c, dp, tp;
++  for (const auto& s : v.contexts) c.Append(s);
++  for (const auto& s : v.document_url_patterns) dp.Append(s);
++  for (const auto& s : v.target_url_patterns) tp.Append(s);
++  d.Set("contexts", std::move(c));
++  d.Set("documentUrlPatterns", std::move(dp));
++  d.Set("targetUrlPatterns", std::move(tp));
++  return d;
++}
++
++std::vector<std::string> Stringhe(const base::Value::List* l) {
++  std::vector<std::string> out;
++  if (l)
++    for (const auto& x : *l)
++      if (x.is_string()) out.push_back(x.GetString());
++  return out;
++}
++
++// Applica le proprietà di create/update (o di un file salvato) alla voce.
++// Restituisce un messaggio d'errore o "".
++std::string Applica(Voce& v, const base::Value::Dict& p) {
++  if (const std::string* t = p.FindString("type")) {
++    if (*t != "normal" && *t != "checkbox" && *t != "radio" && *t != "separator")
++      return "Invalid type: " + *t;
++    v.type = *t;
++  }
++  if (const std::string* t = p.FindString("title")) v.title = *t;
++  if (auto b = p.FindBool("checked")) v.checked = *b;
++  if (auto b = p.FindBool("visible")) v.visible = *b;
++  if (auto b = p.FindBool("enabled")) v.enabled = *b;
++  if (const base::Value::List* l = p.FindList("contexts")) v.contexts = Stringhe(l);
++  if (const base::Value::List* l = p.FindList("documentUrlPatterns"))
++    v.document_url_patterns = Stringhe(l);
++  if (const base::Value::List* l = p.FindList("targetUrlPatterns"))
++    v.target_url_patterns = Stringhe(l);
++  return std::string();
++}
++
++// ---------------------------------------------------------------- archivio
++
++class Archivio : public ExtensionRegistryObserver {
++ public:
++  static Archivio& Get() {
++    static base::NoDestructor<Archivio> a;
++    return *a;
++  }
++
++  // Il profilo QML nasce in memoria e passa su disco dopo (vedi profile_adapter):
++  // qui ci si limita a osservare il registro; le voci salvate di un'estensione si
++  // leggono quando l'estensione viene caricata, cioè a profilo già su disco.
++  void Init(content::BrowserContext* context) {
++    if (contesti_.count(context))
++      return;
++    contesti_.insert(context);
++    osservazioni_.push_back(std::make_unique<
++        base::ScopedObservation<ExtensionRegistry, ExtensionRegistryObserver>>(this));
++    osservazioni_.back()->Observe(ExtensionRegistry::Get(context));
++  }
++
++  // voci dell'estensione (in ordine di creazione)
++  std::vector<Voce>& Voci(content::BrowserContext* context, const std::string& ext) {
++    contesto_di_[ext] = context;
++    return voci_[ext];
++  }
++  Voce* Trova(const std::string& ext, const base::Value& id) {
++    const std::string k = Chiave(id);
++    auto it = voci_.find(ext);
++    if (it == voci_.end()) return nullptr;
++    for (auto& v : it->second)
++      if (Chiave(v.id) == k) return &v;
++    return nullptr;
++  }
++  // toglie la voce e i suoi discendenti
++  void Togli(const std::string& ext, const base::Value& id) {
++    std::set<std::string> via = {Chiave(id)};
++    auto& l = voci_[ext];
++    bool cambiato = true;
++    while (cambiato) {
++      cambiato = false;
++      for (const auto& v : l)
++        if (!v.parent.is_none() && via.count(Chiave(v.parent)) && !via.count(Chiave(v.id))) {
++          via.insert(Chiave(v.id));
++          cambiato = true;
++        }
++    }
++    std::erase_if(l, [&](const Voce& v) { return via.count(Chiave(v.id)) > 0; });
++  }
++  void Salva(content::BrowserContext* context, const std::string& ext) {
++    base::Value::List l;
++    for (const auto& v : voci_[ext]) l.Append(VoceAValore(v));
++    std::string json;
++    base::JSONWriter::Write(l, &json);
++    const base::FilePath file = Cartella(context).AppendASCII(ext + ".json");
++    base::ThreadPool::PostTask(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
++        base::BindOnce(
++            [](base::FilePath file, std::string json) {
++              base::CreateDirectory(file.DirName());
++              if (json == "[]") base::DeleteFile(file);
++              else base::WriteFile(file, json);
++            },
++            file, std::move(json)));
++  }
++  content::BrowserContext* ContestoDi(const std::string& ext) {
++    auto it = contesto_di_.find(ext);
++    return it == contesto_di_.end() ? nullptr : it->second.get();
++  }
++  const std::map<std::string, std::vector<Voce>>& Tutte() const { return voci_; }
++
++  // ExtensionRegistryObserver
++  void OnExtensionLoaded(content::BrowserContext* context, const Extension* extension) override {
++    if (context->IsOffTheRecord() || context->GetPath().empty() || voci_.count(extension->id()))
++      return;
++    const base::FilePath file = Cartella(context).AppendASCII(extension->id() + ".json");
++    base::ThreadPool::PostTaskAndReplyWithResult(
++        FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
++        base::BindOnce(
++            [](base::FilePath file) {
++              std::string s;
++              base::ReadFileToString(file, &s);
++              return s;
++            },
++            file),
++        base::BindOnce(&Archivio::Caricata, base::Unretained(this), context, extension->id()));
++  }
++  void OnExtensionUninstalled(content::BrowserContext* context, const Extension* extension,
++                              UninstallReason) override {
++    voci_.erase(extension->id());
++    Salva(context, extension->id());  // lista vuota = file cancellato
++  }
++
++ private:
++  friend class base::NoDestructor<Archivio>;
++  Archivio() = default;
++
++  static base::FilePath Cartella(content::BrowserContext* context) {
++    return context->GetPath().AppendASCII("Extension Menus");
++  }
++  void Caricata(content::BrowserContext* context, std::string ext, std::string json) {
++    if (json.empty() || voci_.count(ext))  // niente salvato, o già ricreate in questa sessione
++      return;
++    std::optional<base::Value> l = base::JSONReader::Read(json);
++    if (!l || !l->is_list())
++      return;
++    std::vector<Voce> voci;
++    for (const auto& x : l->GetList()) {
++      if (!x.is_dict()) continue;
++      Voce v;
++      if (const base::Value* id = x.GetDict().Find("id")) v.id = id->Clone();
++      if (const base::Value* p = x.GetDict().Find("parentId")) v.parent = p->Clone();
++      Applica(v, x.GetDict());
++      if (!Chiave(v.id).empty()) voci.push_back(std::move(v));
++    }
++    voci_[ext] = std::move(voci);
++    contesto_di_[ext] = context;
++  }
++
++  std::set<raw_ptr<content::BrowserContext>> contesti_;
++  std::vector<std::unique_ptr<
++      base::ScopedObservation<ExtensionRegistry, ExtensionRegistryObserver>>> osservazioni_;
++  std::map<std::string, std::vector<Voce>> voci_;
++  std::map<std::string, raw_ptr<content::BrowserContext>> contesto_di_;
++};
++
++// ID dagli argomenti grezzi: il renderer (context_menus_handlers.js) manda
++// createProperties.id oppure createProperties.generatedId (int)
++base::Value IdDaCreate(const base::Value::Dict& p) {
++  if (const base::Value* id = p.Find("id"))
++    if (id->is_string() || id->is_int()) return id->Clone();
++  if (auto g = p.FindInt("generatedId")) return base::Value(*g);
++  return base::Value();
++}
++
++std::string NonTrovata(const base::Value& id) {
++  return "Cannot find menu item with id " +
++         (id.is_int() ? base::NumberToString(id.GetInt()) : id.is_string() ? id.GetString() : "?");
++}
++
++}  // namespace
++
++namespace context_menus_store {
++void Init(content::BrowserContext* context) {
++  Archivio::Get().Init(context);
++}
++}  // namespace context_menus_store
++
++// ---------------------------------------------------------------- funzioni
++
++ExtensionFunction::ResponseAction ContextMenusCreateFunction::Run() {
++  EXTENSION_FUNCTION_VALIDATE(!args().empty() && args()[0].is_dict());
++  const base::Value::Dict& p = args()[0].GetDict();
++  const base::Value* id_esplicito = p.Find("id");
++  if (!id_esplicito && BackgroundInfo::HasLazyContext(extension()))
++    return RespondNow(Error(
++        "Extensions using event pages or Service Workers must pass an id "
++        "parameter to chrome.contextMenus.create"));
++  Voce v;
++  v.id = IdDaCreate(p);
++  if (Chiave(v.id).empty())
++    return RespondNow(Error("Invalid id"));
++  Archivio& a = Archivio::Get();
++  auto& voci = a.Voci(browser_context(), extension_id());
++  if (a.Trova(extension_id(), v.id))
++    return RespondNow(Error("Cannot create item with duplicate id " +
++                            (v.id.is_string() ? v.id.GetString()
++                                              : base::NumberToString(v.id.GetInt()))));
++  if (const base::Value* parent = p.Find("parentId")) {
++    if (!a.Trova(extension_id(), *parent))
++      return RespondNow(Error(NonTrovata(*parent)));
++    v.parent = parent->Clone();
++  }
++  std::string err = Applica(v, p);
++  if (v.type != "separator" && !p.FindString("title"))
++    err = "Title is required";
++  if (!err.empty())
++    return RespondNow(Error(err));
++  voci.push_back(std::move(v));
++  a.Salva(browser_context(), extension_id());
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ContextMenusUpdateFunction::Run() {
++  EXTENSION_FUNCTION_VALIDATE(args().size() >= 2 && args()[1].is_dict());
++  Archivio& a = Archivio::Get();
++  a.Voci(browser_context(), extension_id());
++  Voce* v = a.Trova(extension_id(), args()[0]);
++  if (!v)
++    return RespondNow(Error(NonTrovata(args()[0])));
++  const base::Value::Dict& p = args()[1].GetDict();
++  if (const base::Value* parent = p.Find("parentId")) {
++    if (Chiave(*parent) == Chiave(v->id) || !a.Trova(extension_id(), *parent))
++      return RespondNow(Error(NonTrovata(*parent)));
++    v->parent = parent->Clone();
++  }
++  std::string err = Applica(*v, p);
++  if (!err.empty())
++    return RespondNow(Error(err));
++  a.Salva(browser_context(), extension_id());
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ContextMenusRemoveFunction::Run() {
++  EXTENSION_FUNCTION_VALIDATE(!args().empty());
++  Archivio& a = Archivio::Get();
++  a.Voci(browser_context(), extension_id());
++  if (!a.Trova(extension_id(), args()[0]))
++    return RespondNow(Error(NonTrovata(args()[0])));
++  a.Togli(extension_id(), args()[0]);
++  a.Salva(browser_context(), extension_id());
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ContextMenusRemoveAllFunction::Run() {
++  Archivio::Get().Voci(browser_context(), extension_id()).clear();
++  Archivio::Get().Salva(browser_context(), extension_id());
++  return RespondNow(NoArguments());
++}
++
++// ---------------------------------------------------------------- ponte con l'app
++
++namespace {
++
++struct Tocco {
++  GURL page_url, frame_url, link_url, src_url;
++  std::string media_type;  // "image" | "video" | "audio" | ""
++  std::string selection;
++  bool editable = false;
++};
++
++Tocco LeggiTocco(const char* json) {
++  Tocco t;
++  std::optional<base::Value> v = base::JSONReader::Read(json ? json : "{}");
++  if (!v || !v->is_dict()) return t;
++  const auto& d = v->GetDict();
++  auto s = [&](const char* k) { const std::string* x = d.FindString(k); return x ? *x : std::string(); };
++  t.page_url = GURL(s("pageUrl"));
++  t.frame_url = GURL(s("frameUrl"));
++  t.link_url = GURL(s("linkUrl"));
++  t.src_url = GURL(s("srcUrl"));
++  t.media_type = s("mediaType");
++  t.selection = s("selectionText");
++  t.editable = d.FindBool("editable").value_or(false);
++  return t;
++}
++
++// contesti del punto toccato (come RenderViewContextMenu di Chrome)
++std::set<std::string> Contesti(const Tocco& t) {
++  std::set<std::string> c;
++  if (t.link_url.is_valid()) c.insert("link");
++  if (!t.media_type.empty()) c.insert(t.media_type);
++  if (!t.selection.empty()) c.insert("selection");
++  if (t.editable) c.insert("editable");
++  if (t.frame_url.is_valid() && t.frame_url != t.page_url) c.insert("frame");
++  if (c.empty() || (c.size() == 1 && c.count("frame"))) c.insert("page");
++  return c;
++}
++
++bool Combacia(const std::vector<std::string>& patterns, const GURL& url) {
++  if (patterns.empty()) return true;
++  for (const auto& s : patterns) {
++    URLPattern p(URLPattern::SCHEME_ALL);
++    if (p.Parse(s) == URLPattern::ParseResult::kSuccess && p.MatchesURL(url))
++      return true;
++  }
++  return false;
++}
++
++bool VoceAdatta(const Voce& v, const Tocco& t, const std::set<std::string>& ctx) {
++  if (!v.visible) return false;
++  std::vector<std::string> contesti = v.contexts.empty() ? std::vector<std::string>{"page"} : v.contexts;
++  bool ok = false;
++  for (const auto& c : contesti)
++    if (c == "all" || ctx.count(c)) ok = true;
++  if (!ok) return false;
++  const GURL& doc = t.frame_url.is_valid() ? t.frame_url : t.page_url;
++  if (!Combacia(v.document_url_patterns, doc)) return false;
++  if (!v.target_url_patterns.empty()) {
++    const GURL& target = ctx.count("link") ? t.link_url : t.src_url;
++    if ((ctx.count("link") || !t.media_type.empty()) && !Combacia(v.target_url_patterns, target))
++      return false;
++  }
++  return true;
++}
++
++std::string Titolo(const Voce& v, const Tocco& t) {
++  std::string sel = t.selection.size() > 32 ? t.selection.substr(0, 32) + "…" : t.selection;
++  std::string titolo = v.title;
++  base::ReplaceSubstringsAfterOffset(&titolo, 0, "%s", sel);
++  return titolo;
++}
++
++char* Copia(const std::string& s) {
++  char* out = static_cast<char*>(std::malloc(s.size() + 1));
++  if (out) std::memcpy(out, s.c_str(), s.size() + 1);
++  return out;
++}
++
++}  // namespace
++
++}  // namespace extensions
++
++// Voci di menù delle estensioni accese adatte al punto toccato, in JSON:
++// [{"ext","extName","key","title","type","checked","enabled","depth"}…] nell'ordine
++// di creazione, figli subito dopo il padre. Va liberata con rtmenus_free.
++extern "C" __attribute__((visibility("default"))) char* rtmenus_query(const char* json) {
++  using namespace extensions;
++  const Tocco t = LeggiTocco(json);
++  const std::set<std::string> ctx = Contesti(t);
++  base::Value::List out;
++  for (const auto& [ext, voci] : Archivio::Get().Tutte()) {
++    content::BrowserContext* context = Archivio::Get().ContestoDi(ext);
++    if (!context || voci.empty()) continue;
++    const Extension* e = ExtensionRegistry::Get(context)->enabled_extensions().GetByID(ext);
++    if (!e) continue;
++    // padre visibile e adatto → figli; profondità per il rientro nel menù
++    std::map<std::string, int> profondita;
++    for (const auto& v : voci) {
++      int depth = 0;
++      if (!v.parent.is_none()) {
++        auto it = profondita.find(Chiave(v.parent));
++        if (it == profondita.end()) continue;  // padre nascosto o non adatto
++        depth = it->second + 1;
++      }
++      if (!VoceAdatta(v, t, ctx)) continue;
++      profondita[Chiave(v.id)] = depth;
++      base::Value::Dict d;
++      d.Set("ext", ext);
++      d.Set("extName", e->name());
++      d.Set("key", Chiave(v.id));
++      d.Set("title", Titolo(v, t));
++      d.Set("type", v.type);
++      d.Set("checked", v.checked);
++      d.Set("enabled", v.enabled);
++      d.Set("depth", depth);
++      out.Append(std::move(d));
++    }
++  }
++  std::string s;
++  base::JSONWriter::Write(out, &s);
++  return Copia(s);
++}
++
++extern "C" __attribute__((visibility("default"))) void rtmenus_free(char* p) {
++  std::free(p);
++}
++
++// Tocco su una voce: aggiorna checkbox/radio e invia contextMenus.onClicked
++// all'estensione, con la scheda attiva come «tab».
++extern "C" __attribute__((visibility("default"))) void rtmenus_click(const char* ext_c,
++                                                                     const char* key_c,
++                                                                     const char* json) {
++  using namespace extensions;
++  if (!ext_c || !key_c) return;
++  const std::string ext = ext_c, key = key_c;
++  Archivio& a = Archivio::Get();
++  content::BrowserContext* context = a.ContestoDi(ext);
++  if (!context) return;
++  auto& voci = a.Voci(context, ext);
++  auto it = std::find_if(voci.begin(), voci.end(), [&](const Voce& v) { return Chiave(v.id) == key; });
++  if (it == voci.end() || !it->enabled) return;
++  const Tocco t = LeggiTocco(json);
++
++  const bool era = it->checked;
++  if (it->type == "checkbox") {
++    it->checked = !it->checked;
++  } else if (it->type == "radio") {
++    // gruppo = radio contigue con lo stesso padre
++    const std::string padre = Chiave(it->parent);
++    auto inizio = it, fine = it;
++    while (inizio != voci.begin() && std::prev(inizio)->type == "radio" &&
++           Chiave(std::prev(inizio)->parent) == padre) --inizio;
++    while (std::next(fine) != voci.end() && std::next(fine)->type == "radio" &&
++           Chiave(std::next(fine)->parent) == padre) ++fine;
++    for (auto r = inizio; r != std::next(fine); ++r) r->checked = false;
++    it->checked = true;
++  }
++  if (it->type == "checkbox" || it->type == "radio")
++    a.Salva(context, ext);
++
++  base::Value::Dict info;
++  info.Set("menuItemId", it->id.Clone());
++  if (!it->parent.is_none()) info.Set("parentMenuItemId", it->parent.Clone());
++  info.Set("editable", t.editable);
++  if (t.page_url.is_valid()) info.Set("pageUrl", t.page_url.spec());
++  if (t.frame_url.is_valid() && t.frame_url != t.page_url) info.Set("frameUrl", t.frame_url.spec());
++  info.Set("frameId", 0);
++  if (t.link_url.is_valid()) info.Set("linkUrl", t.link_url.spec());
++  if (t.src_url.is_valid()) info.Set("srcUrl", t.src_url.spec());
++  if (!t.media_type.empty()) info.Set("mediaType", t.media_type);
++  if (!t.selection.empty()) info.Set("selectionText", t.selection);
++  if (it->type == "checkbox" || it->type == "radio") {
++    info.Set("wasChecked", era);
++    info.Set("checked", it->checked);
++  }
++
++  const Extension* e = ExtensionRegistry::Get(context)->enabled_extensions().GetByID(ext);
++  base::Value tab;
++  if (content::WebContents* wc = tab_registry::GetActiveTab(context))
++    tab = base::Value(e ? tab_registry::ToTabValueForExtension(e, wc)
++                        : tab_registry::ToTabValue(wc));
++
++  EventRouter* router = EventRouter::Get(context);
++  if (!router) return;
++  // evento interno degli onclick (MV2), poi quello pubblico
++  for (auto [nome, istogramma] : {std::make_pair("contextMenus", events::CONTEXT_MENUS),
++                                  std::make_pair("contextMenus.onClicked",
++                                                 events::CONTEXT_MENUS_ON_CLICKED)}) {
++    base::Value::List args;
++    args.Append(info.Clone());
++    if (!tab.is_none()) args.Append(tab.Clone());
++    router->DispatchEventToExtension(
++        ext, std::make_unique<Event>(istogramma, nome, std::move(args), context));
++  }
++}
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.h
+@@ -0,0 +1,69 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0318): chrome.contextMenus per QtWebEngine.
++//
++// Chrome la appoggia al suo MenuManager, legato alla sua interfaccia (menù
++// nativi, icone, TabStripModel). Qui la parte che serve alle estensioni:
++//  - create/update/remove/removeAll tengono le voci per estensione e le
++//    salvano su disco (<profilo>/Extension Menus/<id>.json): le estensioni MV3
++//    le creano una volta sola in runtime.onInstalled, quindi devono
++//    sopravvivere al riavvio del browser (Chrome fa lo stesso con lo StateStore);
++//  - il menù lo disegna l'app: due funzioni C esportate (rtmenus_query,
++//    rtmenus_click) che l'app trova con dlsym, come i simboli rtpush_*.
++//    query restituisce le voci adatte al punto toccato, click invia
++//    contextMenus.onClicked (e l'evento interno "contextMenus" degli onclick
++//    MV2) all'estensione.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_CONTEXT_MENUS_CONTEXT_MENUS_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_CONTEXT_MENUS_CONTEXT_MENUS_API_H_
++
++#include "extensions/browser/extension_function.h"
++
++namespace content {
++class BrowserContext;
++}
++
++namespace extensions {
++
++namespace context_menus_store {
++// Carica le voci salvate (in background) e osserva le disinstallazioni.
++// Chiamata alla nascita del profilo.
++void Init(content::BrowserContext* context);
++}  // namespace context_menus_store
++
++class ContextMenusCreateFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("contextMenus.create", CONTEXTMENUS_CREATE)
++ protected:
++  ~ContextMenusCreateFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class ContextMenusUpdateFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("contextMenus.update", CONTEXTMENUS_UPDATE)
++ protected:
++  ~ContextMenusUpdateFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class ContextMenusRemoveFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("contextMenus.remove", CONTEXTMENUS_REMOVE)
++ protected:
++  ~ContextMenusRemoveFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class ContextMenusRemoveAllFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("contextMenus.removeAll", CONTEXTMENUS_REMOVEALL)
++ protected:
++  ~ContextMenusRemoveAllFunction() override = default;
++  ResponseAction Run() override;
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_CONTEXT_MENUS_CONTEXT_MENUS_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.cc
+@@ -0,0 +1,97 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.h"
++
++#include "base/check.h"
++#include "base/containers/fixed_flat_set.h"
++#include "base/notreached.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/common/url_constants.h"
++#include "extensions/common/constants.h"
++
++namespace extensions {
++
++
++// static
++bool FrameNavigationState::allow_extension_scheme_ = false;
++
++DOCUMENT_USER_DATA_KEY_IMPL(FrameNavigationState);
++
++FrameNavigationState::FrameNavigationState(
++    content::RenderFrameHost* render_frame_host)
++    : content::DocumentUserData<FrameNavigationState>(render_frame_host) {}
++FrameNavigationState::~FrameNavigationState() = default;
++
++// static
++bool FrameNavigationState::IsValidUrl(const GURL& url) {
++  constexpr auto kValidSchemes = base::MakeFixedFlatSet<std::string_view>({
++      content::kChromeUIScheme,
++      url::kHttpScheme,
++      url::kHttpsScheme,
++      url::kFileScheme,
++      url::kFtpScheme,
++      url::kJavaScriptScheme,
++      url::kDataScheme,
++      url::kFileSystemScheme,
++  });
++
++  if (kValidSchemes.contains(url.scheme_piece())) {
++    return true;
++  }
++
++  // Allow about:blank and about:srcdoc.
++  if (url.IsAboutBlank() || url.IsAboutSrcdoc()) {
++    return true;
++  }
++
++  return allow_extension_scheme_ && url.scheme() == kExtensionScheme;
++}
++
++bool FrameNavigationState::CanSendEvents() const {
++  return !error_occurred_ && IsValidUrl(url_);
++}
++
++void FrameNavigationState::StartTrackingDocumentLoad(
++    const GURL& url,
++    bool is_same_document,
++    bool is_from_back_forward_cache,
++    bool is_error_page) {
++  error_occurred_ = is_error_page;
++  url_ = url;
++  if (!is_same_document && !is_from_back_forward_cache) {
++    is_loading_ = true;
++    is_parsing_ = true;
++  }
++}
++
++GURL FrameNavigationState::GetUrl() const {
++  return url_;
++}
++
++void FrameNavigationState::SetErrorOccurredInFrame() {
++  error_occurred_ = true;
++}
++
++bool FrameNavigationState::GetErrorOccurredInFrame() const {
++  return error_occurred_;
++}
++
++void FrameNavigationState::SetDocumentLoadCompleted() {
++  is_loading_ = false;
++}
++
++bool FrameNavigationState::GetDocumentLoadCompleted() const {
++  return !is_loading_;
++}
++
++void FrameNavigationState::SetParsingFinished() {
++  is_parsing_ = false;
++}
++
++bool FrameNavigationState::GetParsingFinished() const {
++  return !is_parsing_;
++}
++
++}  // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.h
+@@ -0,0 +1,90 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_FRAME_NAVIGATION_STATE_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_FRAME_NAVIGATION_STATE_H_
++
++#include "content/public/browser/document_user_data.h"
++#include "url/gurl.h"
++
++namespace content {
++class RenderFrameHost;
++}
++
++namespace extensions {
++
++// Used to track the loading state of RenderFrameHost instances in a given tab
++// currently known to the webNavigation API. It is mainly used to track in which
++// frames an error occurred so no further events for this frame are being sent.
++// TODO(carlscab): DocumentState seems like a better name as this track per
++// document state.
++class FrameNavigationState
++    : public content::DocumentUserData<FrameNavigationState> {
++ public:
++  FrameNavigationState(const FrameNavigationState&) = delete;
++  FrameNavigationState& operator=(const FrameNavigationState&) = delete;
++
++  ~FrameNavigationState() override;
++
++  // True if in general webNavigation events may be sent for the given URL.
++  static bool IsValidUrl(const GURL& url);
++
++  // True if navigation events for the this frame can be sent.
++  bool CanSendEvents() const;
++
++  // Starts to track a document load to |url|.
++  void StartTrackingDocumentLoad(const GURL& url,
++                                 bool is_same_document,
++                                 bool is_from_back_forward_cache,
++                                 bool is_error_page);
++
++  // Returns the URL corresponding to a tracked |frame_host|.
++  // TODO(dcheng): Why is this needed? Can't this information be extracted from
++  // RenderFrameHost?
++  GURL GetUrl() const;
++
++  // Marks this frame as in an error state, i.e. the onErrorOccurred event was
++  // fired for it, and no further events should be sent for it.
++  void SetErrorOccurredInFrame();
++
++  // True if this frame is marked as being in an error state.
++  bool GetErrorOccurredInFrame() const;
++
++  // Marks this frame as having finished its last document load, i.e. the
++  // onCompleted event was fired for this frame.
++  void SetDocumentLoadCompleted();
++
++  // True if this frame is currently not loading a document.
++  bool GetDocumentLoadCompleted() const;
++
++  // Marks this frame as having finished parsing.
++  void SetParsingFinished();
++
++  // True if |frame_host| has finished parsing.
++  bool GetParsingFinished() const;
++
++#ifdef UNIT_TEST
++  static void set_allow_extension_scheme(bool allow_extension_scheme) {
++    allow_extension_scheme_ = allow_extension_scheme;
++  }
++#endif
++
++ private:
++  friend class content::DocumentUserData<FrameNavigationState>;
++  DOCUMENT_USER_DATA_KEY_DECL();
++
++  explicit FrameNavigationState(content::RenderFrameHost*);
++
++  bool error_occurred_ = false;  // True if an error has occurred in this frame.
++  bool is_loading_ = false;      // True if there is a document load going on.
++  bool is_parsing_ = false;      // True if the frame is still parsing.
++  GURL url_;                     // URL of this frame.
++
++  // If true, also allow events from chrome-extension:// URLs.
++  static bool allow_extension_scheme_;
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_FRAME_NAVIGATION_STATE_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.cc
+@@ -0,0 +1,621 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Implements the Chrome Extensions WebNavigation API.
++
++// RooTitanium (patch 0317): copiato da chrome/browser/extensions/api/web_navigation e
++// adattato a QtWebEngine: ID delle schede dal nostro tab_registry, niente TabStripModel.
++
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"
++
++#include <memory>
++
++#include "base/lazy_instance.h"
++#include "base/task/sequenced_task_runner.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.h"
++#include "qtwebengine/common/extensions/api/web_navigation.h"
++#include "content/public/browser/navigation_details.h"
++#include "content/public/browser/navigation_handle.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/render_process_host.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/common/url_constants.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_api_frame_id_map.h"
++#include "extensions/browser/view_type_utils.h"
++#include "extensions/common/mojom/view_type.mojom.h"
++#include "net/base/net_errors.h"
++
++#if 0  // RooTitanium: il PDF OOPIF di Chrome non esiste in Qt
++#include "components/pdf/common/pdf_util.h"
++#include "pdf/pdf_features.h"
++#endif  // BUILDFLAG(ENABLE_PDF)
++
++namespace GetFrame = extensions::api::web_navigation::GetFrame;
++namespace GetAllFrames = extensions::api::web_navigation::GetAllFrames;
++
++namespace extensions {
++
++namespace web_navigation = api::web_navigation;
++
++// WebNavigtionEventRouter -------------------------------------------
++
++namespace {
++
++// Le pagine nascoste delle estensioni (background, offscreen, popup) hanno
++// anche loro una WebContents osservata, ma non sono schede: come in Chrome, che
++// attacca WebNavigationTabObserver solo alle schede, per loro niente eventi.
++bool EScheda(content::WebContents* web_contents) {
++  return web_contents &&
++         tab_registry::GetWebContents(tab_registry::GetTabId(web_contents)) ==
++             web_contents;
++}
++
++}  // namespace
++
++WebNavigationEventRouter::WebNavigationEventRouter(
++    content::BrowserContext* browser_context)
++    : browser_context_(browser_context) {}
++
++WebNavigationEventRouter::~WebNavigationEventRouter() = default;
++
++void WebNavigationEventRouter::RecordNewWebContents(
++    content::WebContents* source_web_contents,
++    int source_render_process_id,
++    int source_render_frame_id,
++    GURL target_url,
++    content::WebContents* target_web_contents,
++    bool not_yet_in_tabstrip) {
++  if (source_render_frame_id == 0)
++    return;
++  WebNavigationTabObserver* tab_observer =
++      WebNavigationTabObserver::Get(source_web_contents);
++  if (!tab_observer)
++    return;
++
++  auto* frame_host = content::RenderFrameHost::FromID(source_render_process_id,
++                                                      source_render_frame_id);
++  auto* frame_navigation_state =
++      FrameNavigationState::GetForCurrentDocument(frame_host);
++
++  if (!frame_navigation_state || !frame_navigation_state->CanSendEvents())
++    return;
++
++  int source_extension_frame_id =
++      ExtensionApiFrameIdMap::GetFrameId(frame_host);
++  int source_tab_id = tab_registry::GetTabId(source_web_contents);
++
++  // al giro successivo: la scheda di destinazione riceve il suo ID e il tipo
++  // di vista subito dopo la creazione
++  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++      FROM_HERE,
++      base::BindOnce(
++          [](int source_tab_id, int source_render_process_id,
++             int source_extension_frame_id,
++             base::WeakPtr<content::WebContents> target, GURL target_url) {
++            if (!target || !EScheda(target.get()))
++              return;
++            web_navigation_api_helpers::DispatchOnCreatedNavigationTarget(
++                source_tab_id, source_render_process_id,
++                source_extension_frame_id, target->GetBrowserContext(),
++                target.get(), target_url);
++          },
++          source_tab_id, source_render_process_id, source_extension_frame_id,
++          target_web_contents->GetWeakPtr(), std::move(target_url)));
++}
++
++WebNavigationTabObserver::WebNavigationTabObserver(
++    content::WebContents* web_contents)
++    : WebContentsObserver(web_contents),
++      content::WebContentsUserData<WebNavigationTabObserver>(*web_contents) {}
++
++WebNavigationTabObserver::~WebNavigationTabObserver() = default;
++
++// static
++WebNavigationTabObserver* WebNavigationTabObserver::Get(
++    content::WebContents* web_contents) {
++  return FromWebContents(web_contents);
++}
++
++void WebNavigationTabObserver::RenderFrameDeleted(
++    content::RenderFrameHost* render_frame_host) {
++  if (!EScheda(web_contents()))
++    return;
++  auto* navigation_state =
++      FrameNavigationState::GetForCurrentDocument(render_frame_host);
++  if (navigation_state && navigation_state->CanSendEvents() &&
++      !navigation_state->GetDocumentLoadCompleted()) {
++    web_navigation_api_helpers::DispatchOnErrorOccurred(
++        web_contents(), render_frame_host, navigation_state->GetUrl(),
++        net::ERR_ABORTED);
++    navigation_state->SetErrorOccurredInFrame();
++  }
++}
++
++void WebNavigationTabObserver::RenderFrameHostChanged(
++    content::RenderFrameHost* old_host,
++    content::RenderFrameHost* new_host) {
++  if (old_host)
++    RenderFrameHostPendingDeletion(old_host);
++}
++
++void WebNavigationTabObserver::DidStartNavigation(
++    content::NavigationHandle* navigation_handle) {
++  if (!EScheda(web_contents()))
++    return;
++  if (navigation_handle->IsSameDocument() ||
++      !FrameNavigationState::IsValidUrl(navigation_handle->GetURL())) {
++    return;
++  }
++
++  pending_on_before_navigate_event_ =
++      web_navigation_api_helpers::CreateOnBeforeNavigateEvent(
++          navigation_handle);
++
++  // Only dispatch the onBeforeNavigate event if the associated WebContents
++  // is already added to the tab strip. Otherwise the event should be delayed
++  // and sent after the addition, to preserve the ordering of events.
++  //
++  // TODO(nasko|devlin): This check is necessary because chrome::Navigate()
++  // begins the navigation before adding the tab to the TabStripModel, and it
++  // is used an indication of that. It would be best if instead it was known
++  // when the tab was created and immediately sent the created event instead of
++  // waiting for the later TabStripModel kInserted change, but this appears to
++  // work for now.
++  if (tab_registry::GetTabId(web_contents()) >= 0) {
++    DispatchCachedOnBeforeNavigate();
++  }
++}
++
++void WebNavigationTabObserver::DidFinishNavigation(
++    content::NavigationHandle* navigation_handle) {
++  if (!EScheda(web_contents()))
++    return;
++  // If there has been a DidStartNavigation call before the tab was ready to
++  // dispatch events, ensure that it is sent before processing the
++  // DidFinishNavigation.
++  // Note: This is exercised by WebNavigationApiTest.TargetBlankIncognito.
++  DispatchCachedOnBeforeNavigate();
++
++  if (navigation_handle->HasCommitted() && !navigation_handle->IsErrorPage()) {
++    HandleCommit(navigation_handle);
++    return;
++  }
++
++  HandleError(navigation_handle);
++}
++
++void WebNavigationTabObserver::DOMContentLoaded(
++    content::RenderFrameHost* render_frame_host) {
++  if (!EScheda(web_contents()))
++    return;
++  auto* navigation_state =
++      FrameNavigationState::GetForCurrentDocument(render_frame_host);
++  if (!navigation_state || !navigation_state->CanSendEvents())
++    return;
++
++  navigation_state->SetParsingFinished();
++  web_navigation_api_helpers::DispatchOnDOMContentLoaded(
++      web_contents(), render_frame_host, navigation_state->GetUrl());
++
++  if (!navigation_state->GetDocumentLoadCompleted())
++    return;
++
++  // The load might already have finished by the time we finished parsing. For
++  // compatibility reasons, we artifically delay the load completed signal until
++  // after parsing was completed.
++  web_navigation_api_helpers::DispatchOnCompleted(
++      web_contents(), render_frame_host, navigation_state->GetUrl());
++}
++
++void WebNavigationTabObserver::DidFinishLoad(
++    content::RenderFrameHost* render_frame_host,
++    const GURL& validated_url) {
++  if (!EScheda(web_contents()))
++    return;
++  auto* navigation_state =
++      FrameNavigationState::GetForCurrentDocument(render_frame_host);
++  // When showing replacement content, we might get load signals for frames
++  // that weren't regularly loaded.
++  if (!navigation_state)
++    return;
++
++  navigation_state->SetDocumentLoadCompleted();
++  if (!navigation_state->CanSendEvents())
++    return;
++
++  // A new navigation might have started before the old one completed.
++  // Ignore the old navigation completion in that case.
++  if (navigation_state->GetUrl() != validated_url)
++    return;
++
++  // The load might already have finished by the time we finished parsing. For
++  // compatibility reasons, we artifically delay the load completed signal until
++  // after parsing was completed.
++  if (!navigation_state->GetParsingFinished())
++    return;
++  web_navigation_api_helpers::DispatchOnCompleted(
++      web_contents(), render_frame_host, navigation_state->GetUrl());
++}
++
++void WebNavigationTabObserver::DidFailLoad(
++    content::RenderFrameHost* render_frame_host,
++    const GURL& validated_url,
++    int error_code) {
++  if (!EScheda(web_contents()))
++    return;
++  auto* navigation_state =
++      FrameNavigationState::GetForCurrentDocument(render_frame_host);
++  // When showing replacement content, we might get load signals for frames
++  // that weren't regularly loaded.
++  if (!navigation_state)
++    return;
++
++  if (navigation_state->CanSendEvents()) {
++    web_navigation_api_helpers::DispatchOnErrorOccurred(
++        web_contents(), render_frame_host, navigation_state->GetUrl(),
++        error_code);
++  }
++  navigation_state->SetErrorOccurredInFrame();
++}
++
++void WebNavigationTabObserver::DidOpenRequestedURL(
++    content::WebContents* new_contents,
++    content::RenderFrameHost* source_render_frame_host,
++    const GURL& url,
++    const content::Referrer& referrer,
++    WindowOpenDisposition disposition,
++    ui::PageTransition transition,
++    bool started_from_context_menu,
++    bool renderer_initiated) {
++  if (!EScheda(web_contents()))
++    return;
++  auto* navigation_state =
++      FrameNavigationState::GetForCurrentDocument(source_render_frame_host);
++  if (!navigation_state || !navigation_state->CanSendEvents())
++    return;
++
++  // We only send the onCreatedNavigationTarget if we end up creating a new
++  // window.
++  if (disposition != WindowOpenDisposition::SINGLETON_TAB &&
++      disposition != WindowOpenDisposition::NEW_FOREGROUND_TAB &&
++      disposition != WindowOpenDisposition::NEW_BACKGROUND_TAB &&
++      disposition != WindowOpenDisposition::NEW_POPUP &&
++      disposition != WindowOpenDisposition::NEW_WINDOW &&
++      disposition != WindowOpenDisposition::OFF_THE_RECORD)
++    return;
++
++  WebNavigationAPI* api = WebNavigationAPI::GetFactoryInstance()->Get(
++      web_contents()->GetBrowserContext());
++  if (!api)
++    return;  // Possible in unit tests.
++  WebNavigationEventRouter* router = api->web_navigation_event_router_.get();
++  if (!router)
++    return;
++
++  router->RecordNewWebContents(
++      web_contents(), source_render_frame_host->GetProcess()->GetDeprecatedID(),
++      source_render_frame_host->GetRoutingID(), url, new_contents,
++      /*not_yet_in_tabstrip=*/false);
++}
++
++void WebNavigationTabObserver::DispatchCachedOnBeforeNavigate() {
++  if (!pending_on_before_navigate_event_)
++    return;
++
++  // EventRouter can be null in unit tests.
++  EventRouter* event_router =
++      EventRouter::Get(web_contents()->GetBrowserContext());
++  if (event_router)
++    event_router->BroadcastEvent(std::move(pending_on_before_navigate_event_));
++}
++
++void WebNavigationTabObserver::HandleCommit(
++    content::NavigationHandle* navigation_handle) {
++  bool is_reference_fragment_navigation =
++      navigation_handle->IsSameDocument() &&
++      IsReferenceFragmentNavigation(navigation_handle->GetRenderFrameHost(),
++                                    navigation_handle->GetURL());
++
++  FrameNavigationState::GetOrCreateForCurrentDocument(
++      navigation_handle->GetRenderFrameHost())
++      ->StartTrackingDocumentLoad(
++          navigation_handle->GetURL(), navigation_handle->IsSameDocument(),
++          navigation_handle->IsServedFromBackForwardCache(),
++          /*is_error_page=*/false);
++
++  events::HistogramValue histogram_value = events::UNKNOWN;
++  std::string event_name;
++  if (is_reference_fragment_navigation) {
++    histogram_value = events::WEB_NAVIGATION_ON_REFERENCE_FRAGMENT_UPDATED;
++    event_name = web_navigation::OnReferenceFragmentUpdated::kEventName;
++  } else if (navigation_handle->IsSameDocument()) {
++    histogram_value = events::WEB_NAVIGATION_ON_HISTORY_STATE_UPDATED;
++    event_name = web_navigation::OnHistoryStateUpdated::kEventName;
++  } else {
++    histogram_value = events::WEB_NAVIGATION_ON_COMMITTED;
++    event_name = web_navigation::OnCommitted::kEventName;
++  }
++  web_navigation_api_helpers::DispatchOnCommitted(histogram_value, event_name,
++                                                  navigation_handle);
++
++  if (navigation_handle->IsServedFromBackForwardCache()) {
++    web_navigation_api_helpers::DispatchOnCompleted(
++        navigation_handle->GetWebContents(),
++        navigation_handle->GetRenderFrameHost(), navigation_handle->GetURL());
++  }
++}
++
++void WebNavigationTabObserver::HandleError(
++    content::NavigationHandle* navigation_handle) {
++  if (navigation_handle->HasCommitted()) {
++    FrameNavigationState::GetOrCreateForCurrentDocument(
++        navigation_handle->GetRenderFrameHost())
++        ->StartTrackingDocumentLoad(navigation_handle->GetURL(),
++                                    navigation_handle->IsSameDocument(),
++                                    /*is_from_back_forward_cache=*/false,
++                                    /*is_error_page=*/true);
++  }
++
++  web_navigation_api_helpers::DispatchOnErrorOccurred(navigation_handle);
++}
++
++bool WebNavigationTabObserver::IsReferenceFragmentNavigation(
++    content::RenderFrameHost* render_frame_host,
++    const GURL& url) {
++  auto* navigation_state =
++      FrameNavigationState::GetForCurrentDocument(render_frame_host);
++
++  GURL existing_url = navigation_state ? navigation_state->GetUrl() : GURL();
++  if (existing_url == url)
++    return false;
++
++  return existing_url.EqualsIgnoringRef(url);
++}
++
++void WebNavigationTabObserver::RenderFrameHostPendingDeletion(
++    content::RenderFrameHost* pending_delete_render_frame_host) {
++  // The |pending_delete_render_frame_host| and its children are now pending
++  // deletion. Stop tracking them.
++
++  pending_delete_render_frame_host->ForEachRenderFrameHost(
++      [this](content::RenderFrameHost* render_frame_host) {
++        auto* navigation_state =
++            FrameNavigationState::GetForCurrentDocument(render_frame_host);
++        if (navigation_state) {
++          RenderFrameDeleted(render_frame_host);
++          FrameNavigationState::DeleteForCurrentDocument(render_frame_host);
++        }
++      });
++}
++
++ExtensionFunction::ResponseAction WebNavigationGetFrameFunction::Run() {
++  std::optional<GetFrame::Params> params = GetFrame::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++
++  int tab_id = -1;  // RooTitanium: api::tabs::TAB_ID_NONE
++  int frame_id = -1;
++
++  content::RenderFrameHost* render_frame_host = nullptr;
++  if (params->details.document_id) {
++    ExtensionApiFrameIdMap::DocumentId document_id =
++        ExtensionApiFrameIdMap::DocumentIdFromString(
++            *params->details.document_id);
++    if (!document_id)
++      return RespondNow(Error("Invalid documentId."));
++
++    // Note that we will globally find a RenderFrameHost but validate that
++    // we are in the right context still as we may be in the wrong profile
++    // or in incognito mode.
++    render_frame_host =
++        ExtensionApiFrameIdMap::Get()->GetRenderFrameHostByDocumentId(
++            document_id);
++
++    if (!render_frame_host)
++      return RespondNow(WithArguments(base::Value()));
++
++    content::WebContents* web_contents =
++        content::WebContents::FromRenderFrameHost(render_frame_host);
++    // We found the RenderFrameHost through a generic lookup so we must test to
++    // see if the WebContents is actually in our BrowserContext.
++    if (!EScheda(web_contents) ||
++        (web_contents->GetBrowserContext() != browser_context() &&
++         !include_incognito_information())) {
++      return RespondNow(WithArguments(base::Value()));
++    }
++
++    tab_id = tab_registry::GetTabId(web_contents);
++    frame_id = ExtensionApiFrameIdMap::GetFrameId(render_frame_host);
++
++    // If the provided tab_id and frame_id do not match the calculated ones
++    // return.
++    if ((params->details.tab_id && *params->details.tab_id != tab_id) ||
++        (params->details.frame_id && *params->details.frame_id != frame_id)) {
++      return RespondNow(WithArguments(base::Value()));
++    }
++  } else {
++    // If documentId is not provided, tab_id and frame_id must be. Return early
++    // if not.
++    if (!params->details.tab_id || !params->details.frame_id) {
++      return RespondNow(Error(
++          "Either documentId or both tabId and frameId must be specified."));
++    }
++
++    tab_id = *params->details.tab_id;
++    frame_id = *params->details.frame_id;
++
++    content::WebContents* web_contents = tab_registry::GetWebContents(tab_id);
++    if (!web_contents) {
++      return RespondNow(WithArguments(base::Value()));
++    }
++
++    render_frame_host = ExtensionApiFrameIdMap::Get()->GetRenderFrameHostById(
++        web_contents, frame_id);
++  }
++
++  auto* frame_navigation_state =
++      render_frame_host
++          ? FrameNavigationState::GetForCurrentDocument(render_frame_host)
++          : nullptr;
++  if (!frame_navigation_state)
++    return RespondNow(WithArguments(base::Value()));
++
++  GURL frame_url = frame_navigation_state->GetUrl();
++  if (!FrameNavigationState::IsValidUrl(frame_url))
++    return RespondNow(WithArguments(base::Value()));
++
++  GetFrame::Results::Details frame_details;
++  frame_details.url = frame_url.spec();
++  frame_details.error_occurred =
++      frame_navigation_state->GetErrorOccurredInFrame();
++  frame_details.parent_frame_id =
++      ExtensionApiFrameIdMap::GetParentFrameId(render_frame_host);
++  frame_details.document_id =
++      ExtensionApiFrameIdMap::GetDocumentId(render_frame_host).ToString();
++  // Only set the parentDocumentId value if we have a parent.
++  if (content::RenderFrameHost* parent_frame_host =
++          render_frame_host->GetParentOrOuterDocument()) {
++    frame_details.parent_document_id =
++        ExtensionApiFrameIdMap::GetDocumentId(parent_frame_host).ToString();
++  }
++  frame_details.frame_type =
++      ExtensionApiFrameIdMap::GetFrameType(render_frame_host);
++  frame_details.document_lifecycle =
++      ExtensionApiFrameIdMap::GetDocumentLifecycle(render_frame_host);
++
++  return RespondNow(ArgumentList(GetFrame::Results::Create(frame_details)));
++}
++
++ExtensionFunction::ResponseAction WebNavigationGetAllFramesFunction::Run() {
++  std::optional<GetAllFrames::Params> params =
++      GetAllFrames::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  int tab_id = params->details.tab_id;
++
++  content::WebContents* web_contents = tab_registry::GetWebContents(tab_id);
++  if (!web_contents) {
++    return RespondNow(WithArguments(base::Value()));
++  }
++
++  std::vector<GetAllFrames::Results::DetailsType> result_list;
++
++  // We currently do not expose back/forward cached frames in the GetAllFrames
++  // API, but we do explicitly include prerendered frames.
++  web_contents
++      ->ForEachRenderFrameHostWithAction(
++          [web_contents,
++           &result_list](content::RenderFrameHost* render_frame_host) {
++            // Don't expose inner WebContents for the getFrames API.
++            if (content::WebContents::FromRenderFrameHost(render_frame_host) !=
++                web_contents) {
++              return content::RenderFrameHost::FrameIterationAction::
++                  kSkipChildren;
++            }
++
++#if 0  // RooTitanium: il PDF OOPIF di Chrome non esiste in Qt
++            if (chrome_pdf::features::IsOopifPdfEnabled()) {
++              // Don't expose any child frames of the PDF extension frame, such
++              // as the PDF content frame.
++              content::RenderFrameHost* parent = render_frame_host->GetParent();
++              if (parent &&
++                  IsPdfExtensionOrigin(parent->GetLastCommittedOrigin())) {
++                return content::RenderFrameHost::FrameIterationAction::
++                    kSkipChildren;
++              }
++            }
++#endif  // BUILDFLAG(ENABLE_PDF)
++
++            auto* navigation_state =
++                FrameNavigationState::GetForCurrentDocument(render_frame_host);
++
++            if (!navigation_state ||
++                !FrameNavigationState::IsValidUrl(navigation_state->GetUrl())) {
++              return content::RenderFrameHost::FrameIterationAction::kContinue;
++            }
++
++            // Skip back/forward cached frames.
++            if (render_frame_host->IsInLifecycleState(
++                    content::RenderFrameHost::LifecycleState::
++                        kInBackForwardCache)) {
++              return content::RenderFrameHost::FrameIterationAction::
++                  kSkipChildren;
++            }
++
++            GetAllFrames::Results::DetailsType frame;
++            frame.url = navigation_state->GetUrl().spec();
++            frame.frame_id =
++                ExtensionApiFrameIdMap::GetFrameId(render_frame_host);
++            frame.parent_frame_id =
++                ExtensionApiFrameIdMap::GetParentFrameId(render_frame_host);
++            frame.document_id =
++                ExtensionApiFrameIdMap::GetDocumentId(render_frame_host)
++                    .ToString();
++            // Only set the parentDocumentId value if we have a parent.
++            if (content::RenderFrameHost* parent_frame_host =
++                    render_frame_host->GetParentOrOuterDocument()) {
++              frame.parent_document_id =
++                  ExtensionApiFrameIdMap::GetDocumentId(parent_frame_host)
++                      .ToString();
++            }
++            frame.frame_type =
++                ExtensionApiFrameIdMap::GetFrameType(render_frame_host);
++            frame.document_lifecycle =
++                ExtensionApiFrameIdMap::GetDocumentLifecycle(render_frame_host);
++            frame.process_id =
++                render_frame_host->GetProcess()->GetDeprecatedID();
++            frame.error_occurred = navigation_state->GetErrorOccurredInFrame();
++            result_list.push_back(std::move(frame));
++            return content::RenderFrameHost::FrameIterationAction::kContinue;
++          });
++
++  return RespondNow(ArgumentList(GetAllFrames::Results::Create(result_list)));
++}
++
++WebNavigationAPI::WebNavigationAPI(content::BrowserContext* context)
++    : browser_context_(context) {
++  EventRouter* event_router = EventRouter::Get(browser_context_);
++  event_router->RegisterObserver(this,
++                                 web_navigation::OnBeforeNavigate::kEventName);
++  event_router->RegisterObserver(this, web_navigation::OnCommitted::kEventName);
++  event_router->RegisterObserver(this, web_navigation::OnCompleted::kEventName);
++  event_router->RegisterObserver(
++      this, web_navigation::OnCreatedNavigationTarget::kEventName);
++  event_router->RegisterObserver(
++      this, web_navigation::OnDOMContentLoaded::kEventName);
++  event_router->RegisterObserver(
++      this, web_navigation::OnHistoryStateUpdated::kEventName);
++  event_router->RegisterObserver(this,
++                                 web_navigation::OnErrorOccurred::kEventName);
++  event_router->RegisterObserver(
++      this, web_navigation::OnReferenceFragmentUpdated::kEventName);
++  event_router->RegisterObserver(this,
++                                 web_navigation::OnTabReplaced::kEventName);
++}
++
++WebNavigationAPI::~WebNavigationAPI() = default;
++
++void WebNavigationAPI::Shutdown() {
++  EventRouter::Get(browser_context_)->UnregisterObserver(this);
++}
++
++static base::LazyInstance<BrowserContextKeyedAPIFactory<WebNavigationAPI>>::
++    DestructorAtExit g_web_navigation_api_factory = LAZY_INSTANCE_INITIALIZER;
++
++// static
++BrowserContextKeyedAPIFactory<WebNavigationAPI>*
++WebNavigationAPI::GetFactoryInstance() {
++  return g_web_navigation_api_factory.Pointer();
++}
++
++void WebNavigationAPI::OnListenerAdded(const EventListenerInfo& details) {
++  web_navigation_event_router_ =
++      std::make_unique<WebNavigationEventRouter>(browser_context_);
++  EventRouter::Get(browser_context_)->UnregisterObserver(this);
++}
++
++WEB_CONTENTS_USER_DATA_KEY_IMPL(WebNavigationTabObserver);
++
++}  // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.cc
+@@ -0,0 +1,31 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h"
++
++namespace extensions {
++
++namespace web_navigation_api_constants {
++
++const char kErrorKey[] = "error";
++const char kDocumentIdKey[] = "documentId";
++const char kDocumentLifecycleKey[] = "documentLifecycle";
++const char kFrameIdKey[] = "frameId";
++const char kFrameTypeKey[] = "frameType";
++const char kParentDocumentIdKey[] = "parentDocumentId";
++const char kParentFrameIdKey[] = "parentFrameId";
++const char kProcessIdKey[] = "processId";
++const char kReplacedTabIdKey[] = "replacedTabId";
++const char kSourceFrameIdKey[] = "sourceFrameId";
++const char kSourceProcessIdKey[] = "sourceProcessId";
++const char kSourceTabIdKey[] = "sourceTabId";
++const char kTabIdKey[] = "tabId";
++const char kTimeStampKey[] = "timeStamp";
++const char kTransitionTypeKey[] = "transitionType";
++const char kTransitionQualifiersKey[] = "transitionQualifiers";
++const char kUrlKey[] = "url";
++
++}  // namespace web_navigation_api_constants
++
++}  // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h
+@@ -0,0 +1,48 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Constants used for the WebNavigation API.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
++
++namespace extensions {
++
++namespace web_navigation_api_constants {
++
++// Keys.
++extern const char kErrorKey[];
++extern const char kDocumentIdKey[];
++extern const char kDocumentLifecycleKey[];
++extern const char kFrameIdKey[];
++extern const char kFrameTypeKey[];
++extern const char kParentDocumentIdKey[];
++extern const char kParentFrameIdKey[];
++extern const char kProcessIdKey[];
++extern const char kReplacedTabIdKey[];
++extern const char kSourceFrameIdKey[];
++extern const char kSourceProcessIdKey[];
++extern const char kSourceTabIdKey[];
++extern const char kTabIdKey[];
++extern const char kTimeStampKey[];
++extern const char kTransitionTypeKey[];
++extern const char kTransitionQualifiersKey[];
++extern const char kUrlKey[];
++
++// Events.
++extern const char kOnBeforeNavigate[];
++extern const char kOnCommitted[];
++extern const char kOnCompleted[];
++extern const char kOnCreatedNavigationTarget[];
++extern const char kOnDOMContentLoaded[];
++extern const char kOnErrorOccurred[];
++extern const char kOnHistoryStateUpdated[];
++extern const char kOnReferenceFragmentUpdated[];
++extern const char kOnTabReplaced[];
++
++}  // namespace web_navigation_api_constants
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h
+@@ -0,0 +1,169 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Defines the Chrome Extensions WebNavigation API functions for observing and
++// intercepting navigation events, as specified in the extension JSON API.
++
++// RooTitanium (patch 0317): copiato da chrome/browser/extensions/api/web_navigation e
++// adattato a QtWebEngine: ID delle schede dal nostro tab_registry, niente TabStripModel.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_H_
++
++#include <map>
++#include <set>
++
++#include "base/functional/callback.h"
++#include "base/memory/raw_ptr.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.h"
++#include "content/public/browser/web_contents_observer.h"
++#include "content/public/browser/web_contents_user_data.h"
++#include "extensions/browser/browser_context_keyed_api_factory.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_function.h"
++#include "url/gurl.h"
++
++namespace extensions {
++
++// Tab contents observer that forwards navigation events to the event router.
++class WebNavigationTabObserver
++    : public content::WebContentsObserver,
++      public content::WebContentsUserData<WebNavigationTabObserver> {
++ public:
++  WebNavigationTabObserver(const WebNavigationTabObserver&) = delete;
++  WebNavigationTabObserver& operator=(const WebNavigationTabObserver&) = delete;
++
++  ~WebNavigationTabObserver() override;
++
++  // Returns the object for the given |web_contents|.
++  static WebNavigationTabObserver* Get(content::WebContents* web_contents);
++
++  // content::WebContentsObserver implementation.
++  void RenderFrameDeleted(content::RenderFrameHost* render_frame_host) override;
++  void RenderFrameHostChanged(content::RenderFrameHost* old_host,
++                              content::RenderFrameHost* new_host) override;
++  void DidStartNavigation(
++      content::NavigationHandle* navigation_handle) override;
++  void DidFinishNavigation(
++      content::NavigationHandle* navigation_handle) override;
++  void DOMContentLoaded(content::RenderFrameHost* render_frame_host) override;
++  void DidFinishLoad(content::RenderFrameHost* render_frame_host,
++                     const GURL& validated_url) override;
++  void DidFailLoad(content::RenderFrameHost* render_frame_host,
++                   const GURL& validated_url,
++                   int error_code) override;
++  void DidOpenRequestedURL(content::WebContents* new_contents,
++                           content::RenderFrameHost* source_render_frame_host,
++                           const GURL& url,
++                           const content::Referrer& referrer,
++                           WindowOpenDisposition disposition,
++                           ui::PageTransition transition,
++                           bool started_from_context_menu,
++                           bool renderer_initiated) override;
++
++  // This method dispatches the already created onBeforeNavigate event.
++  void DispatchCachedOnBeforeNavigate();
++
++ private:
++  explicit WebNavigationTabObserver(content::WebContents* web_contents);
++  friend class content::WebContentsUserData<WebNavigationTabObserver>;
++
++  void HandleCommit(content::NavigationHandle* navigation_handle);
++  void HandleError(content::NavigationHandle* navigation_handle);
++
++  // True if the transition and target url correspond to a reference fragment
++  // navigation.
++  bool IsReferenceFragmentNavigation(content::RenderFrameHost* frame_host,
++                                     const GURL& url);
++
++  // Called when a RenderFrameHost goes into pending deletion. Stop tracking it
++  // and its children.
++  void RenderFrameHostPendingDeletion(content::RenderFrameHost*);
++
++  // The latest onBeforeNavigate event this frame has generated. It is stored
++  // as it might not be sent immediately, but delayed until the tab is added to
++  // the tab strip and is ready to dispatch events.
++  std::unique_ptr<Event> pending_on_before_navigate_event_;
++
++  WEB_CONTENTS_USER_DATA_KEY_DECL();
++};
++
++// Tracks new tab navigations and routes them as events to the extension system.
++// RooTitanium: in Chrome il router segue il TabStripModel (schede inserite e
++// sostituite). Qt non ne ha: la scheda nuova è registrata da
++// ExtensionWebContentsObserverQt alla nascita, quindi onCreatedNavigationTarget
++// parte subito dopo (al giro successivo del ciclo, quando l'ID esiste).
++class WebNavigationEventRouter {
++ public:
++  explicit WebNavigationEventRouter(content::BrowserContext* browser_context);
++
++  WebNavigationEventRouter(const WebNavigationEventRouter&) = delete;
++  WebNavigationEventRouter& operator=(const WebNavigationEventRouter&) = delete;
++
++  ~WebNavigationEventRouter();
++
++  void RecordNewWebContents(content::WebContents* source_web_contents,
++                            int source_render_process_id,
++                            int source_render_frame_id,
++                            GURL target_url,
++                            content::WebContents* target_web_contents,
++                            bool not_yet_in_tabstrip);
++
++ private:
++  raw_ptr<content::BrowserContext> browser_context_;
++};
++
++class WebNavigationGetFrameFunction : public ExtensionFunction {
++  ~WebNavigationGetFrameFunction() override = default;
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("webNavigation.getFrame", WEBNAVIGATION_GETFRAME)
++};
++
++// API function that returns the states of all frames in a given tab.
++class WebNavigationGetAllFramesFunction : public ExtensionFunction {
++  ~WebNavigationGetAllFramesFunction() override = default;
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("webNavigation.getAllFrames",
++                             WEBNAVIGATION_GETALLFRAMES)
++};
++
++class WebNavigationAPI : public BrowserContextKeyedAPI,
++                         public extensions::EventRouter::Observer {
++ public:
++  explicit WebNavigationAPI(content::BrowserContext* context);
++
++  WebNavigationAPI(const WebNavigationAPI&) = delete;
++  WebNavigationAPI& operator=(const WebNavigationAPI&) = delete;
++
++  ~WebNavigationAPI() override;
++
++  // KeyedService implementation.
++  void Shutdown() override;
++
++  // BrowserContextKeyedAPI implementation.
++  static BrowserContextKeyedAPIFactory<WebNavigationAPI>* GetFactoryInstance();
++
++  // EventRouter::Observer implementation.
++  void OnListenerAdded(const extensions::EventListenerInfo& details) override;
++
++ private:
++  friend class BrowserContextKeyedAPIFactory<WebNavigationAPI>;
++  friend class WebNavigationTabObserver;
++
++  raw_ptr<content::BrowserContext> browser_context_;
++
++  // BrowserContextKeyedAPI implementation.
++  static const char* service_name() {
++    return "WebNavigationAPI";
++  }
++  static const bool kServiceRedirectedInIncognito = true;
++  static const bool kServiceIsNULLWhileTesting = true;
++
++  // Created lazily upon OnListenerAdded.
++  std::unique_ptr<WebNavigationEventRouter> web_navigation_event_router_;
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.cc
+@@ -0,0 +1,354 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Implements the Chrome Extensions WebNavigation API.
++
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.h"
++
++#include <memory>
++#include <utility>
++
++#include "base/json/json_writer.h"
++#include "base/strings/string_number_conversions.h"
++#include "base/time/time.h"
++#include "base/values.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h"
++#include "qtwebengine/common/extensions/api/web_navigation.h"
++#include "content/public/browser/navigation_handle.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/render_process_host.h"
++#include "content/public/browser/render_view_host.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/common/url_constants.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_api_frame_id_map.h"
++#include "extensions/common/mojom/event_dispatcher.mojom.h"
++#include "net/base/net_errors.h"
++#include "ui/base/page_transition_types.h"
++
++namespace extensions {
++
++namespace web_navigation = api::web_navigation;
++
++namespace web_navigation_api_helpers {
++
++namespace {
++
++// Dispatches events to the extension message service.
++void DispatchEvent(content::BrowserContext* browser_context,
++                   std::unique_ptr<Event> event,
++                   const GURL& url) {
++  content::BrowserContext* profile = browser_context;
++  EventRouter* event_router = EventRouter::Get(profile);
++  if (profile && event_router) {
++    mojom::EventFilteringInfoPtr info = mojom::EventFilteringInfo::New();
++    info->url = url;
++    DCHECK_EQ(profile, event->restrict_to_browser_context);
++    event->filter_info = std::move(info);
++    event_router->BroadcastEvent(std::move(event));
++  }
++}
++
++}  // namespace
++
++// Constructs an onBeforeNavigate event.
++std::unique_ptr<Event> CreateOnBeforeNavigateEvent(
++    content::NavigationHandle* navigation_handle) {
++  GURL url(navigation_handle->GetURL());
++
++  web_navigation::OnBeforeNavigate::Details details;
++  details.tab_id =
++      tab_registry::GetTabId(navigation_handle->GetWebContents());
++  details.url = url.spec();
++  details.process_id = -1;
++  // There is no documentId for this event because the document has not
++  // been created yet. It will first appear in the OnCommitted event. The
++  // frameId can be used to associate OnBeforeNavigate and OnCommitted together.
++  details.frame_id = ExtensionApiFrameIdMap::GetFrameId(navigation_handle);
++  details.parent_frame_id =
++      ExtensionApiFrameIdMap::GetParentFrameId(navigation_handle);
++  // Only set the parentDocumentId value if we have a parent.
++  if (content::RenderFrameHost* parent_frame_host =
++          navigation_handle->GetParentFrameOrOuterDocument()) {
++    details.parent_document_id =
++        ExtensionApiFrameIdMap::GetDocumentId(parent_frame_host).ToString();
++  }
++  details.frame_type = ExtensionApiFrameIdMap::GetFrameType(navigation_handle);
++  details.document_lifecycle =
++      ExtensionApiFrameIdMap::GetDocumentLifecycle(navigation_handle);
++  details.time_stamp = base::Time::Now().InMillisecondsFSinceUnixEpoch();
++
++  auto event = std::make_unique<Event>(
++      events::WEB_NAVIGATION_ON_BEFORE_NAVIGATE,
++      web_navigation::OnBeforeNavigate::kEventName,
++      web_navigation::OnBeforeNavigate::Create(details),
++      navigation_handle->GetWebContents()->GetBrowserContext());
++
++  mojom::EventFilteringInfoPtr info = mojom::EventFilteringInfo::New();
++  info->url = navigation_handle->GetURL();
++  event->filter_info = std::move(info);
++
++  return event;
++}
++
++// Constructs and dispatches an onCommitted, onReferenceFragmentUpdated
++// or onHistoryStateUpdated event.
++void DispatchOnCommitted(events::HistogramValue histogram_value,
++                         const std::string& event_name,
++                         content::NavigationHandle* navigation_handle) {
++  content::WebContents* web_contents = navigation_handle->GetWebContents();
++  GURL url(navigation_handle->GetURL());
++  content::RenderFrameHost* frame_host =
++      navigation_handle->GetRenderFrameHost();
++  ui::PageTransition transition_type = navigation_handle->GetPageTransition();
++
++  base::Value::List args;
++  base::Value::Dict dict;
++  dict.Set(web_navigation_api_constants::kTabIdKey,
++           tab_registry::GetTabId(web_contents));
++  dict.Set(web_navigation_api_constants::kUrlKey, url.spec());
++  dict.Set(web_navigation_api_constants::kProcessIdKey,
++           frame_host->GetProcess()->GetDeprecatedID());
++  dict.Set(web_navigation_api_constants::kFrameIdKey,
++           ExtensionApiFrameIdMap::GetFrameId(frame_host));
++  dict.Set(web_navigation_api_constants::kParentFrameIdKey,
++           ExtensionApiFrameIdMap::GetParentFrameId(frame_host));
++  dict.Set(web_navigation_api_constants::kDocumentIdKey,
++           ExtensionApiFrameIdMap::GetDocumentId(frame_host).ToString());
++  // Only set the parentDocumentId value if we have a parent.
++  if (content::RenderFrameHost* parent_frame_host =
++          frame_host->GetParentOrOuterDocument()) {
++    dict.Set(
++        web_navigation_api_constants::kParentDocumentIdKey,
++        ExtensionApiFrameIdMap::GetDocumentId(parent_frame_host).ToString());
++  }
++  dict.Set(web_navigation_api_constants::kFrameTypeKey,
++           ToString(ExtensionApiFrameIdMap::GetFrameType(frame_host)));
++  dict.Set(web_navigation_api_constants::kDocumentLifecycleKey,
++           ToString(ExtensionApiFrameIdMap::GetDocumentLifecycle(frame_host)));
++
++  if (navigation_handle->WasServerRedirect()) {
++    transition_type = ui::PageTransitionFromInt(
++        transition_type | ui::PAGE_TRANSITION_SERVER_REDIRECT);
++  }
++
++  std::string transition_type_string =
++      ui::PageTransitionGetCoreTransitionString(transition_type);
++  // For webNavigation API backward compatibility, keep "start_page" even after
++  // renamed to "auto_toplevel".
++  if (ui::PageTransitionCoreTypeIs(transition_type,
++                                   ui::PAGE_TRANSITION_AUTO_TOPLEVEL))
++    transition_type_string = "start_page";
++  dict.Set(web_navigation_api_constants::kTransitionTypeKey,
++           transition_type_string);
++  base::Value::List qualifiers;
++  if (transition_type & ui::PAGE_TRANSITION_CLIENT_REDIRECT)
++    qualifiers.Append("client_redirect");
++  if (transition_type & ui::PAGE_TRANSITION_SERVER_REDIRECT)
++    qualifiers.Append("server_redirect");
++  if (transition_type & ui::PAGE_TRANSITION_FORWARD_BACK)
++    qualifiers.Append("forward_back");
++  if (transition_type & ui::PAGE_TRANSITION_FROM_ADDRESS_BAR)
++    qualifiers.Append("from_address_bar");
++  dict.Set(web_navigation_api_constants::kTransitionQualifiersKey,
++           std::move(qualifiers));
++  dict.Set(web_navigation_api_constants::kTimeStampKey,
++           base::Time::Now().InMillisecondsFSinceUnixEpoch());
++  args.Append(std::move(dict));
++
++  content::BrowserContext* browser_context =
++      navigation_handle->GetWebContents()->GetBrowserContext();
++  auto event = std::make_unique<Event>(histogram_value, event_name,
++                                       std::move(args), browser_context);
++  DispatchEvent(browser_context, std::move(event), url);
++}
++
++// Constructs and dispatches an onDOMContentLoaded event.
++void DispatchOnDOMContentLoaded(content::WebContents* web_contents,
++                                content::RenderFrameHost* frame_host,
++                                const GURL& url) {
++  web_navigation::OnDOMContentLoaded::Details details;
++  details.tab_id = tab_registry::GetTabId(web_contents);
++  details.url = url.spec();
++  details.process_id = frame_host->GetProcess()->GetDeprecatedID();
++  details.frame_id = ExtensionApiFrameIdMap::GetFrameId(frame_host);
++  details.parent_frame_id =
++      ExtensionApiFrameIdMap::GetParentFrameId(frame_host);
++  details.document_id =
++      ExtensionApiFrameIdMap::GetDocumentId(frame_host).ToString();
++  // Only set the parentDocumentId value if we have a parent.
++  if (content::RenderFrameHost* parent_frame_host =
++          frame_host->GetParentOrOuterDocument()) {
++    details.parent_document_id =
++        ExtensionApiFrameIdMap::GetDocumentId(parent_frame_host).ToString();
++  }
++  details.frame_type = ExtensionApiFrameIdMap::GetFrameType(frame_host);
++  details.document_lifecycle =
++      ExtensionApiFrameIdMap::GetDocumentLifecycle(frame_host);
++  details.time_stamp = base::Time::Now().InMillisecondsFSinceUnixEpoch();
++
++  content::BrowserContext* browser_context = web_contents->GetBrowserContext();
++  auto event = std::make_unique<Event>(
++      events::WEB_NAVIGATION_ON_DOM_CONTENT_LOADED,
++      web_navigation::OnDOMContentLoaded::kEventName,
++      web_navigation::OnDOMContentLoaded::Create(details), browser_context);
++  DispatchEvent(browser_context, std::move(event), url);
++}
++
++// Constructs and dispatches an onCompleted event.
++void DispatchOnCompleted(content::WebContents* web_contents,
++                         content::RenderFrameHost* frame_host,
++                         const GURL& url) {
++  web_navigation::OnCompleted::Details details;
++  details.tab_id = tab_registry::GetTabId(web_contents);
++  details.url = url.spec();
++  details.process_id = frame_host->GetProcess()->GetDeprecatedID();
++  details.frame_id = ExtensionApiFrameIdMap::GetFrameId(frame_host);
++  details.parent_frame_id =
++      ExtensionApiFrameIdMap::GetParentFrameId(frame_host);
++  details.document_id =
++      ExtensionApiFrameIdMap::GetDocumentId(frame_host).ToString();
++  // Only set the parentDocumentId value if we have a parent.
++  if (content::RenderFrameHost* parent_frame_host =
++          frame_host->GetParentOrOuterDocument()) {
++    details.parent_document_id =
++        ExtensionApiFrameIdMap::GetDocumentId(parent_frame_host).ToString();
++  }
++  details.frame_type = ExtensionApiFrameIdMap::GetFrameType(frame_host);
++  details.document_lifecycle =
++      ExtensionApiFrameIdMap::GetDocumentLifecycle(frame_host);
++  details.time_stamp = base::Time::Now().InMillisecondsFSinceUnixEpoch();
++
++  content::BrowserContext* browser_context = web_contents->GetBrowserContext();
++  auto event = std::make_unique<Event>(
++      events::WEB_NAVIGATION_ON_COMPLETED,
++      web_navigation::OnCompleted::kEventName,
++      web_navigation::OnCompleted::Create(details), browser_context);
++  DispatchEvent(browser_context, std::move(event), url);
++}
++
++// Constructs and dispatches an onCreatedNavigationTarget event.
++void DispatchOnCreatedNavigationTarget(
++    int source_tab_id,
++    int source_render_process_id,
++    int source_extension_frame_id,
++    content::BrowserContext* browser_context,
++    content::WebContents* target_web_contents,
++    const GURL& target_url) {
++  // Check that the tab is already inserted into a tab strip model. This code
++  // path is exercised by ExtensionApiTest.WebNavigationRequestOpenTab.
++
++  web_navigation::OnCreatedNavigationTarget::Details details;
++  details.source_tab_id = source_tab_id;
++  details.source_process_id = source_render_process_id;
++  details.source_frame_id = source_extension_frame_id;
++  details.url = target_url.possibly_invalid_spec();
++  details.tab_id = tab_registry::GetTabId(target_web_contents);
++  details.time_stamp = base::Time::Now().InMillisecondsFSinceUnixEpoch();
++
++  auto event = std::make_unique<Event>(
++      events::WEB_NAVIGATION_ON_CREATED_NAVIGATION_TARGET,
++      web_navigation::OnCreatedNavigationTarget::kEventName,
++      web_navigation::OnCreatedNavigationTarget::Create(details),
++      browser_context);
++  DispatchEvent(browser_context, std::move(event), target_url);
++
++  // If the target WebContents already received the onBeforeNavigate event,
++  // send it immediately after the onCreatedNavigationTarget above.
++  WebNavigationTabObserver* target_observer =
++      WebNavigationTabObserver::Get(target_web_contents);
++  target_observer->DispatchCachedOnBeforeNavigate();
++}
++
++// Constructs and dispatches an onErrorOccurred event.
++void DispatchOnErrorOccurred(content::WebContents* web_contents,
++                             content::RenderFrameHost* frame_host,
++                             const GURL& url,
++                             int error_code) {
++  web_navigation::OnErrorOccurred::Details details;
++  details.tab_id = tab_registry::GetTabId(web_contents);
++  details.url = url.spec();
++  details.process_id = frame_host->GetProcess()->GetDeprecatedID();
++  details.frame_id = ExtensionApiFrameIdMap::GetFrameId(frame_host);
++  details.parent_frame_id =
++      ExtensionApiFrameIdMap::GetParentFrameId(frame_host);
++  details.error = net::ErrorToString(error_code);
++  details.document_id =
++      ExtensionApiFrameIdMap::GetDocumentId(frame_host).ToString();
++  // Only set the parentDocumentId value if we have a parent.
++  if (content::RenderFrameHost* parent_frame_host =
++          frame_host->GetParentOrOuterDocument()) {
++    details.parent_document_id =
++        ExtensionApiFrameIdMap::GetDocumentId(parent_frame_host).ToString();
++  }
++  details.frame_type = ExtensionApiFrameIdMap::GetFrameType(frame_host);
++  details.document_lifecycle =
++      ExtensionApiFrameIdMap::GetDocumentLifecycle(frame_host);
++  details.time_stamp = base::Time::Now().InMillisecondsFSinceUnixEpoch();
++
++  content::BrowserContext* browser_context = web_contents->GetBrowserContext();
++  auto event =
++      std::make_unique<Event>(events::WEB_NAVIGATION_ON_ERROR_OCCURRED,
++                              web_navigation::OnErrorOccurred::kEventName,
++                              web_navigation::OnErrorOccurred::Create(details),
++                              web_contents->GetBrowserContext());
++  DispatchEvent(browser_context, std::move(event), url);
++}
++
++void DispatchOnErrorOccurred(content::NavigationHandle* navigation_handle) {
++  web_navigation::OnErrorOccurred::Details details;
++  details.tab_id =
++      tab_registry::GetTabId(navigation_handle->GetWebContents());
++  details.url = navigation_handle->GetURL().spec();
++  details.process_id = -1;
++  details.frame_id = ExtensionApiFrameIdMap::GetFrameId(navigation_handle);
++  details.parent_frame_id =
++      ExtensionApiFrameIdMap::GetParentFrameId(navigation_handle);
++  details.error = (navigation_handle->GetNetErrorCode() != net::OK)
++                      ? net::ErrorToString(navigation_handle->GetNetErrorCode())
++                      : net::ErrorToString(net::ERR_ABORTED);
++  details.document_id =
++      ExtensionApiFrameIdMap::GetDocumentId(navigation_handle).ToString();
++  // Only set the parentDocumentId value if we have a parent.
++  if (content::RenderFrameHost* parent_frame_host =
++          navigation_handle->GetParentFrameOrOuterDocument()) {
++    details.parent_document_id =
++        ExtensionApiFrameIdMap::GetDocumentId(parent_frame_host).ToString();
++  }
++  details.frame_type = ExtensionApiFrameIdMap::GetFrameType(navigation_handle);
++  details.document_lifecycle =
++      ExtensionApiFrameIdMap::GetDocumentLifecycle(navigation_handle);
++  details.time_stamp = base::Time::Now().InMillisecondsFSinceUnixEpoch();
++
++  content::BrowserContext* browser_context =
++      navigation_handle->GetWebContents()->GetBrowserContext();
++  auto event = std::make_unique<Event>(
++      events::WEB_NAVIGATION_ON_ERROR_OCCURRED,
++      web_navigation::OnErrorOccurred::kEventName,
++      web_navigation::OnErrorOccurred::Create(details), browser_context);
++  DispatchEvent(browser_context, std::move(event), navigation_handle->GetURL());
++}
++
++// Constructs and dispatches an onTabReplaced event.
++void DispatchOnTabReplaced(
++    content::WebContents* old_web_contents,
++    content::BrowserContext* browser_context,
++    content::WebContents* new_web_contents) {
++  web_navigation::OnTabReplaced::Details details;
++  details.replaced_tab_id = tab_registry::GetTabId(old_web_contents);
++  details.tab_id = tab_registry::GetTabId(new_web_contents);
++  details.time_stamp = base::Time::Now().InMillisecondsFSinceUnixEpoch();
++
++  auto event = std::make_unique<Event>(
++      events::WEB_NAVIGATION_ON_TAB_REPLACED,
++      web_navigation::OnTabReplaced::kEventName,
++      web_navigation::OnTabReplaced::Create(details), browser_context);
++  DispatchEvent(browser_context, std::move(event), GURL());
++}
++
++}  // namespace web_navigation_api_helpers
++
++}  // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.h
+@@ -0,0 +1,73 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_HELPERS_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_HELPERS_H_
++
++#include <memory>
++#include <string>
++
++#include "extensions/browser/extension_event_histogram_value.h"
++#include "ui/base/page_transition_types.h"
++
++namespace content {
++class BrowserContext;
++class NavigationHandle;
++class RenderFrameHost;
++class WebContents;
++}
++
++class GURL;
++
++namespace extensions {
++
++struct Event;
++
++namespace web_navigation_api_helpers {
++
++// Returns the frame ID as it will be passed to the extension:
++// 0 if the navigation happens in the main frame, or the frame routing ID
++// otherwise.
++int GetFrameId(content::RenderFrameHost* frame_host);
++
++// Create and dispatch the various events of the webNavigation API.
++std::unique_ptr<Event> CreateOnBeforeNavigateEvent(
++    content::NavigationHandle* navigation_handle);
++
++void DispatchOnCommitted(events::HistogramValue histogram_value,
++                         const std::string& event_name,
++                         content::NavigationHandle* navigation_handle);
++
++void DispatchOnDOMContentLoaded(content::WebContents* web_contents,
++                                content::RenderFrameHost* frame_host,
++                                const GURL& url);
++
++void DispatchOnCompleted(content::WebContents* web_contents,
++                         content::RenderFrameHost* frame_host,
++                         const GURL& url);
++
++void DispatchOnCreatedNavigationTarget(
++    int source_tab_id,
++    int source_render_process_id,
++    int source_extension_frame_id,
++    content::BrowserContext* browser_context,
++    content::WebContents* target_web_contents,
++    const GURL& target_url);
++
++void DispatchOnErrorOccurred(content::WebContents* web_contents,
++                             content::RenderFrameHost* frame_host,
++                             const GURL& url,
++                             int error_code);
++void DispatchOnErrorOccurred(content::NavigationHandle* navigation_handle);
++
++void DispatchOnTabReplaced(
++    content::WebContents* old_web_contents,
++    content::BrowserContext* browser_context,
++    content::WebContents* new_web_contents);
++
++}  // namespace web_navigation_api_helpers
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_HELPERS_H_

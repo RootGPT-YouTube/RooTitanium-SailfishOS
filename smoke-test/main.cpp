@@ -131,6 +131,19 @@ struct PrivacyFlags {
 };
 static PrivacyFlags g_privacy;
 
+// Identità dichiarata nei Sec-CH-UA low-entropy: segue lo user agent scelto
+// nelle Impostazioni (5 dic 2026). Se lo UA dice Windows e gli header dicono
+// Android, gli anti-bot lo notano. Il QML la aggiorna da applyClientHints().
+// platform = indice in kUaPlatforms (atomic: niente QString fra thread).
+static const char *const kUaPlatforms[] = { "\"Android\"", "\"Linux\"", "\"Windows\"",
+                                            "\"macOS\"", "\"Chrome OS\"" };
+struct UaHints {
+    std::atomic<bool> chromium{true};   // false = UA non Chrome: header lasciati a Qt
+    std::atomic<bool> mobile{true};
+    std::atomic<int> platform{0};
+};
+static UaHints g_uaHints;
+
 class HeaderInterceptor : public QWebEngineUrlRequestInterceptor
 {
     Q_OBJECT
@@ -145,9 +158,13 @@ public:
             return QByteArray("\"Google Chrome\";v=\"") + major + "\", \"Chromium\";v=\"" + major
                    + "\", \"Not:A-Brand\";v=\"24\"";
         }();
-        info.setHttpHeader("sec-ch-ua", secChUa);
-        info.setHttpHeader("sec-ch-ua-mobile", "?1");
-        info.setHttpHeader("sec-ch-ua-platform", "\"Android\"");
+        if (g_uaHints.chromium.load(std::memory_order_relaxed)) {
+            info.setHttpHeader("sec-ch-ua", secChUa);
+            info.setHttpHeader("sec-ch-ua-mobile",
+                               g_uaHints.mobile.load(std::memory_order_relaxed) ? "?1" : "?0");
+            info.setHttpHeader("sec-ch-ua-platform",
+                               kUaPlatforms[g_uaHints.platform.load(std::memory_order_relaxed)]);
+        }
 
         // --- task 1.3 §B: segnali di preferenza, solo col toggle acceso ---
         // Finora "Non tenere traccia" era SOLO JS (navigator.doNotTrack): nessun
@@ -1525,6 +1542,54 @@ public:
     // autorizzati tacciono (il permesso salvato per sito resta com'e')
     Q_INVOKABLE void setNotificationsEnabled(bool on) { if (g_notifier) g_notifier->enabled = on; }
 
+    // chrome.contextMenus delle estensioni (patch 0317 del motore): il motore tiene
+    // le voci, l'app le disegna nel suo menù. Simboli cercati con dlsym come
+    // rtpush_*: con un motore senza la patch le voci semplicemente non ci sono.
+    Q_INVOKABLE bool extMenusAvailable() const { return menuQuery() && menuClick() && menuFree(); }
+    Q_INVOKABLE QString extMenuQuery(const QString &json) const
+    {
+        if (!extMenusAvailable()) return QStringLiteral("[]");
+        char *r = menuQuery()(json.toUtf8().constData());
+        const QString out = r ? QString::fromUtf8(r) : QStringLiteral("[]");
+        menuFree()(r);
+        return out;
+    }
+    Q_INVOKABLE void extMenuClick(const QString &ext, const QString &key, const QString &json) const
+    {
+        if (extMenusAvailable())
+            menuClick()(ext.toUtf8().constData(), key.toUtf8().constData(), json.toUtf8().constData());
+    }
+    using MenuQueryFn = char *(*)(const char *);
+    using MenuClickFn = void (*)(const char *, const char *, const char *);
+    using MenuFreeFn = void (*)(char *);
+    static MenuQueryFn menuQuery() { static auto f = (MenuQueryFn)dlsym(RTLD_DEFAULT, "rtmenus_query"); return f; }
+    static MenuClickFn menuClick() { static auto f = (MenuClickFn)dlsym(RTLD_DEFAULT, "rtmenus_click"); return f; }
+    static MenuFreeFn menuFree() { static auto f = (MenuFreeFn)dlsym(RTLD_DEFAULT, "rtmenus_free"); return f; }
+
+    // Sec-CH-UA allineati allo user agent in uso (vedi UaHints)
+    Q_INVOKABLE void setUaHints(bool chromium, bool mobile, const QString &platform)
+    {
+        int idx = 1;   // Linux per tutto ciò che non è riconosciuto
+        for (int i = 0; i < int(sizeof(kUaPlatforms) / sizeof(kUaPlatforms[0])); ++i)
+            if (platform == QLatin1String(kUaPlatforms[i] + 1, qsizetype(strlen(kUaPlatforms[i])) - 2)) idx = i;
+        g_uaHints.platform.store(idx, std::memory_order_relaxed);
+        g_uaHints.mobile.store(mobile, std::memory_order_relaxed);
+        g_uaHints.chromium.store(chromium, std::memory_order_relaxed);
+    }
+
+    // Widevine installato dall'utente (5 dic 2026): RooTitanium non lo
+    // contiene, ma il motore è compilato con enable_widevine. Il percorso del
+    // libwidevinecdm.so si salva qui e main() lo passa a Chromium come
+    // --widevine-path al prossimo avvio (i flag si leggono solo all'avvio).
+    Q_INVOKABLE void setStartupWidevinePath(const QString &path)
+    {
+        writeStartupFlag(QStringLiteral("widevine-path"), path.trimmed());
+    }
+    Q_INVOKABLE QString startupWidevinePath() const { return readStartupFlag(QStringLiteral("widevine-path")); }
+    // stato in QUESTO processo: "" | "on:<path>" | "missing:<path>" | "space:<path>"
+    Q_INVOKABLE QString widevineStatus() const { return g_widevineStatus; }
+    static inline QString g_widevineStatus;
+
     Q_INVOKABLE void setPrivacyFlags(bool dnt, bool noReferrer, bool block3pCookies)
     {
         g_privacy.dnt.store(dnt, std::memory_order_relaxed);
@@ -1944,6 +2009,32 @@ int main(int argc, char **argv)
         else
             flags += QStringLiteral(" --enable-features=ThirdPartyStoragePartitioning");
         qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags.toLocal8Bit());
+    }
+
+    // Widevine installato dall'utente: percorso da RT_WIDEVINE_PATH (comodo per
+    // le prove da terminale) o dalle Impostazioni. Si AGGIUNGE ai flag che il
+    // launcher ha composto, senza toccarli. Chromium divide i flag sugli spazi:
+    // un percorso con spazi non si può passare, lo si dice nelle Impostazioni.
+    {
+        QString wv = QString::fromLocal8Bit(qgetenv("RT_WIDEVINE_PATH")).trimmed();
+        if (wv.isEmpty()) wv = NativeHelper::readStartupFlag(QStringLiteral("widevine-path"));
+        if (!wv.isEmpty()) {
+            // una cartella va bene lo stesso: dentro si cerca il .so
+            if (QFileInfo(wv).isDir()) wv = QDir(wv).filePath(QStringLiteral("libwidevinecdm.so"));
+            QByteArray flags = qgetenv("QTWEBENGINE_CHROMIUM_FLAGS");
+            if (wv.contains(QLatin1Char(' '))) {
+                NativeHelper::g_widevineStatus = QStringLiteral("space:") + wv;
+            } else if (!QFileInfo(wv).isFile()) {
+                NativeHelper::g_widevineStatus = QStringLiteral("missing:") + wv;
+            } else {
+                NativeHelper::g_widevineStatus = QStringLiteral("on:") + wv;
+                if (!flags.contains("--widevine-path")) {
+                    flags += " --widevine-path=" + wv.toLocal8Bit();
+                    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", flags);
+                }
+            }
+            qInfo("[rt] Widevine: %s", qPrintable(NativeHelper::g_widevineStatus));
+        }
     }
 
     // Container Maliit (vedi RtMaliitContainer): il server dev'essere gia' in

@@ -1,0 +1,3035 @@
+{
+ "api": {
+  "action": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "action.disable": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.enable": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.getBadgeBackgroundColor": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.getBadgeText": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.getBadgeTextColor": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.getPopup": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.getTitle": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.getUserSettings": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.isEnabled": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.onClicked": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "action.onUserSettingsChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "action.openPopup": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.setBadgeBackgroundColor": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.setBadgeText": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.setBadgeTextColor": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.setIcon": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.setPopup": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "action.setTitle": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "alarms": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "alarms.clear": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "alarms.clearAll": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "alarms.create": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "alarms.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "alarms.getAll": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "alarms.onAlarm": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "app": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": false
+  },
+  "app.InstallState": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": false
+  },
+  "app.InstallState.DISABLED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": false
+  },
+  "app.InstallState.INSTALLED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": false
+  },
+  "app.InstallState.NOT_INSTALLED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": false
+  },
+  "app.RunningState": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": false
+  },
+  "app.RunningState.CANNOT_RUN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": false
+  },
+  "app.RunningState.READY_TO_RUN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": false
+  },
+  "app.RunningState.RUNNING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": false
+  },
+  "app.isInstalled": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": false
+  },
+  "clipboard": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "clipboard.DataItemType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "clipboard.DataItemType.TEXT_HTML": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "clipboard.DataItemType.TEXT_PLAIN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "clipboard.ImageType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "clipboard.ImageType.JPEG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "clipboard.ImageType.PNG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "clipboard.onClipboardDataChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "clipboard.setImageData": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": true
+  },
+  "commands": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "commands.getAll": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": true
+  },
+  "commands.onCommand": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "contextMenus": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "contextMenus.ACTION_MENU_TOP_LEVEL_LIMIT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "contextMenus.ContextType.ACTION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.ALL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.AUDIO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.BROWSER_ACTION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.EDITABLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.FRAME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.IMAGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.LAUNCHER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.LINK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.PAGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.PAGE_ACTION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.SELECTION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ContextType.VIDEO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ItemType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "contextMenus.ItemType.CHECKBOX": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ItemType.NORMAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ItemType.RADIO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.ItemType.SEPARATOR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "contextMenus.create": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "contextMenus.onClicked": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "contextMenus.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "contextMenus.removeAll": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "contextMenus.update": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "csi": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": false
+  },
+  "declarativeNetRequest": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeNetRequest.DYNAMIC_RULESET_ID": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.DomainType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeNetRequest.DomainType.FIRST_PARTY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.DomainType.THIRD_PARTY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.GETMATCHEDRULES_QUOTA_INTERVAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.GUARANTEED_MINIMUM_STATIC_RULES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.HeaderOperation": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeNetRequest.HeaderOperation.APPEND": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.HeaderOperation.REMOVE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.HeaderOperation.SET": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_GETMATCHEDRULES_CALLS_PER_INTERVAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_NUMBER_OF_DYNAMIC_AND_SESSION_RULES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_NUMBER_OF_DYNAMIC_RULES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_NUMBER_OF_ENABLED_STATIC_RULESETS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_NUMBER_OF_REGEX_RULES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_NUMBER_OF_SESSION_RULES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_NUMBER_OF_STATIC_RULESETS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_NUMBER_OF_UNSAFE_DYNAMIC_RULES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.MAX_NUMBER_OF_UNSAFE_SESSION_RULES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.CONNECT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.DELETE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.GET": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.HEAD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.OPTIONS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.OTHER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.PATCH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.POST": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RequestMethod.PUT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.CSP_REPORT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.FONT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.IMAGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.MAIN_FRAME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.MEDIA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.OBJECT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.OTHER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.PING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.SCRIPT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.STYLESHEET": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.SUB_FRAME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.WEBBUNDLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.WEBSOCKET": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.WEBTRANSPORT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.ResourceType.XMLHTTPREQUEST": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RuleActionType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeNetRequest.RuleActionType.ALLOW": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RuleActionType.ALLOW_ALL_REQUESTS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RuleActionType.BLOCK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RuleActionType.MODIFY_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RuleActionType.REDIRECT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.RuleActionType.UPGRADE_SCHEME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.SESSION_RULESET_ID": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.UnsupportedRegexReason": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeNetRequest.UnsupportedRegexReason.MEMORY_LIMIT_EXCEEDED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.UnsupportedRegexReason.SYNTAX_ERROR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeNetRequest.getAvailableStaticRuleCount": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.getDisabledRuleIds": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.getDynamicRules": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.getEnabledRulesets": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.getMatchedRules": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.getSessionRules": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.isRegexSupported": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.onRuleMatchedDebug": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "declarativeNetRequest.setExtensionActionOptions": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.testMatchOutcome": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.updateDynamicRules": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.updateEnabledRulesets": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.updateSessionRules": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeNetRequest.updateStaticRules": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "i18n": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "i18n.detectLanguage": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": true
+  },
+  "i18n.getAcceptLanguages": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "i18n.getMessage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "i18n.getUILanguage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "idle": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "idle.IdleState": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "idle.IdleState.ACTIVE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "idle.IdleState.IDLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "idle.IdleState.LOCKED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "idle.onStateChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "idle.queryState": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "idle.setDetectionInterval": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "loadTimes": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": false
+  },
+  "management": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "management.ExtensionDisabledReason": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "management.ExtensionDisabledReason.PERMISSIONS_INCREASE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionDisabledReason.UNKNOWN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionInstallType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "management.ExtensionInstallType.ADMIN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionInstallType.DEVELOPMENT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionInstallType.NORMAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionInstallType.OTHER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionInstallType.SIDELOAD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "management.ExtensionType.EXTENSION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionType.HOSTED_APP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionType.LEGACY_PACKAGED_APP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionType.LOGIN_SCREEN_EXTENSION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionType.PACKAGED_APP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.ExtensionType.THEME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.LaunchType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "management.LaunchType.OPEN_AS_PINNED_TAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.LaunchType.OPEN_AS_REGULAR_TAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.LaunchType.OPEN_AS_WINDOW": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.LaunchType.OPEN_FULL_SCREEN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "management.createAppShortcut": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.generateAppForLink": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.getAll": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.getPermissionWarningsById": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.getPermissionWarningsByManifest": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.getSelf": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.launchApp": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.onDisabled": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "management.onEnabled": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "management.onInstalled": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "management.onUninstalled": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "management.setEnabled": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.setLaunchType": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.uninstall": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": true
+  },
+  "management.uninstallSelf": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "offscreen": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "offscreen.Reason": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "offscreen.Reason.AUDIO_PLAYBACK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.BATTERY_STATUS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.BLOBS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.CLIPBOARD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.DISPLAY_MEDIA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.DOM_PARSER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.DOM_SCRAPING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.GEOLOCATION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.IFRAME_SCRIPTING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.LOCAL_STORAGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.MATCH_MEDIA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.TESTING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.USER_MEDIA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.WEB_RTC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.Reason.WORKERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "offscreen.closeDocument": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "offscreen.createDocument": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "offscreen.hasDocument": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "permissions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "permissions.contains": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "permissions.getAll": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "permissions.onAdded": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "permissions.onRemoved": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "permissions.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "permissions.request": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "power": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "power.Level": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "power.Level.DISPLAY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "power.Level.SYSTEM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "power.releaseKeepAwake": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "power.requestKeepAwake": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "printerProvider": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "printerProvider.PrintError": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "printerProvider.PrintError.FAILED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "printerProvider.PrintError.INVALID_DATA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "printerProvider.PrintError.INVALID_TICKET": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "printerProvider.PrintError.OK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "printerProvider.onGetCapabilityRequested": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "printerProvider.onGetPrintersRequested": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "printerProvider.onGetUsbPrinterInfoRequested": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "printerProvider.onPrintRequested": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "runtime.ContextType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "runtime.ContextType.BACKGROUND": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.ContextType.DEVELOPER_TOOLS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.ContextType.OFFSCREEN_DOCUMENT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.ContextType.POPUP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.ContextType.SIDE_PANEL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.ContextType.TAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.OnInstalledReason": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "runtime.OnInstalledReason.CHROME_UPDATE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.OnInstalledReason.INSTALL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.OnInstalledReason.SHARED_MODULE_UPDATE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.OnInstalledReason.UPDATE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.OnRestartRequiredReason": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "runtime.OnRestartRequiredReason.APP_UPDATE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.OnRestartRequiredReason.OS_UPDATE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.OnRestartRequiredReason.PERIODIC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformArch": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "runtime.PlatformArch.ARM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformArch.ARM64": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformArch.MIPS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformArch.MIPS64": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformArch.RISCV64": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformArch.X86_32": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformArch.X86_64": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformNaclArch": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "runtime.PlatformNaclArch.ARM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformNaclArch.MIPS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformNaclArch.MIPS64": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformNaclArch.X86_32": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformNaclArch.X86_64": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformOs": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "runtime.PlatformOs.ANDROID": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformOs.CROS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformOs.FUCHSIA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformOs.LINUX": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformOs.MAC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformOs.OPENBSD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.PlatformOs.WIN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.RequestUpdateCheckStatus": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "runtime.RequestUpdateCheckStatus.NO_UPDATE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.RequestUpdateCheckStatus.THROTTLED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.RequestUpdateCheckStatus.UPDATE_AVAILABLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.connect": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.connectNative": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.dynamicId": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.getBackgroundPage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": false
+  },
+  "runtime.getContexts": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.getManifest": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.getPackageDirectoryEntry": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": false
+  },
+  "runtime.getPlatformInfo": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.getURL": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.id": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "runtime.onBrowserUpdateAvailable": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onConnect": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onConnectExternal": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onConnectNative": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onInstalled": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onMessage": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onMessageExternal": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onRestartRequired": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onStartup": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onSuspend": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onSuspendCanceled": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onUpdateAvailable": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onUserScriptConnect": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.onUserScriptMessage": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "runtime.openOptionsPage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.reload": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.requestUpdateCheck": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.restart": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.restartAfterDelay": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.sendMessage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.sendNativeMessage": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": true
+  },
+  "runtime.setUninstallURL": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "scripting": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "scripting.ExecutionWorld": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "scripting.ExecutionWorld.ISOLATED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "scripting.ExecutionWorld.MAIN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "scripting.StyleOrigin": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "scripting.StyleOrigin.AUTHOR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "scripting.StyleOrigin.USER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "scripting.executeScript": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "scripting.getRegisteredContentScripts": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "scripting.insertCSS": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "scripting.registerContentScripts": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "scripting.removeCSS": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "scripting.unregisterContentScripts": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "scripting.updateContentScripts": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "storage.AccessLevel": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "storage.AccessLevel.TRUSTED_AND_UNTRUSTED_CONTEXTS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.AccessLevel.TRUSTED_CONTEXTS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.local": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "storage.local.QUOTA_BYTES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.local.clear": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.local.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.local.getBytesInUse": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.local.getKeys": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.local.onChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "storage.local.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.local.set": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.local.setAccessLevel": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.managed": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "storage.managed.clear": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.managed.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.managed.getBytesInUse": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.managed.getKeys": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.managed.onChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "storage.managed.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.managed.set": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.managed.setAccessLevel": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.onChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "storage.session": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "storage.session.QUOTA_BYTES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.session.clear": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.session.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.session.getBytesInUse": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.session.getKeys": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.session.onChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "storage.session.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.session.set": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.session.setAccessLevel": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.sync": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "storage.sync.MAX_ITEMS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.sync.MAX_SUSTAINED_WRITE_OPERATIONS_PER_MINUTE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.sync.MAX_WRITE_OPERATIONS_PER_HOUR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.sync.MAX_WRITE_OPERATIONS_PER_MINUTE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.sync.QUOTA_BYTES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.sync.QUOTA_BYTES_PER_ITEM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "storage.sync.clear": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.sync.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.sync.getBytesInUse": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.sync.getKeys": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.sync.onChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "storage.sync.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.sync.set": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "storage.sync.setAccessLevel": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.cpu": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.cpu.getInfo": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.display.ActiveState": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.display.ActiveState.ACTIVE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.ActiveState.INACTIVE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.LayoutPosition": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.display.LayoutPosition.BOTTOM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.LayoutPosition.LEFT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.LayoutPosition.RIGHT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.LayoutPosition.TOP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.MirrorMode": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.display.MirrorMode.MIXED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.MirrorMode.NORMAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.MirrorMode.OFF": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.display.clearTouchCalibration": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.completeCustomTouchCalibration": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.enableUnifiedDesktop": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.getDisplayLayout": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.getInfo": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.onDisplayChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "system.display.overscanCalibrationAdjust": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.overscanCalibrationComplete": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.overscanCalibrationReset": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.overscanCalibrationStart": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.setDisplayLayout": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.setDisplayProperties": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.setMirrorMode": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.showNativeTouchCalibration": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.display.startCustomTouchCalibration": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.memory": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.memory.getInfo": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.storage": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.storage.EjectDeviceResultCode": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.storage.EjectDeviceResultCode.FAILURE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.storage.EjectDeviceResultCode.IN_USE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.storage.EjectDeviceResultCode.NO_SUCH_DEVICE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.storage.EjectDeviceResultCode.SUCCESS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.storage.StorageUnitType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "system.storage.StorageUnitType.FIXED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.storage.StorageUnitType.REMOVABLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.storage.StorageUnitType.UNKNOWN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "system.storage.ejectDevice": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.storage.getInfo": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "system.storage.onAttached": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "system.storage.onDetached": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "tabs.MutedInfoReason": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "tabs.MutedInfoReason.CAPTURE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.MutedInfoReason.EXTENSION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.MutedInfoReason.USER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.TAB_ID_NONE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.TabStatus": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "tabs.TabStatus.COMPLETE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.TabStatus.LOADING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.TabStatus.UNLOADED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.WindowType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "tabs.WindowType.APP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.WindowType.DEVTOOLS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.WindowType.NORMAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.WindowType.PANEL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.WindowType.POPUP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.connect": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.create": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.onActivated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs.onCreated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs.onRemoved": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs.onReplaced": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs.onUpdated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs.query": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.reload": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.sendMessage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.update": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "webNavigation": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webNavigation.TransitionQualifier": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webNavigation.TransitionQualifier.CLIENT_REDIRECT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionQualifier.FORWARD_BACK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionQualifier.FROM_ADDRESS_BAR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionQualifier.SERVER_REDIRECT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webNavigation.TransitionType.AUTO_BOOKMARK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.AUTO_SUBFRAME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.FORM_SUBMIT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.GENERATED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.KEYWORD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.KEYWORD_GENERATED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.LINK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.MANUAL_SUBFRAME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.RELOAD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.START_PAGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.TransitionType.TYPED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webNavigation.getAllFrames": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "webNavigation.getFrame": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": true
+  },
+  "webNavigation.onBeforeNavigate": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webNavigation.onCommitted": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webNavigation.onCompleted": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webNavigation.onCreatedNavigationTarget": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webNavigation.onDOMContentLoaded": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webNavigation.onErrorOccurred": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webNavigation.onHistoryStateUpdated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webNavigation.onReferenceFragmentUpdated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webNavigation.onTabReplaced": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.IgnoredActionType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.IgnoredActionType.AUTH_CREDENTIALS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.IgnoredActionType.REDIRECT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.IgnoredActionType.REQUEST_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.IgnoredActionType.RESPONSE_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.MAX_HANDLER_BEHAVIOR_CHANGED_CALLS_PER_10_MINUTES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnAuthRequiredOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnAuthRequiredOptions.ASYNC_BLOCKING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnAuthRequiredOptions.BLOCKING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnAuthRequiredOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnAuthRequiredOptions.RESPONSE_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnBeforeRedirectOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnBeforeRedirectOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnBeforeRedirectOptions.RESPONSE_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnBeforeRequestOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnBeforeRequestOptions.BLOCKING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnBeforeRequestOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnBeforeRequestOptions.REQUEST_BODY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnBeforeSendHeadersOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnBeforeSendHeadersOptions.BLOCKING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnBeforeSendHeadersOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnBeforeSendHeadersOptions.REQUEST_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnCompletedOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnCompletedOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnCompletedOptions.RESPONSE_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnErrorOccurredOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnErrorOccurredOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnHeadersReceivedOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnHeadersReceivedOptions.BLOCKING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnHeadersReceivedOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnHeadersReceivedOptions.RESPONSE_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnResponseStartedOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnResponseStartedOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnResponseStartedOptions.RESPONSE_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnSendHeadersOptions": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.OnSendHeadersOptions.EXTRA_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.OnSendHeadersOptions.REQUEST_HEADERS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "webRequest.ResourceType.CSP_REPORT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.FONT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.IMAGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.MAIN_FRAME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.MEDIA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.OBJECT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.OTHER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.PING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.SCRIPT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.STYLESHEET": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.SUB_FRAME": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.WEBBUNDLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.WEBSOCKET": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.ResourceType.XMLHTTPREQUEST": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "webRequest.handlerBehaviorChanged": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "webRequest.onActionIgnored": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onAuthRequired": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onBeforeRedirect": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onBeforeRequest": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onBeforeSendHeaders": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onCompleted": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onErrorOccurred": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onHeadersReceived": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onResponseStarted": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "webRequest.onSendHeaders": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "windows": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "windows.CreateType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "windows.CreateType.NORMAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.CreateType.PANEL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.CreateType.POPUP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WINDOW_ID_CURRENT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WINDOW_ID_NONE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowState": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "windows.WindowState.FULLSCREEN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowState.LOCKED_FULLSCREEN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowState.MAXIMIZED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowState.MINIMIZED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowState.NORMAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "windows.WindowType.APP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowType.DEVTOOLS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowType.NORMAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowType.PANEL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.WindowType.POPUP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "windows.create": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "windows.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "windows.getAll": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "windows.getCurrent": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "windows.getLastFocused": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "windows.onBoundsChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "windows.onCreated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "windows.onFocusChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "windows.onRemoved": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "windows.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "windows.update": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  }
+ },
+ "implementate_non_esposte": [
+  "app.currentWindowInternal.clearAttention",
+  "app.currentWindowInternal.drawAttention",
+  "app.currentWindowInternal.fullscreen",
+  "app.currentWindowInternal.hide",
+  "app.currentWindowInternal.maximize",
+  "app.currentWindowInternal.minimize",
+  "app.currentWindowInternal.restore",
+  "app.currentWindowInternal.setActivateOnPointer",
+  "app.currentWindowInternal.setAlwaysOnTop",
+  "app.currentWindowInternal.setBounds",
+  "app.currentWindowInternal.setIcon",
+  "app.currentWindowInternal.setShape",
+  "app.currentWindowInternal.setSizeConstraints",
+  "app.currentWindowInternal.setVisibleOnAllWorkspaces",
+  "app.currentWindowInternal.show",
+  "app.window.create",
+  "audio.getMute",
+  "audio.setActiveDevices",
+  "audio.setMute",
+  "audio.setProperties",
+  "dns.resolve",
+  "enterprise.hardwarePlatform.getHardwarePlatformInfo",
+  "events.getRules",
+  "events.removeRules",
+  "fileSystem.chooseEntry",
+  "fileSystem.getDisplayPath",
+  "fileSystem.getVolumeList",
+  "fileSystem.isRestorable",
+  "fileSystem.isWritableEntry",
+  "fileSystem.requestFileSystem",
+  "fileSystem.restoreEntry",
+  "fileSystem.retainEntry",
+  "hid.connect",
+  "hid.disconnect",
+  "hid.getDevices",
+  "hid.receiveFeatureReport",
+  "hid.send",
+  "hid.sendFeatureReport",
+  "idle.getAutoLockDelay",
+  "management.installReplacementWebApp",
+  "serial.clearBreak",
+  "serial.connect",
+  "serial.disconnect",
+  "serial.flush",
+  "serial.getConnections",
+  "serial.getControlSignals",
+  "serial.getInfo",
+  "serial.send",
+  "serial.setBreak",
+  "serial.setControlSignals",
+  "serial.setPaused",
+  "serial.update",
+  "socket.accept",
+  "socket.bind",
+  "socket.connect",
+  "socket.destroy",
+  "socket.disconnect",
+  "socket.getInfo",
+  "socket.getJoinedGroups",
+  "socket.getNetworkList",
+  "socket.joinGroup",
+  "socket.leaveGroup",
+  "socket.listen",
+  "socket.read",
+  "socket.recvFrom",
+  "socket.secure",
+  "socket.sendTo",
+  "socket.setKeepAlive",
+  "socket.setMulticastLoopbackMode",
+  "socket.setMulticastTimeToLive",
+  "socket.setNoDelay",
+  "socket.write",
+  "sockets.tcp.close",
+  "sockets.tcp.connect",
+  "sockets.tcp.disconnect",
+  "sockets.tcp.getInfo",
+  "sockets.tcp.getSockets",
+  "sockets.tcp.secure",
+  "sockets.tcp.send",
+  "sockets.tcp.setKeepAlive",
+  "sockets.tcp.setNoDelay",
+  "sockets.tcp.setPaused",
+  "sockets.tcp.update",
+  "sockets.tcpServer.close",
+  "sockets.tcpServer.disconnect",
+  "sockets.tcpServer.getInfo",
+  "sockets.tcpServer.getSockets",
+  "sockets.tcpServer.listen",
+  "sockets.tcpServer.setPaused",
+  "sockets.tcpServer.update",
+  "sockets.udp.bind",
+  "sockets.udp.close",
+  "sockets.udp.getInfo",
+  "sockets.udp.getJoinedGroups",
+  "sockets.udp.getSockets",
+  "sockets.udp.joinGroup",
+  "sockets.udp.leaveGroup",
+  "sockets.udp.send",
+  "sockets.udp.setBroadcast",
+  "sockets.udp.setMulticastLoopbackMode",
+  "sockets.udp.setMulticastTimeToLive",
+  "sockets.udp.setPaused",
+  "sockets.udp.update",
+  "storage.clear",
+  "storage.getBytesInUse",
+  "storage.getKeys",
+  "storage.remove",
+  "storage.set",
+  "storage.setAccessLevel",
+  "system.network.getNetworkInterfaces",
+  "system.storage.getAvailableCapacity",
+  "test.getConfig",
+  "test.log",
+  "test.notifyFail",
+  "test.openFileUrl",
+  "test.sendMessage",
+  "test.sendScriptResult",
+  "test.waitForRoundTrip",
+  "usb.bulkTransfer",
+  "usb.claimInterface",
+  "usb.closeDevice",
+  "usb.controlTransfer",
+  "usb.getConfiguration",
+  "usb.getConfigurations",
+  "usb.getDevices",
+  "usb.getUserSelectedDevices",
+  "usb.interruptTransfer",
+  "usb.isochronousTransfer",
+  "usb.listInterfaces",
+  "usb.openDevice",
+  "usb.releaseInterface",
+  "usb.requestAccess",
+  "usb.resetDevice",
+  "usb.setConfiguration",
+  "usb.setInterfaceAlternateSetting",
+  "userScripts.configureWorld",
+  "userScripts.execute",
+  "userScripts.getScripts",
+  "userScripts.getWorldConfigurations",
+  "userScripts.register",
+  "userScripts.resetWorldConfiguration",
+  "userScripts.unregister",
+  "userScripts.update"
+ ],
+ "n_implementate": 345
+}

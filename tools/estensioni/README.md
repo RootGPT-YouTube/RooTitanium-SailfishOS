@@ -1,0 +1,41 @@
+# Perché un'estensione di Chrome non funziona in RooTitanium?
+
+Strumenti per capirlo, anche per estensioni future. La causa è quasi sempre una sola:
+**l'estensione usa un'API di Chrome che il motore (QtWebEngine 6.140 + patch 0313-0316)
+non ha**. Nel service worker `chrome.X` è `undefined`; se l'estensione registra un evento
+all'avvio (`chrome.X.onY.addListener(...)` in cima al file) lancia
+`TypeError: Cannot read properties of undefined (reading 'onY')`, e da lì il worker non
+fa più nulla. L'estensione sembra accesa ma è inerte.
+
+Altre cause, più rare:
+- **Manifest V2**: il motore carica solo MV3 (`extension_loader.cpp`).
+- **Funzione esposta ma non implementata**: c'è in JS, ma fallisce alla chiamata.
+- **Chiavi del manifest senza interfaccia** in RooTitanium (`options_ui`, `side_panel`…).
+
+## Strumenti
+
+| file | cosa fa |
+|---|---|
+| `analizza.py` | **analisi statica** (senza telefono): `analizza.py <ID Web Store|.crx|.zip|cartella>`. Legge manifest e codice (anche impacchettato con webpack: riconosce gli accessi indiretti `x.y.contextMenus.create`) e incrocia con la mappa del motore. `GRAVE` = evento di un'API assente registrato all'avvio → estensione rotta. |
+| `classifica.py` | molte estensioni insieme → quali API mancanti ne rompono di più (per scegliere cosa portare nel motore). |
+| `verifica.py` | **verifica dal vivo** sul telefono: installa, riavvia ogni estensione con DevTools agganciato prima che parta e riporta eccezioni, `console.error` e se il worker è vivo. `--pulisci` toglie tutto. |
+| `sonda/` | estensione con quasi tutti i permessi che elenca le API esposte (`dump.js`). |
+| `sonda_dump.py` | legge il dump della sonda via DevTools → `api-esposte.json`. |
+| `mappa_api.py` | incrocia `api-esposte.json` con le funzioni registrate nel build → `api-motore.json` (la mappa usata da `analizza.py`). |
+| `namespace-chrome.json`, `membri-chrome.json` | namespace e membri delle API di Chrome, dagli schemi dei sorgenti di Chromium (filtrano il rumore). |
+
+## Rigenerare la mappa (dopo una patch che aggiunge API al motore)
+
+1. Copiare `sonda/` in `~/.rootitanium/Extensions/rt-sonda-api` sul telefono ad app chiusa e
+   aggiungere `pkcloohhfpnnnhkaibijpkbbhhmmdila` alla kv `ext_on` (oppure installarla dal foglio
+   Estensioni come cartella/zip).
+2. App lanciata con `QTWEBENGINE_REMOTE_DEBUGGING=9222`, tunnel `ssh -N -L 9222:localhost:9222`.
+3. `sonda_dump.py api-esposte.json`
+4. `mappa_api.py <build>/src/core/Release/aarch64/gen <sorgenti chromium> api-esposte.json > api-motore.json`
+
+## Stato al 5 dicembre 2026 (17 estensioni diffuse)
+
+Rotte all'avvio 11 su 17. API mancanti che ne rompono di più: **contextMenus** (9),
+**webNavigation** (8), poi downloads, notifications, alcuni membri di tabs (2 ciascuna).
+Verificate dal vivo: Malwarebytes (contextMenus/downloads), Privacy Badger e Ghostery
+(webNavigation) → stesso errore previsto dall'analisi statica.

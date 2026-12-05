@@ -1,0 +1,85 @@
+--- a/src/3rdparty/chromium/extensions/browser/script_injection_tracker.cc
++++ b/src/3rdparty/chromium/extensions/browser/script_injection_tracker.cc
+@@ -38,6 +38,7 @@
+ #include "net/base/net_errors.h"
+ #include "services/metrics/public/cpp/metrics_utils.h"
+ #include "services/metrics/public/cpp/ukm_builders.h"
++#include "url/url_constants.h"
+ 
+ #if BUILDFLAG(ENABLE_GUEST_VIEW)
+ #include "components/guest_view/browser/guest_view_base.h"
+@@ -195,6 +196,24 @@
+   return scripts;
+ }
+ 
++// RooTitanium (patch 0316): URL del documento che il RENDERER userà per
++// abbinare i content script. Con LoadDataWithBaseURL (QtWebEngine loadHtml:
++// pagine interne di RooTitanium come https://settings.local/) la navigazione
++// porta un URL data:, ma il documento nasce con l'URL base e il renderer
++// inietta i content script che corrispondono a QUELLO. Se il tracker guarda
++// l'URL data: non prevede l'iniezione, e al primo messaggio del content
++// script (Proton Pass) il renderer viene ucciso per «bad IPC message, reason
++// 16» (EMF_INVALID_EXTENSION_ID_FOR_CONTENT_SCRIPT). 5 dic 2026.
++const GURL& UrlForScriptMatching(content::NavigationHandle* navigation) {
++  const GURL& url = navigation->GetURL();
++  if (url.SchemeIs(url::kDataScheme)) {
++    const GURL& base = navigation->GetBaseURLForDataURL();
++    if (base.is_valid() && !base.is_empty())
++      return base;
++  }
++  return url;
++}
++
+ // This function approximates ScriptContext::GetEffectiveDocumentURLForInjection
+ // from the renderer side.
+ GURL GetEffectiveDocumentURL(
+@@ -706,7 +725,7 @@
+   TRACE_EVENT("extensions", "ScriptInjectionTracker::ReadyToCommitNavigation",
+               ChromeTrackEvent::kRenderProcessHost, process);
+ 
+-  const GURL& url = navigation->GetURL();
++  const GURL& url = UrlForScriptMatching(navigation);
+   const ExtensionRegistry* registry =
+       ExtensionRegistry::Get(process.GetBrowserContext());
+   DCHECK(registry);  // This method shouldn't be called during shutdown.
+@@ -770,7 +789,7 @@
+   TRACE_EVENT("extensions", "ScriptInjectionTracker::DidFinishNavigation",
+               ChromeTrackEvent::kRenderProcessHost, process);
+ 
+-  const GURL& url = navigation->GetURL();
++  const GURL& url = UrlForScriptMatching(navigation);
+   const ExtensionRegistry* registry =
+       ExtensionRegistry::Get(process.GetBrowserContext());
+   DCHECK(registry);  // This method shouldn't be called during shutdown.
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
+@@ -49,10 +49,29 @@
+     }
+   }
+   if (chiesti.origins) {
++    // accesso ai file = un pattern concesso copre file:// (Qt non ha la
++    // preferenza «consenti accesso agli URL dei file» di Chrome)
++    bool accesso_file = false;
++    for (const URLPattern& p : attivi.effective_hosts())
++      if (p.valid_schemes() & URLPattern::SCHEME_FILE)
++        accesso_file = true;
+     for (const std::string& origine : *chiesti.origins) {
+       URLPattern pattern(Extension::kValidHostPermissionSchemes);
+       if (pattern.Parse(origine) != URLPattern::ParseResult::kSuccess)
+         return false;
++      // Come UnpackOriginPermissions di Chrome (permissions_api_helpers.cc):
++      // <all_urls> e "*://" non comprendono chrome:// e, senza accesso ai
++      // file, file://. Senza questo filtro il pattern richiesto aveva schemi
++      // in più di quello concesso e request({origins:['<all_urls>']})
++      // rispondeva false anche a permesso già attivo: uBO Lite tornava da
++      // solo alla modalità «Base» (5 dic 2026).
++      int schemi = pattern.valid_schemes();
++      if (pattern.scheme() != "chrome")
++        schemi &= ~URLPattern::SCHEME_CHROMEUI;
++      if (!accesso_file && pattern.scheme() != "file")
++        schemi &= ~URLPattern::SCHEME_FILE;
++      if (schemi != pattern.valid_schemes())
++        pattern.SetValidSchemes(schemi);
+       if (!attivi.effective_hosts().ContainsPattern(pattern))
+         return false;
+     }

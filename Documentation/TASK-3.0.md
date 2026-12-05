@@ -266,3 +266,66 @@ registrate da sole da `function_registration`) + `source_set` e dep in quel BUIL
   scelto dal selettore (`crxToZip`). Nel foglio: Apri il Chrome Web Store (in Versione
   desktop), Installa da un link del Web Store, Aggiungi da un file (.zip o .crx). L'ID
   dell'estensione installata è generato da Qt dal percorso, non è quello del Web Store.
+
+## 5 dic 2026 — patch 0316: permessi di uBO Lite e Proton Pass sulle pagine interne
+
+Due segnalazioni dell'utente, riprodotte sul POCO via CDP e corrette nel motore
+(`patches-6.140/0316-rootitanium-estensioni-permessi-pagine-interne.patch`).
+
+1. **uBO Lite: la modalità di filtraggio non cambia.** «Ottimale»/«Completa» (dashboard)
+   e il cursore per sito (popup) chiedono `permissions.request({origins:[...]})`. La nostra
+   `Contiene()` (0314) leggeva il pattern con tutti gli schemi di
+   `kValidHostPermissionSchemes`, `chrome://` e `file://` compresi, mentre `<all_urls>`
+   concesso non li ha → `false` anche a permesso attivo, e uBO Lite tornava a «Base».
+   Ora si filtrano gli schemi come `UnpackOriginPermissions` di Chrome. Restano senza
+   finestra di consenso le richieste di permessi davvero NON concessi (rispondono false).
+2. **Proton Pass: Impostazioni non si aprono.** «Terminating extension renderer for bad
+   IPC message, reason 16» (`EMF_INVALID_EXTENSION_ID_FOR_CONTENT_SCRIPT`). Le pagine
+   interne nascono da `loadHtml` = URL `data:` con base `https://settings.local/`: il
+   renderer inietta i content script che combaciano con la BASE, lo
+   `ScriptInjectionTracker` guardava l'URL `data:` e non se li aspettava; al primo
+   messaggio di Proton Pass il renderer veniva ucciso (2 volte, poi la ricarica si arrende).
+   Ora il tracker usa `GetBaseURLForDataURL()` per le navigazioni `data:`.
+
+Collaudo POCO (solo aarch64, libQt6WebEngineCore sostituita a mano): Impostazioni aperte e
+reattive con Proton Pass acceso (content script di Proton e uBOL presenti, 0 bad IPC);
+`request(<all_urls>)` e `request(*://*.example.com/*)` = true, «Ottimale» resta dopo la
+ricarica; blocco intatto (Criteo, Taboola, Facebook bloccati; gpt.js reindirizzato).
+
+## 5 dic 2026 — perché le estensioni non partono: strumenti in `tools/estensioni/`
+
+Segnalazione utente: Malwarebytes, Privacy Badger, Ghostery non funzionano. Cercato il
+pattern generale e costruito uno strumento riutilizzabile (vedi `tools/estensioni/README.md`):
+sonda delle API esposte + mappa delle implementazioni + analisi statica + verifica dal vivo.
+Causa comune: API assenti nel motore, con un evento registrato all'avvio del service worker.
+Verificato dal vivo sul POCO: Malwarebytes `addListener` su `undefined` (contextMenus/
+downloads), Privacy Badger e Ghostery `webNavigation` undefined (Ghostery: worker morto).
+Su 17 estensioni diffuse ne partono 6; `contextMenus` (9) e `webNavigation` (8) sono le due
+API che sbloccherebbero di più. Lacune trovate anche in `tabs`: `remove`, `captureVisibleTab`,
+`onReplaced`, `getCurrent`, `detectLanguage`.
+
+## 5 dic 2026 — patch 0317: webNavigation, contextMenus, storage.sync
+
+Dalla classifica di `tools/estensioni/` (contextMenus 9, webNavigation 8 estensioni rotte).
+- `webNavigation`: `chrome/browser/extensions/api/web_navigation` copiato in
+  `qtwebengine/browser/extensions/api/web_navigation`, ID schede da `tab_registry`, router senza
+  TabStripModel (onCreatedNavigationTarget al giro successivo), osservatore creato in
+  `ExtensionWebContentsObserverQt::CreateForWebContents` che ignora le pagine nascoste delle
+  estensioni; `WebNavigationAPI` registrato in browser_main_parts e creato in profile_qt.
+- `contextMenus`: implementazione nostra (`context_menus_api.cc`): create/update/remove/removeAll
+  con gli errori di Chrome, voci su disco (`~/.rootitanium/Extension Menus/<id>.json`, le MV3 le
+  creano solo in onInstalled), menù disegnato dall'app: `rtmenus_query(json)` → voci adatte
+  (contesti page/link/image/video/audio/selection/editable, documentUrlPatterns,
+  targetUrlPatterns, %s) e `rtmenus_click` → `contextMenus.onClicked` (+ evento interno degli
+  onclick MV2), checkbox/radio aggiornati. In test.qml: voci in fondo al menù della pressione
+  lunga e, per la selezione touch, dopo aver chiesto il testo alla pagina.
+- `storage.sync`: `LocalValueStoreCache` con namespace SYNC (quote di sync) registrata da
+  `ExtensionsAPIClientQt::AddAdditionalValueStoreCaches`.
+- `tabs.onReplaced` nello schema (mai inviato: lo scarto tiene l'ID).
+
+Collaudo POCO (aarch64): eventi webNavigation in ordine con tabId/frameId, getAllFrames ok;
+contextMenus create/duplicato/senza id come Chrome, file salvati (anche Ghostery e Malwarebytes
+creano le loro voci); verifica dal vivo: Malwarebytes, Privacy Badger, Ghostery, Dark Reader,
+Bitwarden col service worker vivo (prima 3 morte). Classifica statica 17 estensioni: 12 partono
+(prima 6). Resta da provare A MANO il menù della pressione lunga. Mancano ancora: downloads,
+notifications, extension, declarativeContent, omnibox.
