@@ -1764,6 +1764,18 @@ Window {
                 toast.show(ua.length ? win.t("User agent personalizzato salvato: vale dalle pagine caricate adesso", "Custom user agent saved: it applies to pages loaded from now on")
                                      : win.t("User agent: torna il predefinito", "User agent: back to the default"))
             }
+            else if (u === "https://settings.local/pickwv") {
+                // selettore di file dell'app: dalla home, cartelle nascoste
+                // visibili (Widevine si mette spesso in ~/.local), solo .so
+                win.openFilePickerFor(function(url) {
+                    if (!url) return
+                    var path = decodeURIComponent(("" + url).replace(/^file:\/\//, ""))
+                    if (typeof rtNative !== "undefined") rtNative.setStartupWidevinePath(path)
+                    toast.show(win.t("Percorso di Widevine salvato: vale dal prossimo avvio dell'app", "Widevine path saved: it takes effect next time the app starts"))
+                    win.loadInternal(view, "settings", win.settingsHtml(), "https://settings.local/")
+                }, { start: "file:///home/defaultuser", hidden: true, filters: ["*.so", "*.so.*"] })
+                return
+            }
             else if (mSWv) {
                 var wv = formDec(mSWv[1]).trim()
                 if (typeof rtNative !== "undefined") rtNative.setStartupWidevinePath(wv)
@@ -2188,6 +2200,8 @@ Window {
         fileReq = req
         filePicker.multi = (req.mode === FileDialogRequest.FileModeOpenMultiple)
         filePicker.chosen = []
+        fileModel.showHidden = false
+        fileModel.nameFilters = []
         // rileggi le memorie esterne: se la cartella non esisteva quando il modello è
         // nato, una scheda inserita dopo non genererebbe nessun avviso
         sdModel.folder = "file:///run/media"
@@ -2200,14 +2214,19 @@ Window {
     // RooTitanium 3.0: lo stesso selettore anche per l'app (es. «Aggiungi estensione»):
     // fileCb riceve l'URL file:// scelto, oppure "" se annullato
     property var fileCb: null
-    function openFilePickerFor(cb) {
+    // opts (facoltativo): { start: cartella iniziale, hidden: mostra le cartelle
+    // nascoste, filters: nameFilters dei file } — usato da «Sfoglia…» di Widevine
+    function openFilePickerFor(cb, opts) {
+        opts = opts || {}
         fileReq = null
         fileCb = cb
         filePicker.multi = false
         filePicker.chosen = []
         sdModel.folder = "file:///run/media"
         sdModel.folder = sdModel.base
-        fileModel.folder = "file:///home/defaultuser/Downloads"
+        fileModel.showHidden = opts.hidden === true
+        fileModel.nameFilters = opts.filters || []
+        fileModel.folder = opts.start || "file:///home/defaultuser/Downloads"
         filePicker.open = true
     }
     function filePickerPick(url) {
@@ -3274,7 +3293,7 @@ ${body}
               + '<span class="st">' + win.t("Pulisci dati navigazione", "Clear browsing data") + '</span>'
               + '<span class="sd">' + win.t("Cronologia, elenco download e cache", "History, download list and cache") + '</span></span></a>'
         return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>${win.t("Impostazioni", "Settings")}</title><style>${win.themeVars()}
-*{box-sizing:border-box} body{background:var(--bg);color:var(--fg);font-family:sans-serif;margin:0;padding:22px}
+*{box-sizing:border-box} body{background:var(--bg);color:var(--fg);font-family:sans-serif;margin:0;padding:22px 22px 60vh}
 h1{font-size:20px;font-weight:600;margin:6px 0 4px}
 h2{font-size:13px;color:var(--muted);font-weight:600;margin:26px 0 4px;text-transform:uppercase;letter-spacing:.6px}
 .srow{display:flex;align-items:center;gap:14px;padding:13px 2px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--fg)}
@@ -3364,8 +3383,19 @@ ${uaRows}
 <input name="p" value="${htmlEsc(wvSaved)}" placeholder="/…/libwidevinecdm.so" inputmode="url" autocapitalize="off" autocorrect="off">
 <button>${win.t("Salva", "Save")}</button>
 </form>
+<a class="srow" href="https://settings.local/pickwv"><span class="sbody"><span class="st">${win.t("Sfoglia…", "Browse…")}</span><span class="sd">${win.t("Scegli il file libwidevinecdm.so dalla memoria del telefono", "Pick the libwidevinecdm.so file from the phone storage")}</span></span><span class="chev">›</span></a>
 <h2>${win.t("Informazioni", "About")}</h2>
 <a class="srow" href="https://about.local/"><span class="sbody"><span class="st">${win.t("Informazioni su RooTitanium", "About RooTitanium")}</span><span class="sd">${win.t("Versione, crediti e licenza", "Version, credits and license")}</span></span><span class="chev">›</span></a>
+<script>
+// La tastiera copre la parte bassa dello schermo e la vista non si accorcia:
+// la casella che prende il fuoco va portata a metà schermo (il padding-bottom
+// di 60vh del body dà lo spazio per scorrere anche le ultime caselle).
+// Due tentativi: la tastiera impiega un attimo ad aprirsi.
+document.addEventListener("focusin", function(e) {
+  if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  [350, 900].forEach(function(t) { setTimeout(function() { e.target.scrollIntoView({ block: "center" }) }, t) });
+});
+</script>
 </body></html>`
     }
 

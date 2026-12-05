@@ -18,7 +18,7 @@
 
 Name:       harbour-rootitanium
 Version:    3.2
-Release:    1
+Release:    2
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,12 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sat Dec 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.2-2
+- Settings: the on-screen keyboard no longer covers the text field you are
+  typing in (the field moves above the keyboard)
+- Widevine: new "Browse..." button to pick libwidevinecdm.so from the phone
+  storage, hidden folders included, instead of typing the path
+
 * Sat Dec 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.2-1
 - Many more Chrome extensions now start and work: Malwarebytes Browser Guard,
   Privacy Badger, Ghostery, Dark Reader and Bitwarden were tested on the phone.
