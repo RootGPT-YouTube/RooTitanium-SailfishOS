@@ -124,9 +124,28 @@ it lean.
 - Distribution: **linked** against the on-device system libraries; not bundled
 - Source: https://github.com/libhybris/libhybris
 
+## Widevine (not included)
+
+RooTitanium does **not** include, distribute or download the Widevine Content
+Decryption Module (`libwidevinecdm.so`), and this repository does not link to
+copies of it. The engine is built with Widevine support enabled, so a user who
+has obtained the module on their own can point RooTitanium to it (Settings ›
+Widevine, or the `RT_WIDEVINE_PATH` environment variable); RooTitanium then
+passes its path to the engine (`--widevine-path`).
+
+**Additional permission (GPL-3.0 section 7).** As the copyright holder of the
+RooTitanium application code, the author grants the additional permission to
+run RooTitanium together with a Content Decryption Module that the user has
+obtained and installed on their own device, and to load it at run time, even
+though that module is not free software. This permission covers RooTitanium's
+own code only; it does not cover the third-party components listed above,
+whose licenses are unaffected, and it does not grant any right to the module
+itself. Whoever installs the module is responsible for complying with its
+license terms.
+
 ## Trademarks
 
-"Chromium" and "Google Chrome" are trademarks of Google LLC. RooTitanium is an
+"Chromium", "Google Chrome" and "Widevine" are trademarks of Google LLC. RooTitanium is an
 independent project, **not affiliated with, sponsored by or endorsed by** Google
 LLC; those names are used solely for identification (e.g. of the underlying engine
 and of the Client-Hints user-agent the browser presents to sites). "Qt" is a
