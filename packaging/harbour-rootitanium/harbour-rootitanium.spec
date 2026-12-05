@@ -17,8 +17,8 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.0
-Release:    3
+Version:    3.2
+Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,25 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sat Dec 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.2-1
+- Many more Chrome extensions now start and work: Malwarebytes Browser Guard,
+  Privacy Badger, Ghostery, Dark Reader and Bitwarden were tested on the phone.
+  The engine adds the webNavigation and contextMenus APIs, storage.sync (kept
+  on the phone) and the tabs.onReplaced event
+- Extension items appear in the long-press menu (links, images, pages) and in
+  the text selection menu, grouped under the extension name
+- uBlock Origin Lite can now switch to the Optimal and Complete filtering
+  modes (the permission request always answered "no")
+- With Proton Pass enabled the Settings page opens again (the engine closed it
+  by mistake)
+- New "User agent" setting: Default (Android), Sailfish OS or a custom string.
+  Some sites stop sending you to their Play Store app with a desktop one
+- New "Widevine (DRM)" setting: if you installed libwidevinecdm.so yourself,
+  enter its path and RooTitanium loads it at the next start. RooTitanium does
+  not include Widevine
+- Chromium flags set by the user in QTWEBENGINE_CHROMIUM_FLAGS are now added
+  to the built-in ones instead of replacing them
+
 * Tue Dec 01 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.0-3
 - Fix a page crash when an extension sends a form while the page is still
   loading (Yahoo consent page with the uBlock Origin Lite cookie filter):
