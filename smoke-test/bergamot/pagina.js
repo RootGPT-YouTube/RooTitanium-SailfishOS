@@ -150,7 +150,25 @@ function lib() {
             if (c.tagName === 'IMG') figli.push(o);            // segnaposto: l'originale intatto
             else { ricostruisci(o, c, usati); figli.push(o); }
         }
-        orig.replaceChildren.apply(orig, figli);
+        riconcilia(orig, figli);
+    }
+    // Mette i figli di «el» nell'ordine di «figli» SENZA staccare quelli che restano dove
+    // sono. replaceChildren staccava e riattaccava tutto: un elemento personalizzato
+    // (react-partial di GitHub) ripartiva da zero e ridisegnava il testo originale, un
+    // iframe si ricaricava, un video si fermava. Qui si tolgono solo i nodi che spariscono
+    // (i vecchi testi) e si inseriscono i nuovi; un elemento si sposta solo se il motore
+    // ne ha cambiato l'ordine.
+    function riconcilia(el, figli) {
+        var tieni = new Set(figli);
+        Array.prototype.slice.call(el.childNodes).forEach(function (c) {
+            if (!tieni.has(c)) el.removeChild(c);
+        });
+        var rif = el.firstChild;
+        for (var i = 0; i < figli.length; i++) {
+            var f = figli[i];
+            if (f === rif) { rif = rif.nextSibling; continue; }
+            el.insertBefore(f, rif);
+        }
     }
     function ricostruisciIn(el, tr) {
         for (var c = tr.firstChild; c; c = c.nextSibling)
@@ -226,7 +244,7 @@ function lib() {
         },
         protetti: function () { return JSON.stringify(S.sent); },   // per il collaudo
         restore: function () {
-            S.saved.forEach(function (figli, el) { try { el.replaceChildren.apply(el, figli); } catch (e) {} });
+            S.saved.forEach(function (figli, el) { try { riconcilia(el, figli); } catch (e) {} });
             S.saved = new Map();
         }
     };
