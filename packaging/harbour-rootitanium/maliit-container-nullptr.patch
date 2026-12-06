@@ -1,0 +1,16 @@
+diff --git a/input-context/minputcontext.h b/input-context/minputcontext.h
+index 89106c7..da272b7 100644
+--- a/input-context/minputcontext.h
++++ b/input-context/minputcontext.h
+@@ -156,7 +156,10 @@ private:
+     QLocale inputLocale;
+     bool currentFocusAcceptsInput;
+ 
+-    QDBusInterface *containerConnectionInterface; // connection to Flatpak container
++    // Initialised: it was assigned only when FLATPAK_MALIIT_CONTAINER_DBUS is set;
++    // otherwise it held garbage and updateInputMethodArea() called ->isValid() on it
++    // (SIGSEGV on armv7hl when a text field is touched).
++    QDBusInterface *containerConnectionInterface = nullptr; // connection to Flatpak container
+     bool containerActive=true;
+     int containerOrientation=0;
+ };

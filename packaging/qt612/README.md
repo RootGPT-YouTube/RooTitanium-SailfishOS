@@ -47,3 +47,9 @@ Opzioni cmake quelle di `rpm/plugin.spec` (solo `enable-qt6-inputcontext`).
 Su Qt >= 6.10 serve `../harbour-rootitanium/maliit-qt6.10-guiprivate.patch`
 (richiede esplicitamente `Qt6::GuiPrivate`, altrimenti moc non trova
 `qpa/*_p.h`). Licenza LGPL-2.1: la patch va pubblicata con il binario (è qui).
+Si applica anche `../harbour-rootitanium/maliit-container-nullptr.patch`
+(20 nov 2026): `containerConnectionInterface` non era inizializzato e fuori da
+Flatpak (senza `FLATPAK_MALIIT_CONTAINER_DBUS`) `updateInputMethodArea()` lo
+usava a caso: SIGSEGV su armv7hl al tocco di un campo. In RooTitanium il
+container interno lo assegna sempre, ma il plugin del bundle è comunque quello
+corretto (dalla 3.2-3, verificato confrontando la sezione `.text`).

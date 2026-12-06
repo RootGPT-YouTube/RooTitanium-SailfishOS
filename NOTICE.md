@@ -46,10 +46,14 @@ it lean.
   so it can be replaced by the user (LGPL §4 relinking). It is bundled rather
   than required as a dependency because the package lives in `chum:testing`,
   which a stock device does not have enabled.
-- Source: https://github.com/sailfishos-open/maliit-framework — the exact binary
-  is taken from the published package, whose URL and SHA-256 are recorded in
-  `packaging/harbour-rootitanium/fetch-maliit-plugin.sh` (that script is how the
-  file enters the bundle; the binary itself is not kept in this repository)
+- Source: chum package `qt-sfos-maliit-platforminputcontext` (commit `9bb86e6`),
+  whose `upstream` submodule is `sailfishos-flatpak/maliit-framework` (commit
+  `f5aa5d6`). The binary is **rebuilt from that source against Qt 6.12** with two
+  patches, published next to the packaging:
+  `packaging/harbour-rootitanium/maliit-qt6.10-guiprivate.patch` (build fix for
+  Qt >= 6.10) and `packaging/harbour-rootitanium/maliit-container-nullptr.patch`
+  (initialises a pointer that was left uninitialised outside Flatpak).
+  Build notes: `packaging/qt612/README.md`
 - © The Maliit team and the sailfishos-open contributors
 
 **Qt 6 / Qt WebEngine** (Qt 6.12.0, Qt WebEngine 6.140.0)
