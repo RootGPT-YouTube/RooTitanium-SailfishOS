@@ -329,3 +329,31 @@ creano le loro voci); verifica dal vivo: Malwarebytes, Privacy Badger, Ghostery,
 Bitwarden col service worker vivo (prima 3 morte). Classifica statica 17 estensioni: 12 partono
 (prima 6). Resta da provare A MANO il menù della pressione lunga. Mancano ancora: downloads,
 notifications, extension, declarativeContent, omnibox.
+
+## 6 dic 2026 — patch 0318: chrome.extension, chrome.notifications
+
+La classifica statica dava omnibox e declarativeContent come bloccanti (DuckDuckGo, Tampermonkey):
+falso allarme, entrambe controllano prima che l'API esista. Verifica dal vivo (`verifica.py`) sulle 5
+rotte: Tampermonkey cadeva su `chrome.extension` (inIncognitoContext, isAllowedFileSchemeAccess),
+1Password e Bitwarden su `chrome.notifications`; DuckDuckGo e Malwarebytes partivano già.
+- `chrome.extension`: schema e feature copiati da Chrome; tre funzioni lato browser
+  (`qtwebengine/browser/extensions/api/extension/`); il resto lo fa l'`ExtensionHooksDelegate` di
+  Chrome, copiato in `src/core/renderer/extensions/` e registrato come quello di tabs.
+- `chrome.notifications`: create/update/clear/getAll/getPermissionLevel nostre; la notifica è un
+  `UserNotificationController` come quelle dei siti (`src/core/extensions/rt_extension_notifications.cpp`),
+  l'app la riceve da presentNotification con origine `chrome-extension://<id>/` e mostra il nome
+  dell'estensione. Tocco → onClicked; chiusura dell'utente → onClosed(true); clear → onClosed(false).
+  Icona: PNG dell'estensione o data: base64; pulsanti, elenchi e avanzamento non hanno equivalente.
+- In `main.cpp`: il tocco su una notifica di un'estensione non apre più l'origine
+  `chrome-extension://…` (diventava una scheda d'errore), né subito né ad app riavviata.
+- Crash trovato strada facendo: con Tampermonkey vivo (documenti `offscreen.html`) l'app moriva
+  ~1 min dopo l'avvio, SIGSEGV in `RenderWidgetHostViewQt::Hide()` da
+  `CreateSpeculativeRenderFrame`: Hide/IsShowing non controllavano il delegate (Show sì).
+  Prova di controllo col motore 3.2-3: viva oltre 6 min (le estensioni morivano prima di arrivarci).
+
+Collaudo POCO (aarch64): le 5 partono col worker vivo e senza eccezioni (Tampermonkey: solo log su
+getAcceptLanguages e storage.managed); notifica in lipstick, `clear` → onClosed(false), tocco VERO sul
+banner (rt-tap) → onClicked + onClosed(true), nessuna scheda d'errore; app viva 4,5 min con 12
+estensioni. armv7hl da compilare al rilascio. Restano: `downloads` (nessuna delle 17 rotta per
+questo), `i18n.getAcceptLanguages` undefined, `storage.managed`, «Failed to create API on Chrome
+object» nel log (c'era già con la 3.2-3: quel ramo fa `return` e salta le API successive).

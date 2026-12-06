@@ -1,0 +1,1639 @@
+--- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
++++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+@@ -56,6 +56,75 @@
+     "extension_types": ["extension", "legacy_packaged_app", "platform_app"],
+     "contexts": ["privileged_extension"]
+   },
++  // RooTitanium (patch 0318): chrome.extension, voci copiate da
++  // chrome/common/extensions/api/_api_features.json
++  "extension": {
++    "channel": "stable",
++    "extension_types": ["extension", "legacy_packaged_app"],
++    "contexts": ["privileged_extension"]
++  },
++  "extension.getBackgroundPage": {
++    "contexts": ["privileged_extension"],
++    "disallow_for_service_workers": true
++  },
++  "extension.getExtensionTabs": {
++    "contexts": ["privileged_extension"],
++    "disallow_for_service_workers": true,
++    "max_manifest_version": 2
++  },
++  "extension.getURL": {
++    "contexts": [
++      "privileged_extension",
++      "unprivileged_extension",
++      "content_script"
++    ],
++    "max_manifest_version": 2
++  },
++  "extension.getViews": {
++    "channel": "stable",
++    "contexts": ["privileged_extension"],
++    "extension_types": ["extension", "legacy_packaged_app"],
++    "disallow_for_service_workers": true
++  },
++  "extension.inIncognitoContext": {
++    "contexts": [
++      "privileged_extension",
++      "unprivileged_extension",
++      "content_script"
++    ]
++  },
++  "extension.lastError": {
++    "contexts": [
++      "privileged_extension",
++      "unprivileged_extension",
++      "content_script"
++    ],
++    "max_manifest_version": 2
++  },
++  "extension.onRequest": {
++    "contexts": [
++      "privileged_extension",
++      "unprivileged_extension",
++      "content_script"
++    ],
++    "max_manifest_version": 2
++  },
++  "extension.onRequestExternal": {
++    "max_manifest_version": 2
++  },
++  "extension.sendRequest": {
++    "contexts": [
++      "privileged_extension",
++      "unprivileged_extension",
++      "content_script"
++    ],
++    "max_manifest_version": 2
++  },
++  // RooTitanium (patch 0318): chrome.notifications (come in Chrome)
++  "notifications": {
++    "dependencies": ["permission:notifications"],
++    "contexts": ["privileged_extension"]
++  },
+   "contextMenus": {
+     "dependencies": ["permission:contextMenus"],
+     "contexts": ["privileged_extension"]
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+@@ -126,6 +126,43 @@
+   ]
+ }
+ 
++# RooTitanium (patch 0318): chrome.extension (isAllowedIncognitoAccess,
++# isAllowedFileSchemeAccess, setUpdateUrlData; il resto lo fa il renderer)
++source_set("extension") {
++  sources = [
++    "extension/extension_api.cc",
++    "extension/extension_api.h",
++  ]
++
++  deps = [
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++  ]
++}
++
++# RooTitanium (patch 0318): chrome.notifications nostra, mostrata dal motore Qt
++# (src/core/extensions/rt_extension_notifications.cpp) come le notifiche dei siti
++source_set("notifications") {
++  sources = [
++    "notifications/notifications_api.cc",
++    "notifications/notifications_api.h",
++    "notifications/rt_notifications_bridge.h",
++  ]
++
++  deps = [
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++    "//qtwebengine/common/extensions/api",
++    "//skia",
++    "//ui/gfx/codec",
++    "//url",
++  ]
++}
++
+ # RooTitanium (patch 0317): chrome.webNavigation di Chrome, adattata a tab_registry
+ source_set("web_navigation") {
+   sources = [
+@@ -176,6 +213,8 @@
+   deps = [
+     ":action",
+     ":context_menus",  # RooTitanium (patch 0317)
++    ":extension",  # RooTitanium (patch 0318)
++    ":notifications",  # RooTitanium (patch 0318)
+     ":permissions",
+     ":resources_private",
+     ":scripting",
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -1,6 +1,8 @@
+ webengine_extensions_api_schema_files_ = [
+   "action.json",  # RooTitanium (patch 0314)
+   "context_menus.json",  # RooTitanium (patch 0317)
++  "extension.json",  # RooTitanium (patch 0318)
++  "notifications.idl",  # RooTitanium (patch 0318)
+   "pdf_viewer_private.idl",
+   "permissions.json",  # RooTitanium (patch 0314)
+   "resources_private.idl",
+--- a/src/core/CMakeLists.txt
++++ b/src/core/CMakeLists.txt
+@@ -301,10 +301,12 @@
+                 renderer/extensions/extensions_renderer_api_provider_qt.cpp renderer/extensions/extensions_renderer_api_provider_qt.h
+                 renderer/extensions/extensions_renderer_client_qt.cpp renderer/extensions/extensions_renderer_client_qt.h
+                 renderer/extensions/resource_request_policy_qt.cpp renderer/extensions/resource_request_policy_qt.h
++                renderer/extensions/extension_hooks_delegate.cpp renderer/extensions/extension_hooks_delegate.h
+                 renderer/extensions/tabs_hooks_delegate.cpp renderer/extensions/tabs_hooks_delegate.h
+                 renderer/plugins/loadable_plugin_placeholder_qt.cpp renderer/plugins/loadable_plugin_placeholder_qt.h
+                 extensions/api/management_api_delegate_qt.cpp extensions/api/management_api_delegate_qt.h
+                 extensions/extension_manager.cpp extensions/extension_manager.h
++                extensions/rt_extension_notifications.cpp
+                 extensions/extension_loader.cpp extensions/extension_loader.h
+                 extensions/extension_installer.cpp extensions/extension_installer.h
+                 extensions/webui/extensions_ui_page_handler_qt.cpp extensions/webui/extensions_ui_page_handler_qt.h
+--- a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
++++ b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
+@@ -9,6 +9,7 @@
+ #include "extensions/renderer/bindings/api_bindings_system.h"
+ #include "extensions/renderer/native_extension_bindings_system.h"
+ 
++#include "extension_hooks_delegate.h"  // RooTitanium (0318)
+ #include "tabs_hooks_delegate.h"
+ 
+ namespace extensions {
+@@ -26,6 +27,10 @@
+     // registra ChromeExtensionsRendererAPIProvider).
+     bindings_system->api_system()->RegisterHooksDelegate(
+             "tabs", std::make_unique<TabsHooksDelegate>(bindings_system->messaging_service()));
++    // RooTitanium (0318): chrome.extension (inIncognitoContext, getURL, getViews...);
++    // senza, Tampermonkey trovava chrome.extension undefined all'avvio
++    bindings_system->api_system()->RegisterHooksDelegate(
++            "extension", std::make_unique<ExtensionHooksDelegate>(bindings_system->messaging_service()));
+ }
+ 
+ } // namespace extensions
+--- a/src/core/render_widget_host_view_qt.cpp
++++ b/src/core/render_widget_host_view_qt.cpp
+@@ -385,18 +385,20 @@
+         m_deferredShow = true;
+ }
+ 
++// RooTitanium (patch 0318): senza delegate (vista mai agganciata a un elemento Qt) Hide e
++// IsShowing facevano SIGSEGV; Show lo controllava già. Succedeva ~1 min dopo l'avvio con
++// 1Password/Bitwarden accesi, da RenderFrameHostManager::CreateSpeculativeRenderFrame.
+ void RenderWidgetHostViewQt::Hide()
+ {
+-    Q_ASSERT(m_delegate);
+     if (isPopup())
+         m_isPopupInitializing = false;
+-    m_delegate->hide();
++    if (m_delegate)
++        m_delegate->hide();
+ }
+ 
+ bool RenderWidgetHostViewQt::IsShowing()
+ {
+-    Q_ASSERT(m_delegate);
+-    return m_delegate->isVisible();
++    return m_delegate && m_delegate->isVisible();
+ }
+ 
+ // Retrieve the bounds of the View, in screen coordinates.
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/extension.json
+@@ -0,0 +1,226 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// RooTitanium (patch 0318): copia di chrome/common/extensions/api/extension.json;
++// «sender» di onRequest/onRequestExternal (solo MV2, che il motore rifiuta) e' un object
++// generico: il compilatore di schemi non risolve runtime.MessageSender da qui.
++[
++  {
++    "namespace": "extension",
++    "description": "The <code>chrome.extension</code> API has utilities that can be used by any extension page. It includes support for exchanging messages between an extension and its content scripts or between extensions, as described in detail in <a href='messaging'>Message Passing</a>.",
++    "compiler_options": {
++      "implemented_in": "qtwebengine/browser/extensions/api/extension/extension_api.h"
++    },
++    "properties": {
++      "lastError": {
++        "type": "object",
++        "optional": true,
++        "deprecated": "Please use $(ref:runtime.lastError).",
++        "description": "Set for the lifetime of a callback if an ansychronous extension api has resulted in an error. If no error has occured lastError will be <var>undefined</var>.",
++        "properties": {
++          "message": { "type": "string", "description": "Description of the error that has taken place." }
++        }
++      },
++      "inIncognitoContext": {
++        "type": "boolean",
++        "optional": true,
++        "description": "True for content scripts running inside incognito tabs, and for extension pages running inside an incognito process. The latter only applies to extensions with 'split' incognito_behavior."
++      }
++    },
++    "types": [
++      {
++        "id": "ViewType",
++        "type": "string",
++        "enum": ["tab", "popup"],
++        "description": "The type of extension view."
++      }
++    ],
++    "functions": [
++      {
++        "name": "sendRequest",
++        "nocompile": true,
++        "deprecated": "Please use $(ref:runtime.sendMessage).",
++        "type": "function",
++        "description": "Sends a single request to other listeners within the extension. Similar to $(ref:runtime.connect), but only sends a single request with an optional response. The $(ref:extension.onRequest) event is fired in each page of the extension.",
++        "parameters": [
++          {"type": "string", "name": "extensionId", "optional": true, "description": "The extension ID of the extension you want to connect to. If omitted, default is your own extension."},
++          { "type": "any", "name": "request" }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "response",
++              "type": "any",
++              "description": "The JSON response object sent by the handler of the request. If an error occurs while connecting to the extension, the callback will be called with no arguments and $(ref:runtime.lastError) will be set to the error message."
++            }
++          ]
++        }
++      },
++      {
++        "name": "getURL",
++        "deprecated": "Please use $(ref:runtime.getURL).",
++        "nocompile": true,
++        "type": "function",
++        "description": "Converts a relative path within an extension install directory to a fully-qualified URL.",
++        "parameters": [
++          {
++            "type": "string",
++            "name": "path",
++            "description": "A path to a resource within an extension expressed relative to its install directory."
++          }
++        ],
++        "returns": {
++          "type": "string",
++          "description": "The fully-qualified URL to the resource."
++        }
++      },
++      {
++        "name": "getViews",
++        "nocompile": true,
++        "type": "function",
++        "description": "Returns an array of the JavaScript 'window' objects for each of the pages running inside the current extension.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "fetchProperties",
++            "optional": true,
++            "properties": {
++              "type": {
++                "$ref": "ViewType",
++                "optional": true,
++                "description": "The type of view to get. If omitted, returns all views (including background pages and tabs)."
++              },
++              "windowId": {
++                "type": "integer",
++                "optional": true,
++                "description": "The window to restrict the search to. If omitted, returns all views."
++              },
++              "tabId": {
++                "type": "integer",
++                "optional":true,
++                "description": "Find a view according to a tab id. If this field is omitted, returns all views."
++              }
++            }
++          }
++        ],
++        "returns": {
++          "type": "array",
++          "description": "Array of global objects",
++          "items": {
++            "name": "viewGlobals",
++            "type": "object",
++            "isInstanceOf": "Window",
++            "additionalProperties": { "type": "any" }
++          }
++        }
++      },
++      {
++        "name": "getBackgroundPage",
++        "nocompile": true,
++        "type": "function",
++        "description": "Returns the JavaScript 'window' object for the background page running inside the current extension. Returns null if the extension has no background page.",
++        "parameters": [],
++        "returns": {
++            "type": "object",
++            "optional": true,
++            "name": "backgroundPageGlobal",
++            "isInstanceOf": "Window",
++            "additionalProperties": { "type": "any" }
++         }
++      },
++      {
++        "name": "getExtensionTabs",
++        "nocompile": true,
++        "deprecated": "Please use $(ref:extension.getViews) <code>{type: \"tab\"}</code>.",
++        "type": "function",
++        "maximumManifestVersion": 1,
++        "description": "Returns an array of the JavaScript 'window' objects for each of the tabs running inside the current extension. If <code>windowId</code> is specified, returns only the 'window' objects of tabs attached to the specified window.",
++        "parameters": [
++          {"type": "integer", "name": "windowId", "optional": true}
++        ],
++        "returns": {
++          "type": "array",
++          "description": "Array of global window objects",
++          "items": {
++            "type": "object",
++            "name": "tabGlobals",
++            "isInstanceOf": "Window",
++            "additionalProperties": { "type": "any" }
++          }
++        }
++      },
++      {
++        "name": "isAllowedIncognitoAccess",
++        "type": "function",
++        "description": "Retrieves the state of the extension's access to Incognito-mode. This corresponds to the user-controlled per-extension 'Allowed in Incognito' setting accessible via the chrome://extensions page.",
++        "min_version": "12.0.706.0",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "isAllowedAccess",
++              "type": "boolean",
++              "description": "True if the extension has access to Incognito mode, false otherwise."
++            }
++          ]
++        }
++      },
++      {
++        "name": "isAllowedFileSchemeAccess",
++        "type": "function",
++        "description": "Retrieves the state of the extension's access to the 'file://' scheme. This corresponds to the user-controlled per-extension 'Allow access to File URLs' setting accessible via the chrome://extensions page.",
++        "min_version": "12.0.706.0",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "isAllowedAccess",
++              "type": "boolean",
++              "description": "True if the extension can access the 'file://' scheme, false otherwise."
++            }
++          ]
++        }
++      },
++      {
++        "name": "setUpdateUrlData",
++        "type": "function",
++        "description": "Sets the value of the ap CGI parameter used in the extension's update URL.  This value is ignored for extensions that are hosted in the Chrome Extension Gallery.",
++        "parameters": [
++          {"type": "string", "name": "data", "maxLength": 1024}
++        ]
++      }
++    ],
++    "events": [
++      {
++        "name": "onRequest",
++        "deprecated": "Please use $(ref:runtime.onMessage).",
++        "type": "function",
++        "options": {
++          "unmanaged": true
++        },
++        "description": "Fired when a request is sent from either an extension process or a content script.",
++        "parameters": [
++          {"name": "request", "type": "any", "optional": true, "description": "The request sent by the calling script."},
++          {"name": "sender", "type": "object", "additionalProperties": {"type": "any"} },
++          {"name": "sendResponse", "type": "function", "description": "Function to call (at most once) when you have a response. The argument should be any JSON-ifiable object, or undefined if there is no response. If you have more than one <code>onRequest</code> listener in the same document, then only one may send a response." }
++        ]
++      },
++      {
++        "name": "onRequestExternal",
++        "deprecated": "Please use $(ref:runtime.onMessageExternal).",
++        "type": "function",
++        "description": "Fired when a request is sent from another extension.",
++        "parameters": [
++          {"name": "request", "type": "any", "optional": true, "description": "The request sent by the calling script."},
++          {"name": "sender", "type": "object", "additionalProperties": {"type": "any"} },
++          {"name": "sendResponse", "type": "function", "description": "Function to call when you have a response. The argument should be any JSON-ifiable object, or undefined if there is no response." }
++        ]
++      }
++    ]
++  }
++]
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/notifications.idl
+@@ -0,0 +1,218 @@
++// Copyright 2013 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Use the <code>chrome.notifications</code> API to create rich notifications
++// using templates and show these notifications to users in the system tray.
++namespace notifications {
++  enum TemplateType {
++    // Contains an icon, title, message, expandedMessage, and up to two
++    // buttons.
++    basic,
++
++    // Contains an icon, title, message, expandedMessage, image, and up
++    //  to two buttons.
++    [deprecated="The image is not visible for Mac OS X users."]
++    image,
++
++    // Contains an icon, title, message, items, and up to two buttons.
++    // Users on Mac OS X only see the first item.
++    list,
++
++    // Contains an icon, title, message, progress, and up to two buttons.
++    progress
++  };
++
++  enum PermissionLevel {
++    // Specifies that the user has elected to show notifications
++    // from the app or extension. This is the default at install time.
++    granted,
++
++    // Specifies that the user has elected not to show notifications
++    // from the app or extension.
++    denied
++  };
++
++  dictionary NotificationItem {
++    // Title of one item of a list notification.
++    DOMString title;
++
++    // Additional details about this item.
++    DOMString message;
++  };
++
++  [nodoc] dictionary NotificationBitmap {
++    long width;
++    long height;
++    ArrayBuffer? data;
++  };
++
++  dictionary NotificationButton {
++    DOMString title;
++    [deprecated="Button icons not visible for Mac OS X users."]
++    DOMString? iconUrl;
++    [nodoc] NotificationBitmap? iconBitmap;
++  };
++
++  dictionary NotificationOptions {
++    // Which type of notification to display.
++    // <em>Required for $(ref:notifications.create)</em> method.
++    TemplateType? type;
++
++    // A URL to the sender's avatar, app icon, or a thumbnail for image
++    // notifications.
++    //
++    // URLs can be a data URL, a blob URL, or a URL relative to a resource
++    // within this extension's .crx file
++    // <aside class="note"><b>Note:</b>This value is required for the
++    // $(ref:notifications.create)<code>()</code> method.</aside>
++    DOMString? iconUrl;
++    [nodoc] NotificationBitmap? iconBitmap;
++
++    // A URL to the app icon mask. URLs have the same restrictions as
++    // $(ref:notifications.NotificationOptions.iconUrl iconUrl).
++    //
++    // The app icon mask should be in alpha channel, as only the alpha channel
++    // of the image will be considered.
++    [deprecated="The app icon mask is not visible for Mac OS X users."]
++    DOMString? appIconMaskUrl;
++    [nodoc] NotificationBitmap? appIconMaskBitmap;
++
++    // Title of the notification (e.g. sender name for email).
++    // <aside class="note"><b>Note:</b>This value is required for the
++    // $(ref:notifications.create)<code>()</code> method.</aside>
++    DOMString? title;
++
++    // Main notification content.
++    // <aside class="note"><b>Note:</b>This value is required for the
++    // $(ref:notifications.create)<code>()</code> method.</aside>
++    DOMString? message;
++
++    // Alternate notification content with a lower-weight font.
++    DOMString? contextMessage;
++
++    // Priority ranges from -2 to 2. -2 is lowest priority. 2 is highest. Zero
++    // is default.  On platforms that don't support a notification center
++    // (Windows, Linux & Mac), -2 and -1 result in an error as notifications
++    // with those priorities will not be shown at all.
++    long? priority;
++
++    // A timestamp associated with the notification, in milliseconds past the
++    // epoch (e.g. <code>Date.now() + n</code>).
++    double? eventTime;
++
++    // Text and icons for up to two notification action buttons.
++    NotificationButton[]? buttons;
++
++    // Secondary notification content.
++    [nodoc] DOMString? expandedMessage;
++
++    // A URL to the image thumbnail for image-type notifications.
++    // URLs have the same restrictions as
++    // $(ref:notifications.NotificationOptions.iconUrl iconUrl).
++    [deprecated="The image is not visible for Mac OS X users."]
++    DOMString? imageUrl;
++    [nodoc] NotificationBitmap? imageBitmap;
++
++    // Items for multi-item notifications. Users on Mac OS X only see the first
++    // item.
++    NotificationItem[]? items;
++
++    // Current progress ranges from 0 to 100.
++    long? progress;
++
++    [deprecated="This UI hint is ignored as of Chrome 67"]
++    boolean? isClickable;
++
++    // Indicates that the notification should remain visible on screen until the
++    // user activates or dismisses the notification. This defaults to false.
++    boolean? requireInteraction;
++
++    // Indicates that no sounds or vibrations should be made when the
++    // notification is being shown. This defaults to false.
++    boolean? silent;
++  };
++
++  callback CreateCallback = void (DOMString notificationId);
++
++  callback UpdateCallback = void (boolean wasUpdated);
++
++  callback ClearCallback = void (boolean wasCleared);
++
++  callback GetAllCallback = void (object notifications);
++
++  callback PermissionLevelCallback = void (PermissionLevel level);
++
++  interface Functions {
++    // Creates and displays a notification.
++    // |notificationId|: Identifier of the notification. If not set or empty, an
++    // ID will automatically be generated. If it matches an existing
++    // notification, this method first clears that notification before
++    // proceeding with the create operation. The identifier may not be longer
++    // than 500 characters.
++    //
++    // The <code>notificationId</code> parameter is required before Chrome 42.
++    // |options|: Contents of the notification.
++    // |callback|: Returns the notification id (either supplied or generated)
++    // that represents the created notification.
++    //
++    // The callback is required before Chrome 42.
++    static void create(
++        optional DOMString notificationId,
++        NotificationOptions options,
++        optional CreateCallback callback);
++
++    // Updates an existing notification.
++    // |notificationId|: The id of the notification to be updated. This is
++    // returned by $(ref:notifications.create) method.
++    // |options|: Contents of the notification to update to.
++    // |callback|: Called to indicate whether a matching notification existed.
++    //
++    // The callback is required before Chrome 42.
++    static void update(
++        DOMString notificationId,
++        NotificationOptions options,
++        optional UpdateCallback callback);
++
++    // Clears the specified notification.
++    // |notificationId|: The id of the notification to be cleared. This is
++    // returned by $(ref:notifications.create) method.
++    // |callback|: Called to indicate whether a matching notification existed.
++    //
++    // The callback is required before Chrome 42.
++    static void clear(
++        DOMString notificationId,
++        optional ClearCallback callback);
++
++    // Retrieves all the notifications of this app or extension.
++    // |callback|: Returns the set of notification_ids currently in the system.
++    static void getAll(GetAllCallback callback);
++
++    // Retrieves whether the user has enabled notifications from this app
++    // or extension.
++    // |callback|: Returns the current permission level.
++    static void getPermissionLevel(
++        PermissionLevelCallback callback);
++  };
++
++  interface Events {
++    // The notification closed, either by the system or by user action.
++    static void onClosed(DOMString notificationId, boolean byUser);
++
++    // The user clicked in a non-button area of the notification.
++    static void onClicked(DOMString notificationId);
++
++    // The user pressed a button in the notification.
++    static void onButtonClicked(DOMString notificationId, long buttonIndex);
++
++    // The user changes the permission level.  As of Chrome 47, only ChromeOS
++    // has UI that dispatches this event.
++    static void onPermissionLevelChanged(PermissionLevel level);
++
++    // The user clicked on a link for the app's notification settings.  As of
++    // Chrome 47, only ChromeOS has UI that dispatches this event.
++    // As of Chrome 65, that UI has been removed from ChromeOS, too.
++    [deprecated="Custom notification settings button is no longer supported."]
++    static void onShowSettings();
++  };
++};
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/extension/extension_api.h
+@@ -0,0 +1,48 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0318): le tre funzioni di chrome.extension che passano dal browser,
++// da chrome/browser/extensions/api/module/module.h. Il resto dell'API (getURL, getViews,
++// inIncognitoContext, sendRequest...) lo fa il renderer (ExtensionHooksDelegate).
++// Senza questo namespace Tampermonkey lanciava eccezioni all'avvio del service worker.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_EXTENSION_EXTENSION_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_EXTENSION_EXTENSION_API_H_
++
++#include "extensions/browser/extension_function.h"
++
++namespace extensions {
++
++class ExtensionSetUpdateUrlDataFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("extension.setUpdateUrlData", EXTENSION_SETUPDATEURLDATA)
++
++protected:
++    ~ExtensionSetUpdateUrlDataFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class ExtensionIsAllowedIncognitoAccessFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("extension.isAllowedIncognitoAccess",
++                               EXTENSION_ISALLOWEDINCOGNITOACCESS)
++
++protected:
++    ~ExtensionIsAllowedIncognitoAccessFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class ExtensionIsAllowedFileSchemeAccessFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("extension.isAllowedFileSchemeAccess",
++                               EXTENSION_ISALLOWEDFILESCHEMEACCESS)
++
++protected:
++    ~ExtensionIsAllowedFileSchemeAccessFunction() override = default;
++    ResponseAction Run() override;
++};
++
++} // namespace extensions
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_EXTENSION_EXTENSION_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/extension/extension_api.cc
+@@ -0,0 +1,31 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++#include "qtwebengine/browser/extensions/api/extension/extension_api.h"
++
++#include "base/values.h"
++#include "extensions/browser/extension_util.h"
++
++namespace extensions {
++
++// In Chrome salva un dato per il server di aggiornamento delle estensioni non del Web
++// Store. RooTitanium non aggiorna le estensioni da sé: si accetta e non si fa nulla.
++ExtensionFunction::ResponseAction ExtensionSetUpdateUrlDataFunction::Run()
++{
++    EXTENSION_FUNCTION_VALIDATE(args().size() >= 1);
++    EXTENSION_FUNCTION_VALIDATE(args()[0].is_string());
++    return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction ExtensionIsAllowedIncognitoAccessFunction::Run()
++{
++    return RespondNow(WithArguments(util::IsIncognitoEnabled(extension_id(), browser_context())));
++}
++
++ExtensionFunction::ResponseAction ExtensionIsAllowedFileSchemeAccessFunction::Run()
++{
++    return RespondNow(WithArguments(util::AllowFileAccess(extension_id(), browser_context())));
++}
++
++} // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/notifications/notifications_api.h
+@@ -0,0 +1,74 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0318): chrome.notifications nostra. Le notifiche diventano
++// notifiche di sistema (lipstick) passando dall'app come quelle dei siti; tocco e
++// chiusura tornano all'estensione come onClicked/onClosed. Pulsanti, elenchi, barra di
++// avanzamento e immagini grandi non hanno equivalente: si mostrano titolo, testo e icona.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_NOTIFICATIONS_NOTIFICATIONS_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_NOTIFICATIONS_NOTIFICATIONS_API_H_
++
++#include <string>
++
++#include "extensions/browser/extension_function.h"
++#include "qtwebengine/browser/extensions/api/notifications/rt_notifications_bridge.h"
++#include "qtwebengine/common/extensions/api/notifications.h"
++
++namespace extensions {
++
++class NotificationsShowFunctionBase : public ExtensionFunction {
++protected:
++    ~NotificationsShowFunctionBase() override = default;
++    // legge l'icona (se è un file dell'estensione) e poi mostra; risponde dopo
++    void ShowAndRespond(const std::string &id, const api::notifications::NotificationOptions &options,
++                        base::Value reply);
++
++private:
++    void OnIconLoaded(std::string id, rt_notifications::Content c, base::Value reply, SkBitmap icon);
++};
++
++class NotificationsCreateFunction : public NotificationsShowFunctionBase {
++public:
++    DECLARE_EXTENSION_FUNCTION("notifications.create", NOTIFICATIONS_CREATE)
++protected:
++    ~NotificationsCreateFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class NotificationsUpdateFunction : public NotificationsShowFunctionBase {
++public:
++    DECLARE_EXTENSION_FUNCTION("notifications.update", NOTIFICATIONS_UPDATE)
++protected:
++    ~NotificationsUpdateFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class NotificationsClearFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("notifications.clear", NOTIFICATIONS_CLEAR)
++protected:
++    ~NotificationsClearFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class NotificationsGetAllFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("notifications.getAll", NOTIFICATIONS_GET_ALL)
++protected:
++    ~NotificationsGetAllFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class NotificationsGetPermissionLevelFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("notifications.getPermissionLevel",
++                               NOTIFICATIONS_GETPERMISSIONLEVEL)
++protected:
++    ~NotificationsGetPermissionLevelFunction() override = default;
++    ResponseAction Run() override;
++};
++
++} // namespace extensions
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_NOTIFICATIONS_NOTIFICATIONS_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/notifications/notifications_api.cc
+@@ -0,0 +1,210 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++#include "qtwebengine/browser/extensions/api/notifications/notifications_api.h"
++
++#include <map>
++#include <memory>
++#include <optional>
++#include <string>
++#include <utility>
++
++#include "base/base64.h"
++#include "base/containers/span.h"
++#include "base/files/file_path.h"
++#include "base/files/file_util.h"
++#include "base/functional/bind.h"
++#include "base/no_destructor.h"
++#include "base/strings/string_util.h"
++#include "base/strings/utf_string_conversions.h"
++#include "base/task/thread_pool.h"
++#include "base/uuid.h"
++#include "base/values.h"
++#include "content/public/browser/browser_context.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_event_histogram_value.h"
++#include "extensions/common/constants.h"
++#include "extensions/common/extension.h"
++#include "qtwebengine/browser/extensions/api/notifications/rt_notifications_bridge.h"
++#include "ui/gfx/codec/png_codec.h"
++
++namespace extensions {
++
++namespace notifications = api::notifications;
++
++namespace {
++
++// Notifiche vive, per estensione: servono a getAll, a update (che vale solo se la
++// notifica c'è ancora e fonde le opzioni nuove con quelle vecchie) e a clear.
++struct Shown {
++    std::string title, message, icon_url;
++    bool silent = false, require_interaction = false;
++};
++using PerExtension = std::map<std::string, Shown>;   // id → contenuto
++
++std::map<std::string, PerExtension> &State()
++{
++    static base::NoDestructor<std::map<std::string, PerExtension>> s;
++    return *s;
++}
++
++std::string Key(const std::string &ext, const std::string &id)
++{
++    return ext + '\n' + id;
++}
++
++void Dispatch(content::BrowserContext *context, const std::string &ext, events::HistogramValue h,
++              const std::string &name, base::Value::List args)
++{
++    EventRouter *router = EventRouter::Get(context);
++    if (!router)
++        return;
++    router->DispatchEventToExtension(ext, std::make_unique<Event>(h, name, std::move(args), context));
++}
++
++// Tocco o chiusura arrivati dall'app (lipstick). Il contesto resta valido finché vive il
++// profilo, che sopravvive a tutte le sue notifiche.
++void OnEvent(content::BrowserContext *context, std::string ext, std::string id,
++             rt_notifications::Event e)
++{
++    if (e == rt_notifications::Event::kClicked) {
++        Dispatch(context, ext, events::NOTIFICATIONS_ON_CLICKED, notifications::OnClicked::kEventName,
++                 notifications::OnClicked::Create(id));
++        return;
++    }
++    auto it = State().find(ext);
++    if (it != State().end())
++        it->second.erase(id);
++    Dispatch(context, ext, events::NOTIFICATIONS_ON_CLOSED, notifications::OnClosed::kEventName,
++             notifications::OnClosed::Create(id, true));
++}
++
++// Legge l'icona: file dentro l'estensione (il caso comune, «images/icon.png») o data:
++// base64. Solo PNG; il resto (http, SVG, JPEG) resta senza icona: l'app mette la sua.
++SkBitmap LoadIcon(base::FilePath file, std::string inline_data)
++{
++    std::string bytes = std::move(inline_data);
++    if (!file.empty() && !base::ReadFileToStringWithMaxSize(file, &bytes, 4 * 1024 * 1024))
++        return SkBitmap();
++    if (bytes.empty())
++        return SkBitmap();
++    return gfx::PNGCodec::Decode(base::as_byte_span(bytes));
++}
++
++} // namespace
++
++void NotificationsShowFunctionBase::ShowAndRespond(const std::string &id,
++                                                   const notifications::NotificationOptions &options,
++                                                   base::Value reply)
++{
++    Shown &s = State()[extension_id()][id];
++    if (options.title) s.title = *options.title;
++    if (options.message) s.message = *options.message;
++    if (options.icon_url) s.icon_url = *options.icon_url;
++    if (options.silent) s.silent = *options.silent;
++    if (options.require_interaction) s.require_interaction = *options.require_interaction;
++
++    base::FilePath file;
++    std::string inline_data;
++    if (!s.icon_url.empty()) {
++        const GURL url = extension()->GetResourceURL(s.icon_url);
++        if (url.SchemeIs(kExtensionScheme) && url.host() == extension_id()) {
++            const std::string rel = url.path().size() > 1 ? url.path().substr(1) : std::string();
++            const base::FilePath p = base::FilePath::FromUTF8Unsafe(rel);
++            if (!rel.empty() && !p.ReferencesParent())
++                file = extension()->path().Append(p);
++        } else if (url.SchemeIs("data")) {
++            const std::string spec = url.spec();
++            const size_t comma = spec.find(',');
++            if (comma != std::string::npos && spec.substr(0, comma).find(";base64") != std::string::npos)
++                base::Base64Decode(spec.substr(comma + 1), &inline_data);
++        }
++    }
++
++    rt_notifications::Content c;
++    c.title = base::UTF8ToUTF16(s.title);
++    c.message = base::UTF8ToUTF16(s.message);
++    c.silent = s.silent;
++    c.require_interaction = s.require_interaction;
++
++    base::ThreadPool::PostTaskAndReplyWithResult(
++            FROM_HERE, { base::MayBlock(), base::TaskPriority::USER_VISIBLE },
++            base::BindOnce(&LoadIcon, std::move(file), std::move(inline_data)),
++            base::BindOnce(&NotificationsShowFunctionBase::OnIconLoaded,
++                           scoped_refptr<NotificationsShowFunctionBase>(this), id, std::move(c),
++                           std::move(reply)));
++}
++
++void NotificationsShowFunctionBase::OnIconLoaded(std::string id, rt_notifications::Content c,
++                                                 base::Value reply, SkBitmap icon)
++{
++    content::BrowserContext *context = browser_context();
++    const std::string ext = extension_id();
++    // l'estensione l'ha tolta (clear) mentre si leggeva l'icona
++    auto it = State().find(ext);
++    if (context && it != State().end() && it->second.count(id)) {
++        c.icon = std::move(icon);
++        rt_notifications::Show(context, Key(ext, id), extension()->url(), c,
++                               base::BindRepeating(&OnEvent, context, ext, id));
++    }
++    Respond(WithArguments(std::move(reply)));
++}
++
++ExtensionFunction::ResponseAction NotificationsCreateFunction::Run()
++{
++    std::optional<notifications::Create::Params> params = notifications::Create::Params::Create(args());
++    EXTENSION_FUNCTION_VALIDATE(params);
++    std::string id = params->notification_id.value_or(std::string());
++    // come Chrome: senza id (o vuoto) se ne crea uno; con un id già in uso la si sostituisce
++    if (id.empty())
++        id = base::Uuid::GenerateRandomV4().AsLowercaseString();
++    if (id.size() > 500)
++        return RespondNow(Error("The id is too long."));
++    State()[extension_id()].erase(id);
++    ShowAndRespond(id, params->options, base::Value(id));
++    return RespondLater();
++}
++
++ExtensionFunction::ResponseAction NotificationsUpdateFunction::Run()
++{
++    std::optional<notifications::Update::Params> params = notifications::Update::Params::Create(args());
++    EXTENSION_FUNCTION_VALIDATE(params);
++    auto it = State().find(extension_id());
++    if (it == State().end() || !it->second.count(params->notification_id))
++        return RespondNow(WithArguments(false));
++    ShowAndRespond(params->notification_id, params->options, base::Value(true));
++    return RespondLater();
++}
++
++ExtensionFunction::ResponseAction NotificationsClearFunction::Run()
++{
++    std::optional<notifications::Clear::Params> params = notifications::Clear::Params::Create(args());
++    EXTENSION_FUNCTION_VALIDATE(params);
++    const std::string &id = params->notification_id;
++    auto it = State().find(extension_id());
++    if (it == State().end() || !it->second.erase(id))
++        return RespondNow(WithArguments(false));
++    rt_notifications::Close(Key(extension_id(), id));
++    // come Chrome: la chiusura chiesta dall'estensione arriva anche come onClosed(byUser=false)
++    Dispatch(browser_context(), extension_id(), events::NOTIFICATIONS_ON_CLOSED,
++             notifications::OnClosed::kEventName, notifications::OnClosed::Create(id, false));
++    return RespondNow(WithArguments(true));
++}
++
++ExtensionFunction::ResponseAction NotificationsGetAllFunction::Run()
++{
++    base::Value::Dict all;
++    auto it = State().find(extension_id());
++    if (it != State().end())
++        for (const auto &n : it->second)
++            all.Set(n.first, true);
++    return RespondNow(WithArguments(std::move(all)));
++}
++
++ExtensionFunction::ResponseAction NotificationsGetPermissionLevelFunction::Run()
++{
++    // l'interruttore delle notifiche lo tiene l'app (Impostazioni): qui è sempre concesso
++    return RespondNow(WithArguments(notifications::ToString(notifications::PermissionLevel::kGranted)));
++}
++
++} // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/notifications/rt_notifications_bridge.h
+@@ -0,0 +1,44 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0318): ponte fra chrome.notifications (qui, lato GN) e il motore Qt
++// (src/core/extensions/rt_extension_notifications.cpp), che mostra la notifica con lo
++// stesso UserNotificationController delle notifiche dei siti: l'app la riceve da
++// presentNotification e la passa a lipstick come le altre.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_NOTIFICATIONS_RT_NOTIFICATIONS_BRIDGE_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_NOTIFICATIONS_RT_NOTIFICATIONS_BRIDGE_H_
++
++#include <string>
++
++#include "base/functional/callback.h"
++#include "third_party/skia/include/core/SkBitmap.h"
++#include "url/gurl.h"
++
++namespace content {
++class BrowserContext;
++}
++
++namespace extensions::rt_notifications {
++
++enum class Event { kClicked, kClosedByUser };
++
++struct Content {
++    std::u16string title;
++    std::u16string message;
++    SkBitmap icon;
++    bool silent = false;
++    bool require_interaction = false;
++};
++
++// key = identifica la notifica (estensione + id); una seconda Show con la stessa key la
++// sostituisce. on_event arriva sul thread UI, al massimo un kClosedByUser per Show.
++void Show(content::BrowserContext *context, const std::string &key, const GURL &origin,
++          const Content &content, base::RepeatingCallback<void(Event)> on_event);
++
++// Chiusura decisa dall'estensione: niente on_event. false = non c'era.
++bool Close(const std::string &key);
++
++} // namespace extensions::rt_notifications
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_NOTIFICATIONS_RT_NOTIFICATIONS_BRIDGE_H_
+--- /dev/null
++++ b/src/core/extensions/rt_extension_notifications.cpp
+@@ -0,0 +1,111 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0318): metà «motore Qt» di chrome.notifications (l'altra metà è in
++// qtwebengine/browser/extensions/api/notifications). Una notifica di un'estensione diventa
++// un UserNotificationController come quelle dei siti, quindi l'app la riceve da
++// presentNotification (origine chrome-extension://<id>/) e la mostra con lipstick.
++
++#include "qtwebengine/browser/extensions/api/notifications/rt_notifications_bridge.h"
++
++#include <map>
++#include <utility>
++
++#include "base/functional/bind.h"
++#include "base/location.h"
++#include "base/no_destructor.h"
++#include "base/task/sequenced_task_runner.h"
++#include "content/public/browser/browser_thread.h"
++#include "third_party/blink/public/common/notifications/notification_resources.h"
++#include "third_party/blink/public/common/notifications/platform_notification_data.h"
++
++#include "profile_adapter.h"
++#include "profile_adapter_client.h"
++#include "profile_qt.h"
++#include "user_notification_controller.h"
++
++#include <QSharedPointer>
++
++namespace extensions::rt_notifications {
++
++namespace {
++
++// Le notifiche delle estensioni non hanno una pagina che le tenga in vita: le teniamo noi
++// finché l'utente o l'estensione non le chiudono.
++std::map<std::string, QSharedPointer<QtWebEngineCore::UserNotificationController>> &Live()
++{
++    static base::NoDestructor<std::map<std::string, QSharedPointer<QtWebEngineCore::UserNotificationController>>> m;
++    return *m;
++}
++
++void Forget(const std::string &key, const QtWebEngineCore::UserNotificationController *which)
++{
++    auto it = Live().find(key);
++    // una Show successiva con la stessa key l'ha già sostituita: non toccare la nuova
++    if (it != Live().end() && it->second.data() == which)
++        Live().erase(it);
++}
++
++struct Delegate : QtWebEngineCore::UserNotificationController::Delegate {
++    Delegate(std::string key, base::RepeatingCallback<void(Event)> cb) : key(std::move(key)), cb(std::move(cb)) { }
++    void shown() override { }
++    // il controller ci chiama da dentro i suoi metodi: niente lavoro sincrono che possa
++    // distruggerlo (Forget) o rientrare nel motore; si posta
++    void clicked() override
++    {
++        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE, base::BindOnce(cb, Event::kClicked));
++    }
++    void closed(bool /*by_user*/) override
++    {
++        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
++                FROM_HERE, base::BindOnce(&Forget, key, controller));
++        base::SequencedTaskRunner::GetCurrentDefault()->PostTask(FROM_HERE,
++                                                                 base::BindOnce(cb, Event::kClosedByUser));
++    }
++    const std::string key;
++    const base::RepeatingCallback<void(Event)> cb;
++    const QtWebEngineCore::UserNotificationController *controller = nullptr;
++};
++
++} // namespace
++
++void Show(content::BrowserContext *context, const std::string &key, const GURL &origin,
++          const Content &content, base::RepeatingCallback<void(Event)> on_event)
++{
++    DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++    Close(key);   // stessa key = sostituzione (update, o create con un id già in uso)
++
++    blink::PlatformNotificationData data;
++    data.title = content.title;
++    data.body = content.message;
++    data.silent = content.silent;
++    data.require_interaction = content.require_interaction;
++    blink::NotificationResources resources;
++    resources.notification_icon = content.icon;
++
++    auto *delegate = new Delegate(key, std::move(on_event));
++    QSharedPointer<QtWebEngineCore::UserNotificationController> controller(
++            new QtWebEngineCore::UserNotificationController(data, resources, origin, delegate));
++    delegate->controller = controller.data();
++    Live()[key] = controller;
++
++    auto *profile = static_cast<QtWebEngineCore::ProfileQt *>(context);
++    const QList<QtWebEngineCore::ProfileAdapterClient *> clients = profile->profileAdapter()->clients();
++    for (QtWebEngineCore::ProfileAdapterClient *client : clients)
++        client->showNotification(controller);
++}
++
++bool Close(const std::string &key)
++{
++    auto it = Live().find(key);
++    if (it == Live().end())
++        return false;
++    QSharedPointer<QtWebEngineCore::UserNotificationController> controller = std::move(it->second);
++    Live().erase(it);
++    // closeNotification avvisa solo l'app (il QWebEngineNotification emette closed), non
++    // il delegate: l'onClosed per una chiusura dell'estensione lo manda la parte API
++    controller->closeNotification();
++    return true;
++}
++
++} // namespace extensions::rt_notifications
+--- /dev/null
++++ b/src/core/renderer/extensions/extension_hooks_delegate.h
+@@ -0,0 +1,69 @@
++// Copyright 2017 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++// RooTitanium (patch 0318): copia di chrome/renderer/extensions/api/extension_hooks_delegate
++// (chrome.extension: inIncognitoContext, getURL, getViews, sendRequest...).
++
++#ifndef QTWEBENGINE_RENDERER_EXTENSIONS_EXTENSION_HOOKS_DELEGATE_H_
++#define QTWEBENGINE_RENDERER_EXTENSIONS_EXTENSION_HOOKS_DELEGATE_H_
++
++#include "base/memory/raw_ptr.h"
++#include "extensions/renderer/bindings/api_binding_hooks_delegate.h"
++#include "extensions/renderer/bindings/api_signature.h"
++#include "v8/include/v8.h"
++
++namespace extensions {
++class NativeRendererMessagingService;
++class ScriptContext;
++
++// The custom hooks for the chrome.extension API.
++class ExtensionHooksDelegate : public APIBindingHooksDelegate {
++ public:
++  explicit ExtensionHooksDelegate(
++      NativeRendererMessagingService* messaging_service);
++
++  ExtensionHooksDelegate(const ExtensionHooksDelegate&) = delete;
++  ExtensionHooksDelegate& operator=(const ExtensionHooksDelegate&) = delete;
++
++  ~ExtensionHooksDelegate() override;
++
++  // APIBindingHooksDelegate:
++  APIBindingHooks::RequestResult HandleRequest(
++      const std::string& method_name,
++      const APISignature* signature,
++      v8::Local<v8::Context> context,
++      v8::LocalVector<v8::Value>* arguments,
++      const APITypeReferenceMap& refs) override;
++  void InitializeTemplate(v8::Isolate* isolate,
++                          v8::Local<v8::ObjectTemplate> object_template,
++                          const APITypeReferenceMap& type_refs) override;
++  void InitializeInstance(v8::Local<v8::Context> context,
++                          v8::Local<v8::Object> instance) override;
++
++ private:
++  // Request handlers for the corresponding API methods.
++  APIBindingHooks::RequestResult HandleSendRequest(
++      ScriptContext* script_context,
++      const APISignature::V8ParseResult& parse_result);
++  APIBindingHooks::RequestResult HandleGetURL(
++      ScriptContext* script_context,
++      const APISignature::V8ParseResult& parse_result);
++  APIBindingHooks::RequestResult HandleGetViews(
++      ScriptContext* script_context,
++      const APISignature::V8ParseResult& parse_result);
++  APIBindingHooks::RequestResult HandleGetExtensionTabs(
++      ScriptContext* script_context,
++      const APISignature::V8ParseResult& parse_result);
++  APIBindingHooks::RequestResult HandleGetBackgroundPage(
++      ScriptContext* script_context,
++      const APISignature::V8ParseResult& parse_result);
++
++  // The messaging service to handle messaging calls.
++  // Guaranteed to outlive this object.
++  const raw_ptr<NativeRendererMessagingService, DanglingUntriaged>
++      messaging_service_;
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_RENDERER_EXTENSIONS_EXTENSION_HOOKS_DELEGATE_H_
+--- /dev/null
++++ b/src/core/renderer/extensions/extension_hooks_delegate.cpp
+@@ -0,0 +1,371 @@
++// Copyright 2017 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++// RooTitanium (patch 0318): copia di chrome/renderer/extensions/api/extension_hooks_delegate.
++
++#include "extension_hooks_delegate.h"
++
++#include <string_view>
++
++#include "base/strings/string_util.h"
++#include "content/public/renderer/v8_value_converter.h"
++#include "extensions/common/api/messaging/message.h"
++#include "extensions/common/constants.h"
++#include "extensions/common/extension.h"
++#include "extensions/common/manifest.h"
++#include "extensions/common/mojom/message_port.mojom-shared.h"
++#include "extensions/common/mojom/view_type.mojom.h"
++#include "extensions/common/view_type_util.h"
++#include "extensions/renderer/api/messaging/message_target.h"
++#include "extensions/renderer/api/messaging/messaging_util.h"
++#include "extensions/renderer/api/messaging/native_renderer_messaging_service.h"
++#include "extensions/renderer/api/runtime_hooks_delegate.h"
++#include "extensions/renderer/bindings/api_binding_types.h"
++#include "extensions/renderer/extension_frame_helper.h"
++#include "extensions/renderer/extensions_renderer_client.h"
++#include "extensions/renderer/get_script_context.h"
++#include "extensions/renderer/script_context.h"
++#include "gin/converter.h"
++#include "gin/dictionary.h"
++
++namespace extensions {
++
++namespace {
++
++using RequestResult = APIBindingHooks::RequestResult;
++
++constexpr char kSendExtensionRequest[] = "extension.sendRequest";
++constexpr char kGetURL[] = "extension.getURL";
++constexpr char kGetBackgroundPage[] = "extension.getBackgroundPage";
++constexpr char kGetViews[] = "extension.getViews";
++constexpr char kGetExtensionTabs[] = "extension.getExtensionTabs";
++
++// We alias a bunch of chrome.extension APIs to their chrome.runtime
++// counterparts.
++// NOTE(devlin): This is a very simple alias, in which we just return the
++// runtime version from the chrome.runtime object. This is important to note
++// for a few reasons:
++// - Modifications to the chrome.runtime object will affect the return result
++//   here. i.e., if script does chrome.runtime.sendMessage = 'some string',
++//   then chrome.extension.sendMessage will also be 'some string'.
++// - Events will share listeners. i.e., a listener added to
++//   chrome.extension.onMessage will fire from a runtime.onMessage event, and
++//   vice versa.
++// All of these APIs have been deprecated, and are no longer even documented,
++// but still have usage. This is the cheap workaround that JS bindings have been
++// using, and, while not robust, it should be secure, so use it native bindings,
++// too.
++void GetAliasedFeature(v8::Local<v8::Name> property_name,
++                       const v8::PropertyCallbackInfo<v8::Value>& info) {
++  v8::Isolate* isolate = info.GetIsolate();
++  v8::HandleScope handle_scope(isolate);
++  v8::Local<v8::Context> context =
++      info.HolderV2()->GetCreationContextChecked(isolate);
++
++  v8::TryCatch try_catch(isolate);
++  v8::Local<v8::Value> chrome;
++  if (!context->Global()
++           ->Get(context, gin::StringToSymbol(isolate, "chrome"))
++           .ToLocal(&chrome) ||
++      !chrome->IsObject()) {
++    return;
++  }
++
++  v8::Local<v8::Value> runtime;
++  if (!chrome.As<v8::Object>()
++           ->Get(context, gin::StringToSymbol(isolate, "runtime"))
++           .ToLocal(&runtime) ||
++      !runtime->IsObject()) {
++    return;
++  }
++
++  v8::Local<v8::Object> runtime_obj = runtime.As<v8::Object>();
++  v8::Maybe<bool> has_property =
++      runtime_obj->HasRealNamedProperty(context, property_name);
++  if (!has_property.IsJust() || !has_property.FromJust())
++    return;
++
++  v8::Local<v8::Value> property_value;
++  // Try and grab the chrome.runtime version. It's possible this has been
++  // tampered with, so early-out if an exception is thrown.
++  if (!runtime_obj->Get(context, property_name).ToLocal(&property_value))
++    return;
++
++  info.GetReturnValue().Set(property_value);
++}
++
++// A helper method to throw a deprecation error on access.
++void ThrowDeprecatedAccessError(
++    v8::Local<v8::Name> name,
++    const v8::PropertyCallbackInfo<v8::Value>& info) {
++  static constexpr char kError[] =
++      "extension.sendRequest, extension.onRequest, and "
++      "extension.onRequestExternal are deprecated. Please use "
++      "runtime.sendMessage, runtime.onMessage, and runtime.onMessageExternal "
++      "instead.";
++  v8::Isolate* isolate = info.GetIsolate();
++  isolate->ThrowException(
++      v8::Exception::Error(gin::StringToV8(isolate, kError)));
++}
++
++void EmptySetterCallback(v8::Local<v8::Name> name,
++                         v8::Local<v8::Value> value,
++                         const v8::PropertyCallbackInfo<void>& info) {
++  // Empty setter is required to keep the native data property in "accessor"
++  // state even in case the value is updated by user code.
++  // TODO(337075390): consider not using empty setter and let the property
++  // be reconfigured to a data property on write.
++}
++
++}  // namespace
++
++ExtensionHooksDelegate::ExtensionHooksDelegate(
++    NativeRendererMessagingService* messaging_service)
++    : messaging_service_(messaging_service) {}
++ExtensionHooksDelegate::~ExtensionHooksDelegate() = default;
++
++RequestResult ExtensionHooksDelegate::HandleRequest(
++    const std::string& method_name,
++    const APISignature* signature,
++    v8::Local<v8::Context> context,
++    v8::LocalVector<v8::Value>* arguments,
++    const APITypeReferenceMap& refs) {
++  // TODO(devlin): This logic is the same in the RuntimeCustomHooksDelegate -
++  // would it make sense to share it?
++  using Handler = RequestResult (ExtensionHooksDelegate::*)(
++      ScriptContext*, const APISignature::V8ParseResult&);
++  static struct {
++    Handler handler;
++    std::string_view method;
++  } kHandlers[] = {
++      {&ExtensionHooksDelegate::HandleSendRequest, kSendExtensionRequest},
++      {&ExtensionHooksDelegate::HandleGetURL, kGetURL},
++      {&ExtensionHooksDelegate::HandleGetBackgroundPage, kGetBackgroundPage},
++      {&ExtensionHooksDelegate::HandleGetExtensionTabs, kGetExtensionTabs},
++      {&ExtensionHooksDelegate::HandleGetViews, kGetViews},
++  };
++
++  ScriptContext* script_context = GetScriptContextFromV8ContextChecked(context);
++
++  Handler handler = nullptr;
++  for (const auto& handler_entry : kHandlers) {
++    if (handler_entry.method == method_name) {
++      handler = handler_entry.handler;
++      break;
++    }
++  }
++
++  if (!handler)
++    return RequestResult(RequestResult::NOT_HANDLED);
++
++  if (method_name == kSendExtensionRequest) {
++    messaging_util::MassageSendMessageArguments(v8::Isolate::GetCurrent(),
++                                                false, arguments);
++  }
++
++  APISignature::V8ParseResult parse_result =
++      signature->ParseArgumentsToV8(context, *arguments, refs);
++  if (!parse_result.succeeded()) {
++    RequestResult result(RequestResult::INVALID_INVOCATION);
++    result.error = std::move(*parse_result.error);
++    return result;
++  }
++
++  return (this->*handler)(script_context, parse_result);
++}
++
++void ExtensionHooksDelegate::InitializeTemplate(
++    v8::Isolate* isolate,
++    v8::Local<v8::ObjectTemplate> object_template,
++    const APITypeReferenceMap& type_refs) {
++  bool is_incognito = ExtensionsRendererClient::Get()->IsIncognitoProcess();
++  object_template->Set(isolate, "inIncognitoContext",
++                       v8::Boolean::New(isolate, is_incognito));
++}
++
++void ExtensionHooksDelegate::InitializeInstance(
++    v8::Local<v8::Context> context,
++    v8::Local<v8::Object> instance) {
++  v8::Isolate* isolate = v8::Isolate::GetCurrent();
++  ScriptContext* script_context = GetScriptContextFromV8ContextChecked(context);
++
++  // Throw access errors for deprecated sendRequest-related properties. This
++  // isn't terribly efficient, but is only done for certain unpacked extensions
++  // and only if they access the chrome.extension module.
++  if (messaging_util::IsSendRequestDisabled(script_context)) {
++    static constexpr const char* kDeprecatedSendRequestProperties[] = {
++        "sendRequest", "onRequest", "onRequestExternal"};
++    for (const char* property : kDeprecatedSendRequestProperties) {
++      v8::Maybe<bool> success = instance->SetNativeDataProperty(
++          context, gin::StringToV8(isolate, property),
++          &ThrowDeprecatedAccessError, &EmptySetterCallback);
++      DCHECK(success.IsJust());
++      DCHECK(success.FromJust());
++    }
++  }
++
++  constexpr int kMaxManifestVersionForAliases = 2;
++
++  if (script_context->extension() &&
++      script_context->extension()->manifest_version() <=
++          kMaxManifestVersionForAliases) {
++    static constexpr const char* kAliases[] = {
++        "connect",   "connectNative",     "sendMessage", "sendNativeMessage",
++        "onConnect", "onConnectExternal", "onMessage",   "onMessageExternal",
++    };
++
++    for (const auto* alias : kAliases) {
++      v8::Maybe<bool> success = instance->SetNativeDataProperty(
++          context, gin::StringToV8(isolate, alias), &GetAliasedFeature,
++          &EmptySetterCallback);
++      DCHECK(success.IsJust());
++      DCHECK(success.FromJust());
++    }
++  }
++}
++
++RequestResult ExtensionHooksDelegate::HandleSendRequest(
++    ScriptContext* script_context,
++    const APISignature::V8ParseResult& parse_result) {
++  const v8::LocalVector<v8::Value>& arguments = *parse_result.arguments;
++  DCHECK_EQ(3u, arguments.size());
++  // This DCHECK() is correct because no context with sendRequest-related
++  // APIs disabled should have scriptable access to a context with them
++  // enabled.
++  DCHECK(!messaging_util::IsSendRequestDisabled(script_context));
++
++  std::string target_id;
++  std::string error;
++  if (!messaging_util::GetTargetExtensionId(script_context, arguments[0],
++                                            "extension.sendRequest", &target_id,
++                                            &error)) {
++    RequestResult result(RequestResult::INVALID_INVOCATION);
++    result.error = std::move(error);
++    return result;
++  }
++
++  v8::Local<v8::Value> v8_message = arguments[1];
++
++  std::unique_ptr<Message> message = messaging_util::MessageFromV8(
++      script_context->v8_context(), v8_message,
++      messaging_util::GetSerializationFormat(*script_context), &error);
++  if (!message) {
++    RequestResult result(RequestResult::INVALID_INVOCATION);
++    result.error = std::move(error);
++    return result;
++  }
++
++  v8::Local<v8::Function> response_callback;
++  if (!arguments[2]->IsNull())
++    response_callback = arguments[2].As<v8::Function>();
++
++  // extension.sendRequest() is restricted to MV2, so it should never be called
++  // with a promise based request as they are restricted to MV3 and above.
++  DCHECK_NE(binding::AsyncResponseType::kPromise, parse_result.async_type);
++
++  messaging_service_->SendOneTimeMessage(
++      script_context, MessageTarget::ForExtension(target_id),
++      mojom::ChannelType::kSendRequest, *message, parse_result.async_type,
++      response_callback);
++
++  return RequestResult(RequestResult::HANDLED);
++}
++
++RequestResult ExtensionHooksDelegate::HandleGetURL(
++    ScriptContext* script_context,
++    const APISignature::V8ParseResult& parse_result) {
++  // We call a static implementation here rather using an alias due to not being
++  // able to remove the extension.json GetURL entry, as it is used for generated
++  // documentation and api feature lists some other methods refer to.
++  return RuntimeHooksDelegate::GetURL(script_context, *parse_result.arguments);
++}
++
++APIBindingHooks::RequestResult ExtensionHooksDelegate::HandleGetViews(
++    ScriptContext* script_context,
++    const APISignature::V8ParseResult& parse_result) {
++  const v8::LocalVector<v8::Value>& arguments = *parse_result.arguments;
++  DCHECK_EQ(binding::AsyncResponseType::kNone, parse_result.async_type);
++  const Extension* extension = script_context->extension();
++  DCHECK(extension);
++
++  mojom::ViewType view_type = mojom::ViewType::kInvalid;
++  int window_id = extension_misc::kUnknownWindowId;
++  int tab_id = extension_misc::kUnknownTabId;
++
++  if (!arguments[0]->IsNull()) {
++    gin::Dictionary options_dict(script_context->isolate(),
++                                 arguments[0].As<v8::Object>());
++    v8::Local<v8::Value> v8_window_id;
++    v8::Local<v8::Value> v8_tab_id;
++    v8::Local<v8::Value> v8_view_type;
++    if (!options_dict.Get("windowId", &v8_window_id) ||
++        !options_dict.Get("tabId", &v8_tab_id) ||
++        !options_dict.Get("type", &v8_view_type)) {
++      NOTREACHED()
++          << "Unexpected exception: argument parsing produces plain objects";
++    }
++
++    if (!v8_window_id->IsUndefined()) {
++      DCHECK(v8_window_id->IsInt32());
++      window_id = v8_window_id.As<v8::Int32>()->Value();
++    }
++
++    if (!v8_tab_id->IsUndefined()) {
++      DCHECK(v8_tab_id->IsInt32());
++      tab_id = v8_tab_id.As<v8::Int32>()->Value();
++    }
++
++    if (!v8_view_type->IsUndefined()) {
++      DCHECK(v8_view_type->IsString());
++      std::string view_type_string = base::ToUpperASCII(
++          gin::V8ToString(script_context->isolate(), v8_view_type));
++      if (view_type_string != "ALL") {
++        bool success = GetViewTypeFromString(view_type_string, &view_type);
++        DCHECK(success);
++      }
++    }
++  }
++
++  RequestResult result(RequestResult::HANDLED);
++  result.return_value = ExtensionFrameHelper::GetV8MainFrames(
++      script_context->v8_context(), extension->id(), window_id, tab_id,
++      view_type);
++  return result;
++}
++
++RequestResult ExtensionHooksDelegate::HandleGetExtensionTabs(
++    ScriptContext* script_context,
++    const APISignature::V8ParseResult& parse_result) {
++  const v8::LocalVector<v8::Value>& arguments = *parse_result.arguments;
++  DCHECK_EQ(binding::AsyncResponseType::kNone, parse_result.async_type);
++  const Extension* extension = script_context->extension();
++  DCHECK(extension);
++
++  mojom::ViewType view_type = mojom::ViewType::kTabContents;
++  int window_id = extension_misc::kUnknownWindowId;
++  int tab_id = extension_misc::kUnknownTabId;
++
++  if (!arguments[0]->IsNull())
++    window_id = arguments[0].As<v8::Int32>()->Value();
++
++  RequestResult result(RequestResult::HANDLED);
++  result.return_value = ExtensionFrameHelper::GetV8MainFrames(
++      script_context->v8_context(), extension->id(), window_id, tab_id,
++      view_type);
++  return result;
++}
++
++RequestResult ExtensionHooksDelegate::HandleGetBackgroundPage(
++    ScriptContext* script_context,
++    const APISignature::V8ParseResult& parse_result) {
++  DCHECK_EQ(binding::AsyncResponseType::kNone, parse_result.async_type);
++  const Extension* extension = script_context->extension();
++  DCHECK(extension);
++
++  RequestResult result(RequestResult::HANDLED);
++  result.return_value = ExtensionFrameHelper::GetV8BackgroundPageMainFrame(
++      script_context->isolate(), extension->id());
++  return result;
++}
++
++}  // namespace extensions

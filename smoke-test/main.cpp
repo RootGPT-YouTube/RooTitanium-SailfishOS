@@ -64,6 +64,8 @@
 #include <QNetworkRequest>
 #include <QNetworkReply>
 #include <QtWebEngineQuick/qquickwebengineprofile.h>
+#include <QtWebEngineCore/qwebengineextensionmanager.h>
+#include <QtWebEngineCore/qwebengineextensioninfo.h>
 #include <QtWebEngineCore/QWebEngineNotification>
 #include <QtWebEngineCore/QWebEnginePermission>
 #include <QLocale>
@@ -463,7 +465,14 @@ private slots:
         // vecchia non deve combaciare con una nuova del processo nuovo
         const QString key = QString::number(QCoreApplication::applicationPid()) + '-' + QString::number(++m_seq);
         const QString origin = n->origin().toString();
-        const QString host = n->origin().host();
+        QString host = n->origin().host();
+        // notifica di un'estensione (chrome.notifications, patch 0318 del motore):
+        // l'origine è chrome-extension://<id>, all'utente si mostra il nome
+        if (n->origin().scheme() == QLatin1String("chrome-extension") && prof && prof->extensionManager()) {
+            const auto exts = prof->extensionManager()->extensions();
+            for (const QWebEngineExtensionInfo &e : exts)
+                if (e.id() == host) { host = e.name(); break; }
+        }
         // id persistente (notifica di un service worker): vale solo qui dentro,
         // il motore emette presentNotification in modo sincrono (patch 0310)
         const QString pid = m_currentId ? QString::fromUtf8(m_currentId()) : QString();
@@ -1115,8 +1124,12 @@ public slots:
     void rtNotificationClicked(const QString &key, const QString &origin)
     {
         if (g_wakeHidden.exchange(false)) emit wakeShow();
-        if (g_notifier && g_notifier->activate(key)) emit notificationClicked(origin);
-        else if (!origin.isEmpty()) emit openRequested(origin);   // app riavviata: la notifica non e' piu' nostra
+        // notifica di un'estensione (chrome.notifications): il tocco va all'estensione
+        // (onClicked), che apre da sé quello che vuole; la sua origine
+        // chrome-extension://<id>/ non è una pagina da aprire (sarebbe una scheda d'errore)
+        const bool ext = origin.startsWith(QLatin1String("chrome-extension:"));
+        if (g_notifier && g_notifier->activate(key)) { if (!ext) emit notificationClicked(origin); }
+        else if (!origin.isEmpty() && !ext) emit openRequested(origin);   // app riavviata: la notifica non e' piu' nostra
         if (!RtWindowRaiser::raise())
             qWarning("[rt] primo piano non richiesto: finestra o protocollo assenti");
     }
