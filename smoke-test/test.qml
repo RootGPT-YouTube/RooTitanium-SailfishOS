@@ -6197,6 +6197,19 @@ ${histCss}
                     function fixZoom() { var z = win.wantZoom(); if (Math.abs(zoomFactor - z) > 0.01) zoomFactor = z }
                     onLoadProgressChanged: fixZoom()
                     onRenderProcessPidChanged: fixZoom()
+                    // i pannelli sono pensati per la finestrella desktop: Proton Pass si dà
+                    // 600×430 px fissi (html/body !important), qui ridotti a una striscia in
+                    // cima al foglio, con la ricerca schiacciata fra quattro pulsanti. Altezza
+                    // = quella del foglio per tutti; per Proton la ricerca su una riga sua
+                    onLoadingChanged: function(li) {
+                        if (li.status !== WebEngineView.LoadSucceededStatus) return
+                        runJavaScript("(function(){if(window.__rtPopupFit)return;window.__rtPopupFit=1;"
+                            + "var s=document.createElement('style');s.textContent="
+                            + "'html,body{height:100vh!important;max-height:none!important}"
+                            + "header:has(> div > .pass-searchbar) > div{flex-wrap:wrap!important;row-gap:8px}"
+                            + ".pass-searchbar{order:10;flex:1 0 100%!important;min-height:44px}';"
+                            + "(document.head||document.documentElement).appendChild(s)})()")
+                    }
                     // window.close() del pannello (es. dopo una scelta) lo chiude
                     onWindowCloseRequested: extPopupBox.open = false
                     // link «apri in nuova scheda» del pannello (es. la dashboard) → scheda vera
