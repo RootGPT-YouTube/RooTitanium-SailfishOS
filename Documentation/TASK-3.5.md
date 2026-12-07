@@ -2,13 +2,25 @@
 
 Messa in coda dall'utente il 6 dic 2026, dopo la patch 0318 (`chrome.extension`,
 `chrome.notifications`, correzione di `RenderWidgetHostViewQt::Hide`) e la correzione della
-traduzione sulle pagine React (0d16d98). Ordine consigliato: 1, poi 2+3 in un'unica patch
-0319 (un solo giro di build e di rigenerazione GN), poi 4 e 5.
+traduzione sulle pagine React (0d16d98). Ordine consigliato: 1 (fatta: patch 0319), poi 2+3 in un'unica patch
+0320 (un solo giro di build e di rigenerazione GN), poi 4 e 5.
 
 Già fatto e non ancora rilasciato (commit locali): 0318 aarch64 (5e6a13f), traduzione su
 GitHub (0d16d98), pannello di Proton Pass (02f3b08), patch Maliit nel NOTICE (89e23bf).
 
-## 1. «Failed to create API on Chrome object» — ~mezza giornata
+## 1. «Failed to create API on Chrome object» — ✅ FATTA 7 dic (patch 0319)
+
+Causa: Proton Pass, nel suo service worker, si tiene il riferimento a `chrome` e poi
+sostituisce `globalThis.chrome` con un Proxy che restituisce `undefined` («extension API is
+protected»). `SetLazyDataProperty` su un Proxy fallisce sempre: a ogni aggiornamento dei
+permessi (tre volte nei primi secondi dopo l'avvio) il ciclo usciva alla prima API e nessuna
+API concessa dopo l'avvio arrivava all'estensione. Cura (0319): le API si agganciano al target
+del Proxy, cioè all'oggetto vero che l'estensione usa; i cicli proseguono invece di uscire; il
+log dice quale API, quale contesto e quale estensione. Collaudo sul POCO (motore aarch64
+installato a mano): zero errori in un minuto, contro 15 API fallite per ogni aggiornamento
+prima; via CDP le 15 API risultano agganciate nel service worker di Proton Pass.
+
+Testo originale del piano:
 
 Nel log c'era già con la 3.2-3. Lo stampa
 `extensions/renderer/native_extension_bindings_system.cc` (~riga 713) quando non riesce a
@@ -35,7 +47,7 @@ Gli ultimi avvisi di Tampermonkey dopo la 0318: `getAcceptLanguages` restituisce
 delle estensioni; RooTitanium imposta già `httpAcceptLanguage`) e `"managed" is not available
 in this instance of Chrome` (area `storage.managed` assente: basta una vuota, in sola lettura).
 
-## 4. armv7hl della 0318 (e della 0319) — ~mezza giornata, quasi tutta macchina
+## 4. armv7hl della 0318, 0319 (e 0320) — ~mezza giornata, quasi tutta macchina
 
 Compilare il motore armv7hl con le nuove patch (sotto qemu; trappole note: patch 0305/0306,
 GN a mano DENTRO `sb2 -t …-armv7hl-qt612` con `--threads=1`).
@@ -45,4 +57,4 @@ GN a mano DENTRO `sb2 -t …-armv7hl-qt612` con `--threads=1`).
 RPM aarch64 + armv7hl con tutto quanto sopra (pipeline `/rilascia_rootitanium`), versione in
 DUE punti (spec + appVersion). Sul POCO sono installati a mano motore 0318, app e `pagina.js`
 nuovi: originali in `/home/debugging/2026-12-06-estensioni-0318/` e
-`/home/debugging/2026-12-06-traduzione-github/`, da togliere dopo l'installazione dell'RPM.
+`/home/debugging/2026-12-06-traduzione-github/` e (motore 0318, sostituito dalla 0319 il 7 dic) `/home/debugging/2026-12-07-0319/`, da togliere dopo l'installazione dell'RPM.

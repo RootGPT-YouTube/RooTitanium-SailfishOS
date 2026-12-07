@@ -1,0 +1,87 @@
+--- a/src/3rdparty/chromium/extensions/renderer/native_extension_bindings_system.cc
++++ b/src/3rdparty/chromium/extensions/renderer/native_extension_bindings_system.cc
+@@ -545,6 +545,18 @@
+   if (chrome.IsEmpty()) {
+     return;
+   }
++  // RooTitanium (0319): alcune estensioni (Proton Pass, nel service worker)
++  // sostituiscono globalThis.chrome con un Proxy che avvolge l'oggetto vero.
++  // SetLazyDataProperty su un Proxy fallisce sempre, quindi a ogni
++  // aggiornamento dei permessi nessuna API veniva (ri)agganciata. Le API si
++  // agganciano al target del Proxy, che il Proxy espone com'era.
++  for (int depth = 0; depth < 8 && chrome->IsProxy(); ++depth) {
++    v8::Local<v8::Value> target = chrome.As<v8::Proxy>()->GetTarget();
++    if (!target->IsObject()) {
++      break;
++    }
++    chrome = target.As<v8::Object>();
++  }
+ 
+   bool is_webpage = false;
+   switch (context->context_type()) {
+@@ -590,6 +602,22 @@
+         v8::Maybe<bool> chrome_success = chrome->SetLazyDataProperty(
+             v8_context, api_name, &BindingAccessor, api_name);
+         if (!chrome_success.IsJust() || !chrome_success.FromJust()) {
++          // RooTitanium (0319): perché l'aggancio fallisce. Senza questo il log
++          // diceva solo «Failed to create API» e non quale API né dove.
++          v8::Local<v8::Value> desc;
++          std::string why = chrome->IsProxy() ? "chrome is a Proxy" : "chrome is an object";
++          if (chrome->GetOwnPropertyDescriptor(v8_context, api_name).ToLocal(&desc) &&
++              desc->IsObject()) {
++            v8::Local<v8::Value> conf;
++            bool c = desc.As<v8::Object>()
++                         ->Get(v8_context, gin::StringToSymbol(isolate, "configurable"))
++                         .ToLocal(&conf) && conf->BooleanValue(isolate);
++            why += c ? ", own property configurable" : ", own property NON-configurable";
++          } else {
++            why += ", no own property";
++          }
++          LOG(ERROR) << "[rt-0319] chrome." << accessor_name
++                     << ": SetLazyDataProperty failed (" << why << ")";
+           return false;
+         }
+ 
+@@ -650,8 +678,10 @@
+           is_any_feature_available_to_page = true;
+         }
+         if (!set_accessor(feature_name)) {
+-          LOG(ERROR) << "Failed to create API on Chrome object.";
+-          return;
++          LOG(ERROR) << "Failed to create API on Chrome object: " << feature_name
++                     << " (web page " << context->url().possibly_invalid_spec().substr(0, 120)
++                     << "); continuing with the other APIs";
++          continue;
+         }
+       }
+     }
+@@ -710,8 +740,15 @@
+         GetFirstDifferentAPIName(feature, std::string_view());
+     last_accessor = accessor_name;
+     if (!set_accessor(accessor_name)) {
+-      LOG(ERROR) << "Failed to create API on Chrome object.";
+-      return;
++      // RooTitanium (0319): con il return di Chromium tutte le API successive
++      // (in ordine alfabetico) sparivano da questo contesto. Si prosegue.
++      LOG(ERROR) << "Failed to create API on Chrome object: " << accessor_name
++                 << " (context type " << static_cast<int>(context->context_type())
++                 << ", extension "
++                 << (context->extension() ? context->extension()->id() : std::string("-"))
++                 << ", url " << context->url().possibly_invalid_spec().substr(0, 120)
++                 << "); continuing with the other APIs";
++      continue;
+     }
+   }
+ 
+@@ -728,8 +765,9 @@
+     // for the root API object and restricting the whole API.
+     DCHECK_EQ(accessor_name, feature);
+     if (!set_restricted_accessor(accessor_name)) {
+-      LOG(ERROR) << "Failed to create API on Chrome object.";
+-      return;
++      LOG(ERROR) << "Failed to create API on Chrome object (dev mode): " << accessor_name
++                 << "; continuing with the other APIs";
++      continue;
+     }
+   }
+ }
