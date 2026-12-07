@@ -1,0 +1,90 @@
+# TASK 3.6 — le API delle estensioni che mancano ancora
+
+Aperta dall'utente il 7 dic 2026, dopo la 3.5-2. Elenco ricavato dai dati, non a memoria:
+- mappa delle API rigenerata dal motore installato (3.5-2, patch fino alla 0321) con
+  `tools/estensioni/` (sonda + `mappa_api.py`): 691 voci esposte, 368 funzioni implementate;
+  corretti a mano i falsi positivi verificati dal vivo (`commands.getAll`, `notifications.create`,
+  `extension.getViews`, `runtime.connectNative`/`sendNativeMessage`);
+- analisi statica delle 17 estensioni diffuse del 5 dic (`analizza.py`): quante usano ciascuna
+  API mancante. Con la mappa nuova ne partono 15 su 17.
+
+⚠️ Lezione del 7 dic: la mappa vecchia (5 dic) confondeva «esposta» con «implementata» e ci ha
+fatto credere di avere più API di quante ne avessimo. Rigenerarla dopo ogni patch che tocca le API.
+
+## A. Estensioni che si rompono all'avvio (priorità massima)
+
+1. **`chrome.declarativeContent`** — Tampermonkey (secondo l'analisi statica; dopo la 0318 l'avevamo
+   vista partire: verificare dal vivo). Mostra/nasconde l'azione in base alla pagina: si può fare
+   come in Chrome senza interfaccia nuova (onPageChanged + regole su URL/CSS).
+2. **`chrome.omnibox`** — DuckDuckGo. Parola chiave nella barra degli indirizzi: almeno l'API
+   con gli eventi, così il worker non cade; l'integrazione con la nostra barra è un di più.
+
+## B. API intere usate da molte estensioni
+
+3. **`chrome.privacy`** (7: 1Password, AdGuard, Bitwarden, LastPass, Malwarebytes, Privacy Badger,
+   Ghostery…). Impostazioni del browser come `ChromeSetting` (get/set/clear/onChange):
+   `services.passwordSavingEnabled`, `autofill*`, `network.webRTCIPHandlingPolicy`,
+   `websites.*`. In QtWebEngine non c'è un gestore di password né l'autofill: valori veri
+   («false», controllabile). La WebRTC policy invece ha senso davvero (Privacy Badger, uBO).
+   Serve il binding `types.ChromeSetting` lato browser (in Chrome sta in chrome/browser/…/preference).
+4. **`chrome.cookies`** (5: AdGuard, DuckDuckGo, Ghostery, Grammarly, Tampermonkey).
+   get/getAll/set/remove/getAllCookieStores/onChanged sul cookie manager del profilo.
+5. **`chrome.userScripts`** (4: Tampermonkey, uBlock Origin Lite, AdGuard, Ghostery). È l'API MV3
+   con cui Tampermonkey esegue gli script degli utenti: senza, Tampermonkey parte ma non fa il
+   suo lavoro. In Chrome dipende dall'interruttore «Consenti script utente» per estensione:
+   decidere come esporlo nelle Impostazioni.
+6. **`chrome.dom`** (4: 1Password, Bitwarden, Dark Reader, uBO Lite). Solo
+   `openOrClosedShadowRoot`: serve a compilare i moduli di login dentro shadow DOM. Piccola,
+   lato renderer.
+7. **`chrome.identity`** (3: Grammarly, Malwarebytes, Return YouTube Dislike).
+   `launchWebAuthFlow` (accesso OAuth in una finestra), `getRedirectURL`; `getAuthToken` richiede
+   un account Google nel browser e non si fa.
+8. **`chrome.browsingData`** (2: DuckDuckGo, Ghostery). Cancellazione di cookie, cache, storage
+   per origine: c'è già il BrowsingDataRemover che usa «Pulisci dati di navigazione».
+9. **`chrome.fontSettings`** (1: Dark Reader). Opzionale.
+
+## C. Membri mancanti di API che ci sono
+
+10. **`tabs.captureVisibleTab`** (3: 1Password, Bitwarden, Ghostery) — screenshot della scheda
+    visibile (Bitwarden lo usa per i QR del TOTP).
+11. **`webNavigation.getFrame`** (3: 1Password, Bitwarden, Ghostery) — c'è getAllFrames, manca il
+    singolo frame.
+12. **`i18n.detectLanguage`** e **`tabs.detectLanguage`** (2: Google Translate, Grammarly) — il
+    motore ha CLD3 (lo usa già «Traduci pagina»?): da verificare.
+13. **`declarativeNetRequest.RuleConditionKeys`** (Privacy Badger) — costante di Chrome più nuovo
+    del 140: forse basta l'enum.
+14. Minori, una estensione ciascuna o nessuna delle 17: `commands.update`,
+    `permissions.addHostAccessRequest`/`removeHostAccessRequest` (1Password),
+    `management.uninstall` (dovrebbe chiedere conferma all'utente), `tabs.discard`,
+    `tabs.duplicate`, `tabs.goBack`/`goForward`, `tabs.getZoom`/`setZoom` (+ onZoomChange),
+    `tabs.move`/`highlight` (+ eventi), `system.display.getInfo`.
+
+## D. API che nessuna delle 17 usa ma che altre estensioni diffuse usano
+
+15. `bookmarks` e `history` (gestori di segnalibri e cronologia): RooTitanium ha i suoi in QML,
+    andrebbero collegati. `topSites`, `sessions`, `search`, `tts`, `pageCapture`, `proxy`
+    (le VPN-estensione), `contentSettings`, `readingList`, `gcm`/`instanceID` (push delle
+    estensioni). Da valutare una per una quando un utente chiede un'estensione che le usa.
+
+## E. Fuori dal perimetro (non si fanno, con il motivo)
+
+- **Manifest V2**: `browserAction`, `pageAction`, `tabs.executeScript`/`insertCSS`/`removeCSS`/
+  `getSelected`/`getAllInWindow`, `extension.onRequest`/`sendRequest`/`getURL`,
+  `extension.getBackgroundPage`: il motore carica solo estensioni MV3; le estensioni le usano
+  solo nel loro ramo MV2 (Firefox o Chrome vecchio).
+- **Solo Firefox**: `runtime.getBrowserInfo`, `chrome.contentScripts` (le estensioni li provano e
+  poi usano la strada di Chrome).
+- **Interfaccia di Chrome desktop**: `sidePanel` (Bitwarden, Grammarly: su un telefono non c'è
+  un pannello laterale; valutare se aprirlo come foglio), `devtools` (1Password, AdGuard,
+  DuckDuckGo: pannelli dentro gli Strumenti per sviluppatori), `tabGroups`, `debugger`.
+- **Native messaging verso app desktop**: impossibile su Sailfish OS (nessuna app da avviare);
+  dalla 0321 la risposta è «host not found» come Chrome senza l'app.
+- **Solo ChromeOS**: `clipboard`, `idle.getAutoLockDelay`, `power.reportActivity`,
+  `system.storage.getAvailableCapacity`, `accessibilityFeatures`, `virtualKeyboard` e simili.
+
+## Ordine proposto
+
+A (1-2) → B 3 (privacy), 6 (dom), 4 (cookies), 5 (userScripts) → C 10-12 → B 7-9 → C 13-14 → D a
+richiesta. Ogni API: patch 03xx, build aarch64, collaudo sul POCO con `verifica.py` e con
+l'estensione che la usa, poi `mappa_api.py` per aggiornare `api-motore.json`; armv7hl e RPM al
+rilascio. Una patch per gruppo di API vicine, per non moltiplicare le build.

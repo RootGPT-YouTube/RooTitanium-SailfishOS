@@ -33,6 +33,15 @@ Altre cause, più rare:
 3. `sonda_dump.py api-esposte.json`
 4. `mappa_api.py <build>/src/core/Release/aarch64/gen <sorgenti chromium> api-esposte.json > api-motore.json`
 
+## Stato al 7 dicembre 2026 (motore 3.5-2, patch fino alla 0321)
+
+Mappa rigenerata: 691 voci esposte, 368 funzioni implementate. Falsi positivi corretti a mano
+in `api-motore.json` (campo `nota`): `commands.getAll` (registrata a mano), `notifications.create`,
+`extension.getViews` (renderer), `runtime.connectNative`/`sendNativeMessage` («host not found»):
+`mappa_api.py` vede solo le funzioni dei registri generati. Sulle stesse 17 estensioni ne partono
+15; restano Tampermonkey (`declarativeContent`) e DuckDuckGo (`omnibox`). Le API mancanti e le
+priorità sono in `Documentation/TASK-3.6.md`.
+
 ## Stato al 5 dicembre 2026 (17 estensioni diffuse)
 
 Rotte all'avvio 11 su 17. API mancanti che ne rompono di più: **contextMenus** (9),

@@ -231,9 +231,10 @@
    "worker": true
   },
   "commands.getAll": {
-   "stato": "senza-implementazione",
+   "stato": "ok",
    "tipo": "function",
-   "worker": true
+   "worker": true,
+   "nota": "registrata a mano in extensions_browser_client_qt.cpp (0321)"
   },
   "commands.onCommand": {
    "stato": "ok",
@@ -730,6 +731,472 @@
    "tipo": "function",
    "worker": true
   },
+  "downloads": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "downloads.DangerType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "downloads.DangerType.ACCEPTED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.ACCOUNT_COMPROMISE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.ALLOWLISTED_BY_POLICY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.ASYNC_LOCAL_PASSWORD_SCANNING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.ASYNC_SCANNING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.BLOCKED_SCAN_FAILED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.BLOCKED_TOO_LARGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.CONTENT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.DEEP_SCANNED_FAILED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.DEEP_SCANNED_OPENED_DANGEROUS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.DEEP_SCANNED_SAFE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.FILE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.HOST": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.PASSWORD_PROTECTED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.PROMPT_FOR_LOCAL_PASSWORD_SCANNING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.PROMPT_FOR_SCANNING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.SAFE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.SENSITIVE_CONTENT_BLOCK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.SENSITIVE_CONTENT_WARNING": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.UNCOMMON": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.UNWANTED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.DangerType.URL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.FilenameConflictAction": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "downloads.FilenameConflictAction.OVERWRITE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.FilenameConflictAction.PROMPT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.FilenameConflictAction.UNIQUIFY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.HttpMethod": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "downloads.HttpMethod.GET": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.HttpMethod.POST": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "downloads.InterruptReason.CRASH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_ACCESS_DENIED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_BLOCKED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_FAILED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_HASH_MISMATCH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_NAME_TOO_LONG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_NO_SPACE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_SAME_AS_SOURCE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_SECURITY_CHECK_FAILED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_TOO_LARGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_TOO_SHORT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_TRANSIENT_ERROR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.FILE_VIRUS_INFECTED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.NETWORK_DISCONNECTED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.NETWORK_FAILED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.NETWORK_INVALID_REQUEST": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.NETWORK_SERVER_DOWN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.NETWORK_TIMEOUT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_BAD_CONTENT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_CERT_PROBLEM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_CONTENT_LENGTH_MISMATCH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_CROSS_ORIGIN_REDIRECT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_FAILED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_FORBIDDEN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_NO_RANGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_UNAUTHORIZED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.SERVER_UNREACHABLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.USER_CANCELED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.InterruptReason.USER_SHUTDOWN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.State": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "downloads.State.COMPLETE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.State.INTERRUPTED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.State.IN_PROGRESS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "downloads.acceptDanger": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.cancel": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.download": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.erase": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.getFileIcon": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.onChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "downloads.onCreated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "downloads.onDeterminingFilename": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "downloads.onErased": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "downloads.open": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.pause": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.removeFile": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.resume": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.search": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.setShelfEnabled": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.setUiOptions": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.show": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "downloads.showDefaultFolder": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "extension": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "extension.ViewType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "extension.ViewType.POPUP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "extension.ViewType.TAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "extension.getBackgroundPage": {
+   "stato": "senza-implementazione",
+   "tipo": "function",
+   "worker": false
+  },
+  "extension.getViews": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": false,
+   "nota": "nel renderer, ExtensionHooksDelegate (0318)"
+  },
+  "extension.inIncognitoContext": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "extension.isAllowedFileSchemeAccess": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "extension.isAllowedIncognitoAccess": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "extension.setUpdateUrlData": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "i18n": {
    "stato": "ok",
    "tipo": "namespace",
@@ -986,6 +1453,102 @@
    "worker": true
   },
   "management.uninstallSelf": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "notifications": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "notifications.PermissionLevel": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "notifications.PermissionLevel.DENIED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "notifications.PermissionLevel.GRANTED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "notifications.TemplateType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "notifications.TemplateType.BASIC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "notifications.TemplateType.IMAGE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "notifications.TemplateType.LIST": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "notifications.TemplateType.PROGRESS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "notifications.clear": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "notifications.create": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true,
+   "nota": "implementata dalla 0318 (verificata dal vivo)"
+  },
+  "notifications.getAll": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "notifications.getPermissionLevel": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "notifications.onButtonClicked": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "notifications.onClicked": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "notifications.onClosed": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "notifications.onPermissionLevelChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "notifications.onShowSettings": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "notifications.update": {
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -1426,9 +1989,10 @@
    "worker": true
   },
   "runtime.connectNative": {
-   "stato": "senza-implementazione",
+   "stato": "ok",
    "tipo": "function",
-   "worker": true
+   "worker": true,
+   "nota": "risponde «host not found» come Chrome senza l'app (0321)"
   },
   "runtime.dynamicId": {
    "stato": "ok",
@@ -1571,9 +2135,10 @@
    "worker": true
   },
   "runtime.sendNativeMessage": {
-   "stato": "senza-implementazione",
+   "stato": "ok",
    "tipo": "function",
-   "worker": true
+   "worker": true,
+   "nota": "risponde «host not found» come Chrome senza l'app (0321)"
   },
   "runtime.setUninstallURL": {
    "stato": "ok",
@@ -2225,6 +2790,11 @@
    "tipo": "function",
    "worker": true
   },
+  "tabs.getCurrent": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "tabs.onActivated": {
    "stato": "ok",
    "tipo": "event",
@@ -2256,6 +2826,11 @@
    "worker": true
   },
   "tabs.reload": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.remove": {
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -3031,5 +3606,5 @@
   "userScripts.unregister",
   "userScripts.update"
  ],
- "n_implementate": 345
+ "n_implementate": 368
 }
