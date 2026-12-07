@@ -108,7 +108,9 @@ sul POCO il 7 dic:
 - **Cookie**: `cookies.sqlite` (moz_cookies) → cookie store di Chromium
   (`QWebEngineCookieStore::setCookie`, con dominio, percorso, scadenza, secure, httpOnly,
   sameSite). Utile per non dover rifare tutti gli accessi.
-- **Password salvate**: `logins.json` cifrato con NSS (`key4.db`). Si può decifrare solo se
+- **Password salvate**: ⛔ DECISIONE DELL'UTENTE (7 dic): MAI importarle, né ora né in futuro.
+  Un errore nella protezione dei dati esporrebbe le password degli utenti: meglio affidarsi a
+  un gestore esterno (Proton Pass, Bitwarden, 1Password). Testo originale: `logins.json` cifrato con NSS (`key4.db`). Si può decifrare solo se
   l'utente non ha una password principale; RooTitanium oggi non ha un gestore di password:
   valutare se offrirle (esportazione verso un gestore come Proton Pass/Bitwarden) o lasciarle
   fuori. Dato sensibile: mai copie in chiaro su disco.
