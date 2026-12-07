@@ -129,7 +129,7 @@ profilo non c'è (voce nascosta); testi in italiano e inglese (`win.t`). Stima: 
 3.5-2 = 3.5-1 + patch 0321 (Bitwarden e 1Password, verifica della sera): tabs.getCurrent,
 tabs.remove, tabs.create che restituisce la scheda, commands.getAll, native messaging che
 risponde «host not found». Pagina di benvenuto di 1Password e pannello di Bitwarden verificati
-sul POCO senza account. Restano da fare (3.6): chrome.privacy, chrome.dom, captureVisibleTab,
+sul POCO senza account. Restano da fare (task 3.5B, Documentation/TASK-3.5B.md): chrome.privacy, chrome.dom, captureVisibleTab,
 webNavigation.getFrame, commands.update, permissions.addHostAccessRequest; rigenerare la mappa
 api-motore.json di tools/estensioni (ferma al 5 dic, sbagliava il quadro).
 

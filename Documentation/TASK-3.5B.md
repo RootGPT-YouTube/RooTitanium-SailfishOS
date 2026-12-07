@@ -1,4 +1,4 @@
-# TASK 3.6 — le API delle estensioni che mancano ancora
+# TASK 3.5B — le API delle estensioni che mancano ancora
 
 Aperta dall'utente il 7 dic 2026, dopo la 3.5-2. Elenco ricavato dai dati, non a memoria:
 - mappa delle API rigenerata dal motore installato (3.5-2, patch fino alla 0321) con

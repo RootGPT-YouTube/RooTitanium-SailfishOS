@@ -40,7 +40,7 @@ in `api-motore.json` (campo `nota`): `commands.getAll` (registrata a mano), `not
 `extension.getViews` (renderer), `runtime.connectNative`/`sendNativeMessage` («host not found»):
 `mappa_api.py` vede solo le funzioni dei registri generati. Sulle stesse 17 estensioni ne partono
 15; restano Tampermonkey (`declarativeContent`) e DuckDuckGo (`omnibox`). Le API mancanti e le
-priorità sono in `Documentation/TASK-3.6.md`.
+priorità sono in `Documentation/TASK-3.5B.md`.
 
 ## Stato al 5 dicembre 2026 (17 estensioni diffuse)
 
