@@ -11,7 +11,17 @@ Aperta dall'utente il 7 dic 2026, dopo la 3.5-2. Elenco ricavato dai dati, non a
 ⚠️ Lezione del 7 dic: la mappa vecchia (5 dic) confondeva «esposta» con «implementata» e ci ha
 fatto credere di avere più API di quante ne avessimo. Rigenerarla dopo ogni patch che tocca le API.
 
-## A. Estensioni che si rompono all'avvio (priorità massima)
+## A. Estensioni che si rompono all'avvio — ⚠️ verificato dal vivo il 7 dic: NON si rompono
+
+Con il motore 3.5-2 Tampermonkey e DuckDuckGo partono, worker vivi e nessun errore (verifica.py).
+L'analisi statica esagerava: entrambe controllano l'API prima di usarla.
+- Tampermonkey: `declarativeContent` è solo una delle tre strade per iniettare gli script
+  (declarativeContent / contentScripts.register / userScripts.register); quella che conta oggi
+  è `userScripts` (punto 5). Senza nessuna, l'iniezione risulta «non supportata».
+- DuckDuckGo: `omnibox` serve solo alla parola chiave «ddg» nella barra degli indirizzi.
+Quindi il gruppo A scende di priorità: si fa solo se serve davvero (omnibox con la nostra barra).
+
+Testo originale:
 
 1. **`chrome.declarativeContent`** — Tampermonkey (secondo l'analisi statica; dopo la 0318 l'avevamo
    vista partire: verificare dal vivo). Mostra/nasconde l'azione in base alla pagina: si può fare
