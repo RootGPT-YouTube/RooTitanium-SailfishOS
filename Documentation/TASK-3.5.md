@@ -63,12 +63,37 @@ Gli ultimi avvisi di Tampermonkey dopo la 0318: `getAcceptLanguages` restituisce
 delle estensioni; RooTitanium imposta già `httpAcceptLanguage`) e `"managed" is not available
 in this instance of Chrome` (area `storage.managed` assente: basta una vuota, in sola lettura).
 
-## 4. armv7hl della 0318, 0319 (e 0320) — ~mezza giornata, quasi tutta macchina
+## 4. armv7hl della 0318, 0319 e 0320 — ✅ FATTA 7 dic
+
+Motore armv7hl compilato in 9 minuti (cross-compilatore nativo di sb2, guardia VRM attiva, GN
+a mano con `--threads=1`): `scratch/qt612/build-armv7hl-35.sh`. Le stringhe delle tre patch
+sono nella libreria. Anche l'app armv7hl con QtSql compila. Non collaudato su un telefono a 32 bit.
+
+Testo originale del piano:
 
 Compilare il motore armv7hl con le nuove patch (sotto qemu; trappole note: patch 0305/0306,
 GN a mano DENTRO `sb2 -t …-armv7hl-qt612` con `--threads=1`).
 
-## 5. Importare SELETTIVAMENTE i dati da Sailfish Browser — aggiunta il 7 dic (utente)
+## 5. Importare SELETTIVAMENTE i dati da Sailfish Browser — ✅ FATTA 7 dic
+
+Impostazioni → «Importa da Sailfish Browser» (solo se il profilo esiste) → pagina
+`https://import.local/` con un interruttore e il conteggio per segnalibri, cronologia, cookie e
+permessi, poi «Importa». C++ (`rtNative.sfb*`, QtSql): legge una COPIA dei file (con -wal/-shm)
+in una cartella temporanea, mai i file veri; cookie non scaduti scritti nel profilo con
+`QWebEngineCookieStore::setCookie`. QML: cronologia unita (visite sommate, data più recente),
+segnalibri senza doppioni, permessi posizione/notifiche con `queryPermission`. Password escluse
+(scelta mia, in attesa di una decisione dell'utente: RooTitanium non ha un gestore; la pagina
+rimanda a Proton Pass/Bitwarden).
+
+Collaudo sul POCO via CDP, con copia e ripristino dei dati dell'utente: cronologia 97 (95 nuove,
+da 40 a 135 voci), cookie 78 tutti presenti dopo l'importazione (69 già c'erano e sono stati
+sovrascritti, 9 nuovi), voce nelle Impostazioni presente. Sul POCO dell'utente: 0 segnalibri
+(nessun bookmarks.json) e 0 permessi importabili (solo storageAccessAPI).
+⚠️ Lezione del collaudo: per contare i cookie importati serve confrontare host/nome/percorso,
+non il totale (all'avvio Chromium toglie gli scaduti; i doppioni si sovrascrivono). Ho perso
+quattro build di diagnostica del motore per questo: alla fine non serviva nessuna modifica al motore.
+
+Testo originale del piano:
 
 Nelle Impostazioni una voce «Importa da Sailfish Browser» che mostra cosa c'è e lascia
 scegliere, con una casella per tipo di dato, cosa importare. Nessuna importazione automatica,

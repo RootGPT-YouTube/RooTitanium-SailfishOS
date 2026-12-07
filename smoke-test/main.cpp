@@ -46,6 +46,14 @@
 #include <algorithm>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QJsonArray>
+#include <QSet>
+#include <QTemporaryDir>
+#include <QDateTime>
+#include <QNetworkCookie>
+#include <QtSql/QSqlDatabase>
+#include <QtSql/QSqlQuery>
+#include <QtSql/QSqlError>
 #include <qpa/qplatformnativeinterface.h>
 #include <wayland-client.h>
 // interceptor header (QtWebEngineCore) + profilo QML (QQuickWebEngineProfile
@@ -1445,6 +1453,177 @@ public:
     // rimuovi un file parziale di un download annullato/fallito (il .download
     // di Chromium resta su disco: verificato, cancel() non lo pulisce qui)
     Q_INVOKABLE void removeFile(const QString &path) { QFile::remove(path); }
+
+    // ===================== importazione da Sailfish Browser (task 3.5 #5) =====================
+    // Il profilo di Sailfish Browser (Gecko) si legge SOLO da una copia temporanea dei
+    // file sqlite (con -wal/-shm: il browser può essere aperto), mai dal file vero.
+    // Cronologia e segnalibri li scrive il QML nelle sue tabelle; i cookie li scrive
+    // qui il C++ nel profilo del motore; i permessi il QML con queryPermission.
+    static QString sfbDir() { return QDir::homePath() + QStringLiteral("/.local/share/org.sailfishos/browser"); }
+
+    // apre una copia di sola lettura; db vuoto (isValid false) se il file non c'è
+    static QSqlDatabase sfbOpen(const QString &file, QTemporaryDir &tmp, const QString &conn)
+    {
+        const QString src = sfbDir() + QLatin1Char('/') + file;
+        if (!QFile::exists(src) || !tmp.isValid()) return QSqlDatabase();
+        const QString dst = tmp.filePath(QFileInfo(file).fileName());
+        QFile::copy(src, dst);
+        for (const char *suf : {"-wal", "-shm"})
+            if (QFile::exists(src + QLatin1String(suf))) QFile::copy(src + QLatin1String(suf), dst + QLatin1String(suf));
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), conn);
+        db.setDatabaseName(dst);
+        if (!db.open()) { qWarning() << "[rt] import: non apro" << file << db.lastError().text(); return QSqlDatabase(); }
+        return db;
+    }
+    static void sfbClose(const QString &conn)
+    {
+        { QSqlDatabase db = QSqlDatabase::database(conn, false); if (db.isOpen()) db.close(); }
+        QSqlDatabase::removeDatabase(conn);
+    }
+
+    // segnalibri: bookmarks.json di Sailfish Browser (lista di {url,title,…}),
+    // nelle due posizioni usate dalle versioni di SailfishOS, più quelli di Gecko
+    // (moz_bookmarks type=1, di solito vuoti). Senza doppioni per url.
+    static QVariantList sfbBookmarksList()
+    {
+        QVariantList out; QSet<QString> seen;
+        auto add = [&](const QString &url, const QString &title) {
+            if (!url.startsWith(QLatin1String("http://")) && !url.startsWith(QLatin1String("https://"))) return;
+            if (seen.contains(url)) return;
+            seen.insert(url);
+            out.append(QVariantMap{{QStringLiteral("url"), url}, {QStringLiteral("title"), title}});
+        };
+        const QStringList jsons = {sfbDir() + QStringLiteral("/bookmarks.json"),
+            QDir::homePath() + QStringLiteral("/.local/share/org.sailfishos/sailfish-browser/bookmarks.json")};
+        for (const QString &j : jsons) {
+            QFile f(j);
+            if (!f.open(QIODevice::ReadOnly)) continue;
+            const QJsonArray a = QJsonDocument::fromJson(f.readAll()).array();
+            for (const QJsonValue &v : a)
+                add(v.toObject().value(QStringLiteral("url")).toString(), v.toObject().value(QStringLiteral("title")).toString());
+        }
+        QTemporaryDir tmp; const QString conn = QStringLiteral("rt-sfb-places");
+        {
+            QSqlDatabase db = sfbOpen(QStringLiteral(".mozilla/places.sqlite"), tmp, conn);
+            if (db.isValid()) {
+                QSqlQuery q(db);
+                if (q.exec(QStringLiteral("SELECT p.url, b.title FROM moz_bookmarks b JOIN moz_places p ON p.id = b.fk WHERE b.type = 1 ORDER BY b.dateAdded")))
+                    while (q.next()) add(q.value(0).toString(), q.value(1).toString());
+            }
+        }
+        sfbClose(conn);
+        return out;
+    }
+
+    // cronologia: browser_history di sailfish-browser.sqlite (date in secondi)
+    static QVariantList sfbHistoryList()
+    {
+        QVariantList out; QTemporaryDir tmp; const QString conn = QStringLiteral("rt-sfb-hist");
+        {
+            QSqlDatabase db = sfbOpen(QStringLiteral("sailfish-browser.sqlite"), tmp, conn);
+            if (db.isValid()) {
+                QSqlQuery q(db);
+                if (q.exec(QStringLiteral("SELECT url, title, visited_count, date FROM browser_history ORDER BY date")))
+                    while (q.next()) {
+                        const QString url = q.value(0).toString();
+                        if (!url.startsWith(QLatin1String("http://")) && !url.startsWith(QLatin1String("https://"))) continue;
+                        out.append(QVariantMap{{QStringLiteral("url"), url}, {QStringLiteral("title"), q.value(1).toString()},
+                            {QStringLiteral("visits"), qMax(1, q.value(2).toInt())},
+                            {QStringLiteral("ts"), q.value(3).toLongLong() * 1000}});
+                    }
+            }
+        }
+        sfbClose(conn);
+        return out;
+    }
+
+    // cookie di Gecko non scaduti e senza originAttributes (niente navigazione privata/contenitori)
+    static QList<QNetworkCookie> sfbCookieList(QList<QUrl> *origins)
+    {
+        QList<QNetworkCookie> out; QTemporaryDir tmp; const QString conn = QStringLiteral("rt-sfb-cookies");
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        {
+            QSqlDatabase db = sfbOpen(QStringLiteral(".mozilla/cookies.sqlite"), tmp, conn);
+            if (db.isValid()) {
+                QSqlQuery q(db);
+                if (q.exec(QStringLiteral("SELECT name, value, host, path, expiry, isSecure, isHttpOnly, sameSite FROM moz_cookies WHERE originAttributes = '' AND expiry > %1").arg(now)))
+                    while (q.next()) {
+                        QNetworkCookie c(q.value(0).toByteArray(), q.value(1).toByteArray());
+                        const QString host = q.value(2).toString();
+                        c.setDomain(host);   // «.esempio.it» = cookie di dominio, senza punto = solo quell'host (come Gecko)
+                        c.setPath(q.value(3).toString().isEmpty() ? QStringLiteral("/") : q.value(3).toString());
+                        c.setExpirationDate(QDateTime::fromSecsSinceEpoch(q.value(4).toLongLong()));
+                        const bool secure = q.value(5).toInt() != 0;
+                        c.setSecure(secure);
+                        c.setHttpOnly(q.value(6).toInt() != 0);
+                        // Gecko: 0 None, 1 Lax, 2 Strict. «None» senza Secure Chromium lo rifiuta:
+                        // lì si lascia il default (Lax) come farebbe Chromium per un cookie nuovo
+                        switch (q.value(7).toInt()) {
+                        case 1: c.setSameSitePolicy(QNetworkCookie::SameSite::Lax); break;
+                        case 2: c.setSameSitePolicy(QNetworkCookie::SameSite::Strict); break;
+                        default: c.setSameSitePolicy(secure ? QNetworkCookie::SameSite::None : QNetworkCookie::SameSite::Default);
+                        }
+                        out.append(c);
+                        QString h = host; if (h.startsWith(QLatin1Char('.'))) h.remove(0, 1);
+                        origins->append(QUrl((secure ? QStringLiteral("https://") : QStringLiteral("http://")) + h + c.path()));
+                    }
+            }
+        }
+        sfbClose(conn);
+        return out;
+    }
+
+    // permessi con un equivalente in RooTitanium: posizione e notifiche (1 = consenti, 2 = nega)
+    static QVariantList sfbPermList()
+    {
+        QVariantList out; QTemporaryDir tmp; const QString conn = QStringLiteral("rt-sfb-perms");
+        {
+            QSqlDatabase db = sfbOpen(QStringLiteral(".mozilla/permissions.sqlite"), tmp, conn);
+            if (db.isValid()) {
+                QSqlQuery q(db);
+                if (q.exec(QStringLiteral("SELECT origin, type, permission FROM moz_perms WHERE type IN ('geo','desktop-notification') AND permission IN (1,2)")))
+                    while (q.next()) {
+                        const QString origin = q.value(0).toString();
+                        if (!origin.startsWith(QLatin1String("http"))) continue;
+                        out.append(QVariantMap{{QStringLiteral("origin"), origin},
+                            {QStringLiteral("type"), q.value(1).toString() == QLatin1String("geo") ? QStringLiteral("geo") : QStringLiteral("notif")},
+                            {QStringLiteral("allow"), q.value(2).toInt() == 1}});
+                    }
+            }
+        }
+        sfbClose(conn);
+        return out;
+    }
+
+    // conteggi per la pagina di importazione; found=false se Sailfish Browser non ha un profilo
+    Q_INVOKABLE QVariantMap sfbScan()
+    {
+        QVariantMap m;
+        m[QStringLiteral("found")] = QFileInfo(sfbDir()).isDir();
+        if (!m[QStringLiteral("found")].toBool()) return m;
+        QList<QUrl> o;
+        m[QStringLiteral("history")] = sfbHistoryList().size();
+        m[QStringLiteral("bookmarks")] = sfbBookmarksList().size();
+        m[QStringLiteral("cookies")] = sfbCookieList(&o).size();
+        m[QStringLiteral("perms")] = sfbPermList().size();
+        return m;
+    }
+    Q_INVOKABLE bool sfbAvailable() { return QFileInfo(sfbDir()).isDir(); }
+    Q_INVOKABLE QVariantList sfbHistory() { return sfbHistoryList(); }
+    Q_INVOKABLE QVariantList sfbBookmarks() { return sfbBookmarksList(); }
+    Q_INVOKABLE QVariantList sfbPermissions() { return sfbPermList(); }
+    // scrive i cookie nel profilo del motore; ritorna quanti ne ha passati
+    Q_INVOKABLE int sfbImportCookies(QObject *profileObj)
+    {
+        auto *p = qobject_cast<QQuickWebEngineProfile *>(profileObj);
+        if (!p) return -1;
+        QList<QUrl> origins;
+        const QList<QNetworkCookie> cs = sfbCookieList(&origins);
+        for (int i = 0; i < cs.size(); ++i)
+            p->cookieStore()->setCookie(cs[i], origins[i]);
+        qInfo() << "[rt] import da Sailfish Browser:" << cs.size() << "cookie";
+        return cs.size();
+    }
 
     // Apri file scaricato con l'app di sistema (libcontentaction: lca-tool
     // sceglie l'handler dal mime type, come il tap in Transfer/Impostazioni)

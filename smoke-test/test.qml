@@ -1812,6 +1812,18 @@ Window {
             win.loadInternal(view, "about", win.aboutHtml(), "https://about.local/")
         } else if (u.indexOf("https://pushhelp.local/") === 0) {
             win.loadInternal(view, "pushhelp", win.pushHelpHtml(), "https://pushhelp.local/")
+        } else if (u.indexOf("https://import.local/") === 0) {
+            // importazione da Sailfish Browser (task 3.5 #5): set?k= accende/spegne
+            // un tipo di dato, run importa quelli accesi; la pagina nuda rilegge i conteggi
+            var mImp = u.match(/^https:\/\/import\.local\/set\?k=([hbcp])$/)
+            if (mImp) {
+                var sel = Object.assign({}, win.sfbSel); sel[mImp[1]] = !sel[mImp[1]]; win.sfbSel = sel
+            } else if (u === "https://import.local/run") {
+                win.sfbRun()
+            } else {
+                win.sfbCounts = null; win.sfbMsg = ""
+            }
+            win.loadInternal(view, "import", win.importHtml(), "https://import.local/")
         }
     }
 
@@ -3346,6 +3358,7 @@ ${sToggle("storage3p", cfg3pStorage, win.t("Isola lo storage di terze parti", "I
 <div class="srow dis"><span class="sbody"><span class="st">Password</span><span class="sd">${win.t("Per sicurezza usa un gestore dedicato (Proton Pass, Bitwarden, KeePassXC)", "For security use a dedicated manager (Proton Pass, Bitwarden, KeePassXC)")}</span></span></div>
 <a class="srow" href="https://permsapp.local/"><span class="sbody"><span class="st">${win.t("Permessi App", "App Permissions")}</span><span class="sd">${win.t("Cosa RooTitanium può usare: fotocamera, microfono, posizione, notifiche, download", "What RooTitanium can use: camera, microphone, location, notifications, downloads")}</span></span><span class="chev">›</span></a>
 <a class="srow" href="https://permissions.local/"><span class="sbody"><span class="st">${win.t("Permessi siti", "Site Permissions")}</span><span class="sd">${win.t("Decisioni per singolo sito su fotocamera, microfono, posizione, notifiche", "Per-site choices for camera, microphone, location, notifications")}</span></span><span class="chev">›</span></a>
+${(typeof rtNative !== "undefined" && rtNative.sfbAvailable()) ? '<a class="srow" href="https://import.local/"><span class="sbody"><span class="st">' + win.t("Importa da Sailfish Browser", "Import from Sailfish Browser") + '</span><span class="sd">' + win.t("Scegli cosa portare qui: segnalibri, cronologia, cookie, permessi dei siti", "Choose what to bring over: bookmarks, history, cookies, site permissions") + '</span></span><span class="chev">›</span></a>' : ''}
 ${clearRow}
 <h2>${win.t("Notifiche push dei siti", "Site push notifications")}</h2>
 ${sToggle("pushsites", cfgPushSites, win.t("Notifiche push dei siti (BETA)", "Site push notifications (BETA)"), pushStatusText())}
@@ -3409,6 +3422,109 @@ document.addEventListener("focusin", function(e) {
         return cfgPushSites ? win.t("Attive: le consegna " + d + ", anche ad app chiusa", "On: delivered by " + d + ", even with the app closed")
                             : win.t(d + " è installato: accendi per ricevere le notifiche dei siti anche ad app chiusa. Da spento le push non compaiono, ma le iscrizioni già fatte restano e ogni push avvia brevemente l'app; i siti aperti possono comunque inviare notifiche. Per fermare un sito: Revoca in Permessi siti. Per zittirli tutti: Notifiche in Permessi App",
                                     d + " is installed: turn on to get site notifications even with the app closed. While off, pushes don't show, but existing subscriptions stay and each push briefly starts the app; open sites can still send notifications. To stop a site: Revoke in Site Permissions. To silence them all: Notifications in App Permissions")
+    }
+    // ===================== IMPORTAZIONE DA SAILFISH BROWSER (task 3.5 #5) =====================
+    // Il C++ (rtNative.sfb*) legge una COPIA del profilo di Sailfish Browser; qui si
+    // sceglie cosa importare e si scrive nelle tabelle dell'app. Niente password:
+    // RooTitanium non ha un gestore (vedi Documentation/TASK-3.5.md §5).
+    property var sfbSel: ({ h: true, b: true, c: true, p: true })
+    property var sfbCounts: null
+    property string sfbMsg: ""
+    function sfbRun() {
+        if (typeof rtNative === "undefined") return
+        var done = []
+        if (sfbSel.h) {
+            var hl = rtNative.sfbHistory(), nNew = 0
+            try { histDb().transaction(function(tx) {
+                tx.executeSql("CREATE TABLE IF NOT EXISTS history(url TEXT PRIMARY KEY, title TEXT, ts INTEGER, visits INTEGER DEFAULT 1)")
+                for (var i = 0; i < hl.length; i++) {
+                    var e = hl[i]
+                    // già presente: si sommano le visite e resta la data più recente
+                    var r = tx.executeSql("UPDATE history SET visits=visits+?, ts=MAX(ts,?) WHERE url=?", [e.visits, e.ts, e.url])
+                    if (r.rowsAffected === 0) {
+                        tx.executeSql("INSERT INTO history(url,title,ts,visits) VALUES(?,?,?,?)", [e.url, e.title || e.url, e.ts, e.visits]); nNew++
+                    }
+                }
+            }) } catch(err) { console.warn("import cronologia: " + err) }
+            done.push(win.t("cronologia: ", "history: ") + hl.length + (nNew < hl.length ? win.t(" (" + nNew + " nuove)", " (" + nNew + " new)") : ""))
+        }
+        if (sfbSel.b) {
+            var bl = rtNative.sfbBookmarks(), nB = 0
+            try { histDb().transaction(function(tx) {
+                bmEnsure(tx)
+                for (var i = 0; i < bl.length; i++) {
+                    var host = histHost(bl[i].url)
+                    var r = tx.executeSql("INSERT OR IGNORE INTO bookmarks(url,title,color,letter,ts,home) VALUES(?,?,?,?,?,0)",
+                                          [bl[i].url, bl[i].title || host, bmColor(host), host.charAt(0).toUpperCase(), Date.now() + i])
+                    nB += r.rowsAffected
+                }
+            }) } catch(err) { console.warn("import segnalibri: " + err) }
+            done.push(win.t("segnalibri: ", "bookmarks: ") + nB)
+        }
+        if (sfbSel.c) {
+            var nC = rtNative.sfbImportCookies(normalProfile)
+            done.push(win.t("cookie: ", "cookies: ") + Math.max(0, nC))
+        }
+        if (sfbSel.p) {
+            var pl = rtNative.sfbPermissions(), nP = 0
+            for (var i = 0; i < pl.length; i++) {
+                try {
+                    var t = pl[i].type === "geo" ? WebEnginePermission.PermissionType.Geolocation : WebEnginePermission.PermissionType.Notifications
+                    var perm = normalProfile.queryPermission(pl[i].origin, t)
+                    if (!perm.isValid) continue
+                    if (pl[i].allow) perm.grant(); else perm.deny()
+                    nP++
+                } catch(err) { console.warn("import permesso: " + err) }
+            }
+            done.push(win.t("permessi: ", "permissions: ") + nP)
+        }
+        sfbMsg = done.length ? win.t("Importati — ", "Imported — ") + done.join(", ") : win.t("Niente da importare: nessuna voce scelta", "Nothing imported: no item selected")
+        toast.show(sfbMsg)
+    }
+    function importHtml() {
+        var T = function(it, en) { return win.t(it, en) }
+        if (!sfbCounts && typeof rtNative !== "undefined") sfbCounts = rtNative.sfbScan()
+        var c = sfbCounts || { found: false }
+        function row(k, n, title, desc) {
+            var on = sfbSel[k] && n > 0
+            return '<a class="srow' + (n > 0 ? '' : ' dis') + '" href="' + (n > 0 ? 'https://import.local/set?k=' + k : '#') + '">'
+                 + '<span class="sbody"><span class="st">' + title + ' <span class="n">' + n + '</span></span><span class="sd">' + desc + '</span></span>'
+                 + '<span class="sw ' + (on ? 'on' : '') + '"></span></a>'
+        }
+        var body
+        if (!c.found) {
+            body = '<div class="hint">' + T("Sailfish Browser non ha un profilo su questo telefono: non c'è niente da importare.", "Sailfish Browser has no profile on this phone: there is nothing to import.") + '</div>'
+        } else {
+            var any = (sfbSel.h && c.history > 0) || (sfbSel.b && c.bookmarks > 0) || (sfbSel.c && c.cookies > 0) || (sfbSel.p && c.perms > 0)
+            body = row("b", c.bookmarks, T("Segnalibri", "Bookmarks"), T("Aggiunti ai tuoi segnalibri, senza doppioni", "Added to your bookmarks, without duplicates"))
+                 + row("h", c.history, T("Cronologia", "History"), T("Le pagine già presenti tengono la data più recente", "Pages already here keep the most recent date"))
+                 + row("c", c.cookies, T("Cookie", "Cookies"), T("Restano attivi gli accessi ai siti; solo i cookie non scaduti", "Keeps you signed in to sites; only cookies that haven't expired"))
+                 + row("p", c.perms, T("Permessi dei siti", "Site permissions"), T("Posizione e notifiche concesse o negate ai siti", "Location and notifications allowed or blocked for sites"))
+                 + '<a class="btn' + (any ? '' : ' off') + '" href="' + (any ? 'https://import.local/run' : '#') + '">' + T("Importa", "Import") + '</a>'
+                 + (sfbMsg ? '<div class="msg">' + win.htmlEsc(sfbMsg) + '</div>' : '')
+                 + '<div class="hint">' + T("Sailfish Browser non viene modificato: RooTitanium legge una copia dei suoi dati. Le password non si importano: per quelle usa un gestore come Proton Pass o Bitwarden.", "Sailfish Browser is not changed: RooTitanium reads a copy of its data. Passwords are not imported: use a manager such as Proton Pass or Bitwarden for those.") + '</div>'
+        }
+        return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>${T("Importa da Sailfish Browser", "Import from Sailfish Browser")}</title><style>${win.themeVars()}
+*{box-sizing:border-box} body{background:var(--bg);color:var(--fg);font-family:sans-serif;margin:0;padding:22px}
+h1{font-size:20px;font-weight:600;margin:6px 0 4px}
+.hint{color:var(--muted2);font-size:12px;margin:14px 0;line-height:1.5}
+.srow{display:flex;align-items:center;gap:14px;padding:13px 2px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--fg)}
+.srow.dis{opacity:.45}
+.sbody{flex:1;min-width:0;display:flex;flex-direction:column}
+.st{font-size:15px} .n{color:var(--muted2);font-size:13px}
+.sd{font-size:12px;color:var(--muted2);margin-top:2px}
+.sw{flex:none;width:46px;height:26px;border-radius:13px;background:var(--swoff);position:relative}
+.sw.on{background:var(--accent)}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--knob)}
+.sw.on::after{left:23px}
+.btn{display:block;text-align:center;margin:20px 0 0;padding:12px;border-radius:10px;background:var(--accent);color:var(--knob);text-decoration:none;font-size:15px;font-weight:600}
+.btn.off{opacity:.4}
+.msg{margin:14px 0 0;padding:10px 12px;border-radius:10px;background:var(--card);color:var(--fg2);font-size:14px}
+</style></head><body>
+<h1>${T("Importa da Sailfish Browser", "Import from Sailfish Browser")}</h1>
+<div class="hint" style="margin-top:2px">${T("Scegli cosa portare in RooTitanium, poi tocca Importa.", "Choose what to bring into RooTitanium, then tap Import.")}</div>
+${body}
+</body></html>`
     }
     function pushHelpHtml() {
         var T = function(it, en) { return win.t(it, en) }
@@ -5065,7 +5181,7 @@ ${histCss}
                         // interruttori in Impostazioni). Qui solo reject(); il lavoro
                         // si fa dopo, a richiesta chiusa (Qt.callLater).
                         var u = "" + request.url
-                        if (/^https:\/\/(history|bookmarks|downloads|settings|permissions|reader|permsapp|about|pushhelp)\.local\//.test(u)) {
+                        if (/^https:\/\/(history|bookmarks|downloads|settings|permissions|reader|permsapp|about|pushhelp|import)\.local\//.test(u)) {
                             request.reject()
                             var view = this
                             Qt.callLater(function() { win.internalNav(view, u) })
