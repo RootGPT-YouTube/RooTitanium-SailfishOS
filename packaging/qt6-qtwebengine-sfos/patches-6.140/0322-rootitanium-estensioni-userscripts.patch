@@ -1,0 +1,170 @@
+--- a/src/3rdparty/chromium/extensions/browser/user_script_manager.cc
++++ b/src/3rdparty/chromium/extensions/browser/user_script_manager.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "extensions/browser/user_script_manager.h"
+ 
++#include "build/build_config.h"  // RooTitanium (0322): IS_QTWEBENGINE
++
+ #include "base/containers/contains.h"
+ #include "base/feature_list.h"
+ #include "base/one_shot_event.h"
+@@ -113,12 +115,18 @@
+ }
+ 
+ void UserScriptManager::InitializeUserScriptState(const Extension& extension) {
++#if !BUILDFLAG(IS_QTWEBENGINE)
+   // If the one-time migration for all extensions hasn't completed yet (e.g.
+   // this is during startup), migrate this extension.
+   if (!ExtensionPrefs::Get(browser_context_)
+            ->GetPrefAsBoolean(kUserScriptsToggleMigratedPref)) {
+     MigrateUserScriptExtension(extension);
+   }
++#endif
++  // RooTitanium (patch 0322): in QtWebEngine niente migrazione. Serve a Chrome per portare
++  // nell'interruttore «Consenti script utente» lo stato della vecchia modalità sviluppatore,
++  // che qui non esiste; il suo flag non risultava mai salvato e a ogni attivazione di
++  // un'estensione la migrazione rimetteva l'interruttore a spento.
+ 
+   SetCurrentUserScriptAllowedState(util::GetBrowserContextId(browser_context_),
+                                    extension.id(),
+--- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
++++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+@@ -134,6 +134,32 @@
+     "dependencies": ["permission:downloads"],
+     "contexts": ["privileged_extension"]
+   },
++  // RooTitanium (patch 0322): chrome.userScripts, voci di extensions/common/api/_api_features.json
++  // senza developer_mode_only: decide l'interruttore per estensione (controllo delegato,
++  // ExtensionsClientQt)
++  "userScripts": {
++    "dependencies": ["permission:userScripts"],
++    "contexts": ["privileged_extension"],
++    "requires_delegated_availability_check": true
++  },
++  "userScripts.getWorldConfigurations": {
++    "dependencies": ["permission:userScripts"],
++    "contexts": ["privileged_extension"],
++    "requires_delegated_availability_check": true,
++    "feature_flag": "ApiUserScriptsMultipleWorlds"
++  },
++  "userScripts.resetWorldConfiguration": {
++    "dependencies": ["permission:userScripts"],
++    "contexts": ["privileged_extension"],
++    "requires_delegated_availability_check": true,
++    "feature_flag": "ApiUserScriptsMultipleWorlds"
++  },
++  "userScripts.execute": {
++    "dependencies": ["permission:userScripts"],
++    "contexts": ["privileged_extension"],
++    "requires_delegated_availability_check": true,
++    "feature_flag": "ApiUserScriptsExecute"
++  },
+   "webNavigation": {
+     "dependencies": ["permission:webNavigation"],
+     "contexts": ["privileged_extension"]
+--- a/src/core/api/qwebengineextensionmanager.cpp
++++ b/src/core/api/qwebengineextensionmanager.cpp
+@@ -139,6 +139,19 @@
+         d_ptr->setExtensionEnabled(extension.d_ptr->id(), enabled);
+ }
+ 
++// RooTitanium (patch 0322)
++int QWebEngineExtensionManager::userScriptsState(const QWebEngineExtensionInfo &extension) const
++{
++    return extension.d_ptr ? d_ptr->userScriptsState(extension.d_ptr->id()) : -1;
++}
++
++void QWebEngineExtensionManager::setUserScriptsAllowed(const QWebEngineExtensionInfo &extension,
++                                                       bool allowed)
++{
++    if (extension.d_ptr)
++        d_ptr->setUserScriptsAllowed(extension.d_ptr->id(), allowed);
++}
++
+ /*!
+     \fn void QWebEngineExtensionManager::loadFinished(const QWebEngineExtensionInfo &extension)
+     \fn void QWebEngineExtensionManager::installFinished(const QWebEngineExtensionInfo &extension)
+--- a/src/core/api/qwebengineextensionmanager.h
++++ b/src/core/api/qwebengineextensionmanager.h
+@@ -33,6 +33,10 @@
+     Q_INVOKABLE void unloadExtension(const QWebEngineExtensionInfo &extension);
+     Q_INVOKABLE void uninstallExtension(const QWebEngineExtensionInfo &extension);
+     Q_INVOKABLE void setExtensionEnabled(const QWebEngineExtensionInfo &extension, bool enabled);
++    // RooTitanium (patch 0322): «Consenti script utente» (chrome.userScripts), come in Chrome.
++    // -1 = l'estensione non usa userScripts, 0 = spento, 1 = acceso
++    Q_INVOKABLE int userScriptsState(const QWebEngineExtensionInfo &extension) const;
++    Q_INVOKABLE void setUserScriptsAllowed(const QWebEngineExtensionInfo &extension, bool allowed);
+ 
+     QString installPath() const;
+     QList<QWebEngineExtensionInfo> extensions() const;
+--- a/src/core/common/extensions/extensions_client_qt.cpp
++++ b/src/core/common/extensions/extensions_client_qt.cpp
+@@ -7,6 +7,7 @@
+ // found in the LICENSE file.
+ 
+ #include "extensions_client_qt.h"
++#include "extensions/common/user_scripts_availability.h"  // RooTitanium (0322)
+ 
+ #include "extensions/common/alias.h"
+ #include "extensions/common/core_extensions_api_provider.h"
+@@ -36,6 +37,9 @@
+ {
+     AddAPIProvider(std::make_unique<CoreExtensionsAPIProvider>());
+     AddAPIProvider(std::make_unique<ExtensionsAPIProviderQt>());
++    // RooTitanium (patch 0322): chrome.userScripts compare a un'estensione solo se l'utente
++    // l'ha consentita (interruttore per estensione, come Chrome dalla 138)
++    SetFeatureDelegatedAvailabilityCheckMap(user_scripts_availability::CreateAvailabilityCheckMap());
+ }
+ 
+ // Initializes global state. Not done in the constructor because unit tests
+--- a/src/core/extensions/extension_manager.cpp
++++ b/src/core/extensions/extension_manager.cpp
+@@ -3,6 +3,8 @@
+ // Qt-Security score:significant reason:default
+ 
+ #include "extension_manager.h"
++#include "extensions/browser/extension_system.h"
++#include "extensions/browser/user_script_manager.h"  // RooTitanium (0322)
+ 
+ #include <QDir>
+ 
+@@ -90,6 +92,25 @@
+         m_loader->disableExtension(id);
+ }
+ 
++// RooTitanium (patch 0322): vedi extension_manager.h
++int ExtensionManager::userScriptsState(const std::string &id) const
++{
++    scoped_refptr<const Extension> extension = m_loader->getExtensionById(id);
++    if (!extension || !UserScriptManager::IsUserScriptsAPIPermissionAvailable(*extension))
++        return -1;
++    UserScriptManager *manager = ExtensionSystem::Get(m_context)->user_script_manager();
++    if (!manager)
++        return -1;
++    return manager->AreUserScriptsAllowed(*extension) ? 1 : 0;
++}
++
++void ExtensionManager::setUserScriptsAllowed(const std::string &id, bool allowed)
++{
++    if (userScriptsState(id) < 0)
++        return;
++    ExtensionSystem::Get(m_context)->user_script_manager()->SetUserScriptPrefEnabled(id, allowed);
++}
++
+ void ExtensionManager::unloadExtension(const std::string &id)
+ {
+     if (!isExtensionLoaded(id))
+--- a/src/core/extensions/extension_manager.h
++++ b/src/core/extensions/extension_manager.h
+@@ -56,6 +56,10 @@
+     bool isExtensionInstalled(const std::string &id) const;
+     QUrl actionPopupUrl(const std::string &id) const;
+     QString installDirectory() const;
++    // RooTitanium (patch 0322): interruttore «Consenti script utente» di Chrome, per le
++    // estensioni con il permesso userScripts. -1 = non pertinente, 0 = spento, 1 = acceso
++    int userScriptsState(const std::string &id) const;
++    void setUserScriptsAllowed(const std::string &id, bool allowed);
+     QList<QWebEngineExtensionInfo> extensions();
+ 
+     void onExtensionLoaded(const extensions::Extension *);

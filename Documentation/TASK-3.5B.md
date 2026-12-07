@@ -39,7 +39,7 @@ Testo originale:
    Serve il binding `types.ChromeSetting` lato browser (in Chrome sta in chrome/browser/…/preference).
 4. **`chrome.cookies`** (5: AdGuard, DuckDuckGo, Ghostery, Grammarly, Tampermonkey).
    get/getAll/set/remove/getAllCookieStores/onChanged sul cookie manager del profilo.
-5. **`chrome.userScripts`** (4: Tampermonkey, uBlock Origin Lite, AdGuard, Ghostery). È l'API MV3
+5. ✅ **FATTA 7 dic (patch 0322)** — interruttore «Consenti script utente» nel foglio Estensioni, spento di default; verificato sul POCO con Tampermonkey: API presente solo a interruttore acceso, script registrato che gira su example.com, stato che sopravvive al riavvio, a interruttore spento chiamate rifiutate e script fermi. **`chrome.userScripts`** (4: Tampermonkey, uBlock Origin Lite, AdGuard, Ghostery). È l'API MV3
    con cui Tampermonkey esegue gli script degli utenti: senza, Tampermonkey parte ma non fa il
    suo lavoro. In Chrome dipende dall'interruttore «Consenti script utente» per estensione:
    decidere come esporlo nelle Impostazioni.

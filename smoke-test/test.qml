@@ -2350,8 +2350,11 @@ Window {
         for (var i = 0; i < l.length; i++) {
             var e = l[i]
             if (extBuiltin.indexOf(e.id) >= 0) continue
+            // us: «Consenti script utente» (chrome.userScripts, patch 0322): -1 = non pertinente
+            var us = -1
+            try { if (typeof extMgr.userScriptsState === "function") us = extMgr.userScriptsState(e) } catch(err) {}
             out.push({ id: e.id, name: e.name, desc: e.description, on: e.isEnabled,
-                       popup: "" + e.actionPopupUrl, err: e.error, info: e })
+                       popup: "" + e.actionPopupUrl, err: e.error, info: e, us: us })
         }
         out.sort(function(a, b) { return a.name.localeCompare(b.name) })
         extList = out
@@ -2361,6 +2364,15 @@ Window {
         extMgr.setExtensionEnabled(x.info, !x.on)
         extSetOn(x.id, !x.on)
         extRefresh()
+    }
+    // come Chrome: le estensioni con userScripts (Tampermonkey…) eseguono gli script solo se
+    // l'utente lo consente per quell'estensione; spento di default
+    function extToggleUserScripts(x) {
+        if (!extMgr || x.us < 0) return
+        extMgr.setUserScriptsAllowed(x.info, x.us !== 1)
+        extRefresh()
+        if (x.us !== 1)
+            toast.show(win.t("Script utente consentiti per ", "User scripts allowed for ") + x.name)
     }
     function extOpenSheet() {
         extRefresh()
@@ -6054,14 +6066,14 @@ ${histCss}
                 width: parent.width; clip: true
                 model: win.extList
                 delegate: Rectangle {
-                    width: ListView.view.width; height: 76*win.u
+                    width: ListView.view.width; height: (modelData.us >= 0 ? 128 : 76)*win.u
                     color: extRowMa.pressed ? win.pal.neutralPress : "transparent"
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1
                         color: win.pal.line; opacity: 0.5 }
                     Column {
                         anchors.left: parent.left; anchors.leftMargin: 24*win.u
                         anchors.right: extSwitch.left; anchors.rightMargin: 12*win.u
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenter: extSwitch.verticalCenter
                         spacing: 2*win.u
                         Text { width: parent.width; text: modelData.name; elide: Text.ElideRight
                             color: modelData.on ? win.pal.fg : win.pal.faint; font.pixelSize: 20*win.u }
@@ -6083,7 +6095,7 @@ ${histCss}
                     Rectangle {
                         id: extSwitch
                         anchors.right: parent.right; anchors.rightMargin: 20*win.u
-                        anchors.verticalCenter: parent.verticalCenter
+                        y: 23*win.u
                         width: 52*win.u; height: 30*win.u; radius: height/2
                         color: modelData.on ? win.pal.ok : (win.uiDark ? "#3a3a44" : "#cdced4")
                         Rectangle {
@@ -6093,6 +6105,31 @@ ${histCss}
                         }
                         MouseArea { anchors.fill: parent; anchors.margins: -10*win.u
                             onClicked: win.extToggle(modelData) }
+                    }
+                    // «Consenti script utente» (patch 0322): solo per chi usa chrome.userScripts
+                    Item {
+                        visible: modelData.us >= 0
+                        anchors.left: parent.left; anchors.leftMargin: 24*win.u
+                        anchors.right: parent.right; anchors.rightMargin: 20*win.u
+                        y: 76*win.u; height: 44*win.u
+                        Text { anchors.left: parent.left; anchors.right: extUsSwitch.left; anchors.rightMargin: 12*win.u
+                            anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap
+                            font.pixelSize: 15*win.u; color: win.pal.muted
+                            text: win.t("Consenti script utente (eseguono codice nelle pagine)",
+                                        "Allow user scripts (they run code in pages)") }
+                        Rectangle {
+                            id: extUsSwitch
+                            anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                            width: 44*win.u; height: 26*win.u; radius: height/2
+                            color: modelData.us === 1 ? win.pal.ok : (win.uiDark ? "#3a3a44" : "#cdced4")
+                            Rectangle {
+                                width: 20*win.u; height: width; radius: width/2; color: win.uiDark ? "#e8eaed" : "#ffffff"
+                                anchors.verticalCenter: parent.verticalCenter
+                                x: modelData.us === 1 ? parent.width - width - 3*win.u : 3*win.u
+                            }
+                            MouseArea { anchors.fill: parent; anchors.margins: -10*win.u
+                                onClicked: win.extToggleUserScripts(modelData) }
+                        }
                     }
                 }
             }
