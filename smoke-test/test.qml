@@ -5155,7 +5155,16 @@ ${histCss}
                         else if (request.userInitiated) url = u
                         else toast.show(win.t("Popup bloccato: ", "Popup blocked: ") + win.histHost(u))
                     }
-                    onWindowCloseRequested: if (win.adoptPopup === webView) { var cv = webView; Qt.callLater(function() { win.closeAdopted(cv) }) }
+                    // il motore manda windowCloseRequested solo quando la chiusura e' permessa:
+                    // chrome.tabs.remove di un'estensione (patch 0321) o finestra aperta da script
+                    onWindowCloseRequested: {
+                        var cv = webView
+                        if (win.adoptPopup === webView) Qt.callLater(function() { win.closeAdopted(cv) })
+                        else Qt.callLater(function() {
+                            for (var i = 0; i < tabsModel.count; i++)
+                                if (tabsRepeater.itemAt(i) === cv) { win.closeTab(i); break }
+                        })
+                    }
                     // pagine caricate mentre siamo già in landscape: sincronizza lo spoof
                     onLoadingChanged: function(li) {
                         if (li.status === WebEngineView.LoadStartedStatus) {

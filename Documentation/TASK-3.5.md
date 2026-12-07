@@ -124,7 +124,16 @@ possono avere il WAL aperto → leggere una copia con anche `-wal`/`-shm`); cosa
 profilo non c'è (voce nascosta); testi in italiano e inglese (`win.t`). Stima: ~1 giornata
 (segnalibri, cronologia, cookie, permessi), più ~½ giornata se si fanno le password.
 
-## 6. Rilascio — ✅ FATTO 7 dic: RPM 3.5-1 aarch64 + armv7hl
+## 6. Rilascio — ✅ FATTO 7 dic: RPM 3.5-2 aarch64 + armv7hl (la 3.5-1 non è mai uscita)
+
+3.5-2 = 3.5-1 + patch 0321 (Bitwarden e 1Password, verifica della sera): tabs.getCurrent,
+tabs.remove, tabs.create che restituisce la scheda, commands.getAll, native messaging che
+risponde «host not found». Pagina di benvenuto di 1Password e pannello di Bitwarden verificati
+sul POCO senza account. Restano da fare (3.6): chrome.privacy, chrome.dom, captureVisibleTab,
+webNavigation.getFrame, commands.update, permissions.addHostAccessRequest; rigenerare la mappa
+api-motore.json di tools/estensioni (ferma al 5 dic, sbagliava il quadro).
+
+Prima:
 
 In `RPMS/`, installata sul POCO (`rpm -V` pulito, avvio e Impostazioni verificati); cartelle di
 lavoro del 6 e 7 dic tolte da `/home/debugging` (file piccoli archiviati sul PC). Contiene

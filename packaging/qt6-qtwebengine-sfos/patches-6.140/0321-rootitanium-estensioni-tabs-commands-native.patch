@@ -1,0 +1,277 @@
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
+@@ -11,6 +11,8 @@
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
+ 
+ #include "base/containers/contains.h"
++#include "base/task/sequenced_task_runner.h"
++#include "base/time/time.h"
+ #include "base/metrics/histogram_macros.h"
+ #include "chrome/common/url_constants.h"
+ #include "components/guest_view/browser/guest_view_base.h"
+@@ -370,11 +372,71 @@
+   // La nuova scheda la apre RooTitanium (stessa strada di un link target=_blank).
+   if (!tab_registry::GetActiveTab(browser_context()))
+     return RespondNow(Error("No tab to open a new tab from"));
++  std::vector<int> before;
++  for (content::WebContents* contents : tab_registry::GetAllTabs())
++    before.push_back(tab_registry::GetTabId(contents));
+   content::WebContents* created = tab_registry::OpenInNewTab(
+       browser_context(), url, properties.active.value_or(true));
+-  if (!created)
++  if (created)
++    return RespondNow(WithArguments(ScrubbedTab(extension(), created)));
++  // RooTitanium (0321): prima qui si rispondeva senza scheda e le estensioni che
++  // leggono tab.id (1Password, pagina di benvenuto) andavano in errore
++  WaitForNewTab(std::move(before), 30);
++  return RespondLater();
++}
++
++void TabsCreateFunction::WaitForNewTab(std::vector<int> before, int attempts) {
++  if (!browser_context())
++    return;
++  content::WebContents* found = nullptr;
++  for (content::WebContents* contents : tab_registry::GetAllTabs()) {
++    if (!base::Contains(before, tab_registry::GetTabId(contents)) &&
++        contents->GetBrowserContext() == browser_context())
++      found = contents;  // l'ultima comparsa
++  }
++  if (found) {
++    Respond(WithArguments(ScrubbedTab(extension(), found)));
++    return;
++  }
++  if (attempts <= 0) {
++    Respond(NoArguments());  // come prima: l'app non ha aperto la scheda
++    return;
++  }
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(&TabsCreateFunction::WaitForNewTab, this, std::move(before),
++                     attempts - 1),
++      base::Milliseconds(100));
++}
++
++ExtensionFunction::ResponseAction TabsGetCurrentFunction::Run() {
++  content::RenderFrameHost* rfh = render_frame_host();
++  content::WebContents* contents =
++      rfh ? content::WebContents::FromRenderFrameHost(rfh) : nullptr;
++  if (!contents || !tab_registry::IsTab(contents))
+     return RespondNow(NoArguments());
+-  return RespondNow(WithArguments(ScrubbedTab(extension(), created)));
++  return RespondNow(WithArguments(ScrubbedTab(extension(), contents)));
++}
++
++ExtensionFunction::ResponseAction TabsRemoveFunction::Run() {
++  std::optional<tabs::Remove::Params> params = tabs::Remove::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  std::vector<int> ids;
++  if (params->tab_ids.as_integer)
++    ids.push_back(*params->tab_ids.as_integer);
++  else if (params->tab_ids.as_integers)
++    ids = *params->tab_ids.as_integers;
++  std::vector<content::WebContents*> to_close;
++  for (int id : ids) {
++    content::WebContents* contents = tab_registry::GetWebContents(id);
++    if (!contents)
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++          "No tab with id: *.", base::NumberToString(id))));
++    to_close.push_back(contents);
++  }
++  for (content::WebContents* contents : to_close)
++    contents->ClosePage();
++  return RespondNow(NoArguments());
+ }
+ 
+ }  // namespace extensions
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
+@@ -59,8 +59,30 @@
+   ~TabsCreateFunction() override {}
+   ResponseAction Run() override;
+   DECLARE_EXTENSION_FUNCTION("tabs.create", TABS_CREATE)
++
++ private:
++  // RooTitanium (0321): la nuova scheda la crea il QML subito dopo (newTabUrl), non
++  // OpenURL: si risponde quando compare un ID di scheda che prima non c'era
++  void WaitForNewTab(std::vector<int> before, int attempts);
++};
++
++// RooTitanium (patch 0321): la scheda da cui chiama lo script; niente se chiama da un
++// pannello, da una pagina nascosta o dal service worker (come Chrome)
++class TabsGetCurrentFunction : public ExtensionFunction {
++  ~TabsGetCurrentFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("tabs.getCurrent", TABS_GETCURRENT)
++};
++
++// RooTitanium (patch 0321): chiude le schede con ClosePage(); la chiusura vera la fa il
++// QML su windowCloseRequested
++class TabsRemoveFunction : public ExtensionFunction {
++  ~TabsRemoveFunction() override {}
++  ResponseAction Run() override;
++  DECLARE_EXTENSION_FUNCTION("tabs.remove", TABS_REMOVE)
+ };
+ 
+ }  // namespace extensions
+ 
+ #endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
++
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+@@ -140,6 +140,42 @@
+       }
+     },
+     "functions": [
++      // RooTitanium (patch 0321): getCurrent e remove, schema di Chrome
++      {
++        "name": "getCurrent",
++        "type": "function",
++        "description": "Gets the tab that this script call is being made from. Returns undefined if called from a non-tab context (for example, a background page or popup view).",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "tab",
++              "$ref": "Tab",
++              "optional": true
++            }
++          ]
++        }
++      },
++      {
++        "name": "remove",
++        "type": "function",
++        "description": "Closes one or more tabs.",
++        "parameters": [
++          {
++            "name": "tabIds",
++            "choices": [
++              {"type": "integer", "minimum": 0},
++              {"type": "array", "items": {"type": "integer", "minimum": 0}}
++            ]
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
+       {
+         "name": "get",
+         "type": "function",
+--- a/src/core/extensions/extensions_browser_client_qt.cpp
++++ b/src/core/extensions/extensions_browser_client_qt.cpp
+@@ -32,6 +32,10 @@
+ #include "extensions/browser/extensions_browser_api_provider.h"
+ #include "extensions/browser/extensions_browser_interface_binders.h"
+ #include "extensions/browser/url_request_util.h"
++#include "extensions/browser/extension_function.h"
++#include "extensions/browser/extension_function_registry.h"
++#include "extensions/common/api/commands/commands_handler.h"
++#include "extensions/common/command.h"
+ #include "extensions/common/extension_l10n_util.h"
+ #include "extensions/common/file_util.h"
+ #include "net/base/mime_util.h"
+@@ -233,6 +237,38 @@
+ 
+ };
+ 
++// RooTitanium (patch 0321): chrome.commands.getAll. Lo schema è quello di Chrome (pacchetto
++// ChromeGeneratedSchemas), ma Chrome implementa la funzione in chrome/browser, che qui non c'è:
++// il motore rispondeva «Access to extension API denied» e 1Password non apriva la sua pagina
++// di benvenuto (getShortcuts in get-settings-configuration). Si restituiscono i comandi del
++// manifest con la scorciatoia vuota, come Chrome quando non è assegnata: sul telefono non ci
++// sono tasti da assegnare.
++class RtCommandsGetAllFunction : public ExtensionFunction
++{
++public:
++    DECLARE_EXTENSION_FUNCTION("commands.getAll", COMMANDS_GETALL)
++
++protected:
++    ~RtCommandsGetAllFunction() override = default;
++    ResponseAction Run() override
++    {
++        base::Value::List list;
++        auto add = [&list](const ui::Command &c) {
++            base::Value::Dict d;
++            d.Set("name", c.command_name());
++            d.Set("description", c.description());
++            d.Set("shortcut", "");
++            list.Append(std::move(d));
++        };
++        if (const Command *action = CommandsInfo::GetActionCommand(extension()))
++            add(*action);
++        if (const ui::CommandMap *named = CommandsInfo::GetNamedCommands(extension()))
++            for (const auto &[name, command] : *named)
++                add(command);
++        return RespondNow(WithArguments(std::move(list)));
++    }
++};
++
+ class QtWebEngineExtensionsBrowserAPIProvider : public ExtensionsBrowserAPIProvider
+ {
+ public:
+@@ -243,6 +279,7 @@
+     {
+         // Generated APIs from QtWebEngine.
+         api::QtWebEngineGeneratedFunctionRegistry::RegisterAll(registry);
++        registry->RegisterFunction<RtCommandsGetAllFunction>();  // RooTitanium (0321)
+     }
+ };
+ 
+--- a/src/core/extensions/messaging_delegate_qt.cpp
++++ b/src/core/extensions/messaging_delegate_qt.cpp
+@@ -13,6 +13,7 @@
+ 
+ #include "extension_web_contents_observer_qt.h"
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "extensions/browser/api/messaging/native_message_host.h"  // RooTitanium (0321)
+ 
+ namespace extensions {
+ 
+@@ -38,4 +39,22 @@
+     return contents;
+ }
+ 
++// RooTitanium (0321): vedi messaging_delegate_qt.h
++MessagingDelegate::PolicyPermission
++MessagingDelegateQt::IsNativeMessagingHostAllowed(content::BrowserContext *,
++                                                  const std::string &)
++{
++    return PolicyPermission::ALLOW_SYSTEM_ONLY;
++}
++
++std::unique_ptr<MessagePort> MessagingDelegateQt::CreateReceiverForNativeApp(
++        content::BrowserContext *, base::WeakPtr<MessagePort::ChannelDelegate>,
++        content::RenderFrameHost *, const ExtensionId &, const PortId &,
++        const std::string &, bool, std::string *error_out)
++{
++    if (error_out)
++        *error_out = NativeMessageHost::kNotFoundError;
++    return nullptr;
++}
++
+ } // namespace extensions
+--- a/src/core/extensions/messaging_delegate_qt.h
++++ b/src/core/extensions/messaging_delegate_qt.h
+@@ -27,6 +27,18 @@
+     // RooTitanium (0314)
+     content::WebContents *GetWebContentsByTabId(content::BrowserContext *browser_context,
+                                                 int tab_id) override;
++    // RooTitanium (0321): native messaging. Su SailfishOS non ci sono host da avviare:
++    // si risponde «host non trovato» come Chrome senza l'app installata, non «vietato
++    // dall'amministratore» (default della classe base), che 1Password tratta come
++    // stato ambiguo e blocca la sua pagina di benvenuto
++    PolicyPermission IsNativeMessagingHostAllowed(content::BrowserContext *browser_context,
++                                                  const std::string &native_host_name) override;
++    std::unique_ptr<MessagePort> CreateReceiverForNativeApp(
++            content::BrowserContext *browser_context,
++            base::WeakPtr<MessagePort::ChannelDelegate> channel_delegate,
++            content::RenderFrameHost *source, const ExtensionId &extension_id,
++            const PortId &receiver_port_id, const std::string &native_app_name,
++            bool allow_user_level, std::string *error_out) override;
+ };
+ 
+ } // namespace extensions

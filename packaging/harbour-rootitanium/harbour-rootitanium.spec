@@ -18,7 +18,7 @@
 
 Name:       harbour-rootitanium
 Version:    3.5
-Release:    1
+Release:    2
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,19 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Mon Dec 07 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.5-2
+- 1Password: the welcome page that sets up the extension opens and works
+  (it stopped on "Something went wrong")
+- Bitwarden: no more errors in its panel
+- Extensions: new chrome.tabs.getCurrent and chrome.tabs.remove;
+  chrome.tabs.create now returns the new tab; chrome.commands.getAll lists
+  the extension commands
+- Extensions: native messaging answers "host not found" (there are no
+  desktop helper apps on Sailfish OS) instead of "disabled by the system
+  administrator"
+- Pages and extensions can close a tab when the browser allows it (for
+  example chrome.tabs.remove)
+
 * Mon Dec 07 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.5-1
 - Settings: new "Import from Sailfish Browser" page. Choose what to bring
   over (bookmarks, history, cookies, site permissions for location and
