@@ -643,7 +643,7 @@ Window {
     property bool cfgDark: false            // resa scura forzata (auto-dark Chromium)
     property bool cfgStartPrivate: false    // avvia in navigazione privata
     property bool cfgCloseTabs: true        // ON = chiudi tutte le schede all'uscita; OFF = ripristina sessione
-    property bool cfgFarble: true           // anti-fingerprinting stile Brave/Cromite (rumore seedato)
+    property bool cfgFarble: false          // anti-fingerprinting stile Brave/Cromite (rumore seedato); SPENTO di default dalla 3.5 (scelta utente 7 dic)
     property bool cfgNoCookieBanner: true   // rifiuta/nascondi i banner cookie automaticamente
     // #5 richiesta utenti (24 ott): link trasparenti sopra i player, popup e
     // salti a siti pubblicitari al tocco. Nato SPENTO («un toggle per
@@ -656,15 +656,15 @@ Window {
     // parti passano ACCESI di default (scelta dell'utente, collaudata sul POCO);
     // referrer e storage 3P restano spenti (noreferrer rompe i captcha).
     // Indipendenti fra loro, nessun toggle master.
-    property bool cfg3pCookies: true        // blocca i cookie di terze parti
+    property bool cfg3pCookies: false       // blocca i cookie di terze parti; SPENTO di default dalla 3.5 (scelta utente 7 dic)
     property bool cfgNoReferrer: false      // niente Referer verso siti esterni
     property bool cfg3pStorage: false       // isola lo storage 3P (flag: al PROSSIMO avvio)
     // Permessi App: gate master di capacità, sopra i permessi per-sito. Se OFF,
     // RooTitanium nega quella capacità a TUTTI i siti (il sito non viene neppure
     // interpellato). Servono perché l'app gira Sandboxing=Disabled: i permessi OS
     // non sono applicati, quindi l'unico gate reale è qui dentro.
-    property bool cfgPermCam: true          // fotocamera
-    property bool cfgPermMic: true          // microfono
+    property bool cfgPermCam: false         // fotocamera; SPENTO di default dalla 3.5 (scelta utente 7 dic)
+    property bool cfgPermMic: false         // microfono; SPENTO di default dalla 3.5 (scelta utente 7 dic)
     property bool cfgPermLoc: true          // posizione
     property bool cfgPermNotif: true        // notifiche
     property bool cfgPermDownload: true     // download/salvataggio file
@@ -813,13 +813,13 @@ Window {
         cfgDark         = kvGet("set_dark", "0") === "1"
         cfgStartPrivate = kvGet("set_startprivate", "0") === "1"
         cfgCloseTabs    = kvGet("set_closetabs", "1") === "1"
-        cfgFarble       = kvGet("set_farble", "1") === "1"
+        cfgFarble       = kvGet("set_farble", "0") === "1"
         cfgNoCookieBanner = kvGet("set_nocookie", "1") === "1"
         cfgSwipeNav     = kvGet("set_swipenav", "1") === "1"
         cfgForceZoom    = kvGet("set_forcezoom", "1") === "1"
         cfgAntiHijack   = kvGet("set_antihijack", "1") === "1"
-        cfgPermCam      = kvGet("set_perm_cam", "1") === "1"
-        cfgPermMic      = kvGet("set_perm_mic", "1") === "1"
+        cfgPermCam      = kvGet("set_perm_cam", "0") === "1"
+        cfgPermMic      = kvGet("set_perm_mic", "0") === "1"
         cfgPermLoc      = kvGet("set_perm_loc", "1") === "1"
         cfgPermNotif    = kvGet("set_perm_notif", "1") === "1"
         cfgPermDownload = kvGet("set_perm_dl", "1") === "1"
@@ -841,7 +841,7 @@ Window {
         if (cfgUaMode !== "sailfish" && cfgUaMode !== "custom") cfgUaMode = "android"
         if (!dlDirs[cfgDlDir]) cfgDlDir = "downloads"
         cfgReaderPx     = parseInt(kvGet("set_readerpx", "19")) || 19
-        cfg3pCookies    = kvGet("set_3pcookies", "1") === "1"
+        cfg3pCookies    = kvGet("set_3pcookies", "0") === "1"
         cfgNoReferrer   = kvGet("set_noreferrer", "0") === "1"
         cfg3pStorage    = kvGet("set_3pstorage", "0") === "1"
         syncPrivacy()

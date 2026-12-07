@@ -137,7 +137,7 @@ static QtWebEngineCore::VisitedLinksManagerQt *visitati(QQuickWebEngineProfile *
 struct PrivacyFlags {
     std::atomic<bool> dnt{true};           // DNT: 1 + Sec-GPC: 1
     std::atomic<bool> noReferrer{false};   // niente Referer verso terze parti
-    std::atomic<bool> block3pCookies{true};
+    std::atomic<bool> block3pCookies{false};   // spento di default dalla 3.5 (scelta utente 7 dic), come il QML
 };
 static PrivacyFlags g_privacy;
 
