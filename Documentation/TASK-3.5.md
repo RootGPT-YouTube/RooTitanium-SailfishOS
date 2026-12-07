@@ -122,7 +122,14 @@ possono avere il WAL aperto → leggere una copia con anche `-wal`/`-shm`); cosa
 profilo non c'è (voce nascosta); testi in italiano e inglese (`win.t`). Stima: ~1 giornata
 (segnalibri, cronologia, cookie, permessi), più ~½ giornata se si fanno le password.
 
-## 6. Rilascio — ~mezza giornata
+## 6. Rilascio — ✅ FATTO 7 dic: RPM 3.5-1 aarch64 + armv7hl
+
+In `RPMS/`, installata sul POCO (`rpm -V` pulito, avvio e Impostazioni verificati); cartelle di
+lavoro del 6 e 7 dic tolte da `/home/debugging` (file piccoli archiviati sul PC). Contiene
+0318, 0319, 0320, traduzione su GitHub, pannello di Proton Pass, importazione da Sailfish
+Browser e i nuovi predefiniti privacy. Non pushata.
+
+Testo originale del piano:
 
 RPM aarch64 + armv7hl con tutto quanto sopra (pipeline `/rilascia_rootitanium`), versione in
 DUE punti (spec + appVersion). Sul POCO sono installati a mano motore 0318, app e `pagina.js`

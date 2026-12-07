@@ -17,8 +17,8 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.2
-Release:    3
+Version:    3.5
+Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,32 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Mon Dec 07 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.5-1
+- Settings: new "Import from Sailfish Browser" page. Choose what to bring
+  over (bookmarks, history, cookies, site permissions for location and
+  notifications); Sailfish Browser itself is never changed, RooTitanium only
+  reads a copy of its data. Passwords are not imported
+- New privacy defaults for new installs: third-party cookies are allowed,
+  fingerprinting protection is off, and camera and microphone are off in
+  Settings > App Permissions until you turn them on. If you already changed
+  these settings, your choice is kept
+- Extensions: new chrome.downloads API (download, search, pause, resume,
+  cancel, erase, removeFile and their events). Downloads started by an
+  extension go to your download folder and appear in the Downloads page
+- Extensions: new chrome.extension and chrome.notifications APIs; extension
+  notifications appear as system notifications. Tampermonkey, 1Password and
+  Bitwarden no longer stop at startup
+- Extensions: chrome.i18n.getAcceptLanguages() returns your languages and
+  chrome.storage.managed exists (empty and read-only, as in Chrome without
+  company policies)
+- Extensions that hide the chrome object behind a Proxy (Proton Pass) now
+  also get the APIs granted after startup
+- Fix: the app could close about a minute after start with some extensions
+  (offscreen documents)
+- Extensions panel: taller sheet and a usable search field for Proton Pass
+- Translate page: the original text no longer comes back on pages built with
+  React (for example GitHub)
+
 * Sat Dec 05 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.2-3
 - NOTICE: Widevine is not included; the author grants an additional
   permission (GPL-3.0 section 7) to use RooTitanium with a Widevine module
