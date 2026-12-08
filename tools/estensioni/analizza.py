@@ -53,7 +53,7 @@ CHIAVI_NON_SUPPORTATE = {
     "side_panel": "pannello laterale (sidePanel) non disponibile",
     "chrome_url_overrides": "sostituzione di nuova scheda/cronologia/segnalibri non supportata",
     "devtools_page": "pagine DevTools non disponibili",
-    "omnibox": "parola chiave nella barra degli indirizzi non supportata",
+    # "omnibox": supportata dalla patch 0323 (parola chiave nella barra, senza suggerimenti)
     "options_ui": "pagina opzioni: RooTitanium non ha un punto da cui aprirla (solo il pannello dell'icona)",
     "options_page": "pagina opzioni: RooTitanium non ha un punto da cui aprirla (solo il pannello dell'icona)",
     "chrome_settings_overrides": "sostituzione motore di ricerca/home non supportata",

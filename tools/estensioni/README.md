@@ -33,6 +33,15 @@ Altre cause, più rare:
 3. `sonda_dump.py api-esposte.json`
 4. `mappa_api.py <build>/src/core/Release/aarch64/gen <sorgenti chromium> api-esposte.json > api-motore.json`
 
+## Stato all'8 dicembre 2026 (motore con patch fino alla 0323)
+
+Mappa rigenerata dopo la 0323: 708 voci esposte, 370 funzioni implementate (+2:
+`omnibox.sendSuggestions` e `omnibox.setDefaultSuggestion`); le note dei falsi positivi sono state
+riportate a mano sulla mappa nuova (`mappa_api.py` riscrive il file da zero). La sonda dichiara
+la chiave `omnibox` (parola chiave «rtsonda»), altrimenti `chrome.omnibox` non le compare.
+DuckDuckGo ora parte senza problemi gravi. ⚠️ `chrome.userScripts` (0322) nella mappa non c'è:
+compare solo a interruttore «Consenti script utente» acceso, e per la sonda è spento.
+
 ## Stato al 7 dicembre 2026 (motore 3.5-2, patch fino alla 0321)
 
 Mappa rigenerata: 691 voci esposte, 368 funzioni implementate. Falsi positivi corretti a mano

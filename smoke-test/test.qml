@@ -1843,6 +1843,7 @@ Window {
         t = t.trim()
         if (t.length === 0 || !currentView) return
         if (t === "probe") { loadInternal(currentView, "probe", probeHtml(), "https://probe.local/"); return }   // pagina diagnostica
+        if (extOmnibox(t)) return   // «ddg gatti»: il testo va all'estensione (chrome.omnibox, patch 0323)
         if (/^[a-z]+:\/\//i.test(t)) currentView.url = t
         else if (/^[^ ]+\.[^ ]+$/.test(t)) currentView.url = "https://" + t
         else currentView.url = searchUrl(t)
@@ -2353,8 +2354,11 @@ Window {
             // us: «Consenti script utente» (chrome.userScripts, patch 0322): -1 = non pertinente
             var us = -1
             try { if (typeof extMgr.userScriptsState === "function") us = extMgr.userScriptsState(e) } catch(err) {}
+            // kw: parola chiave nella barra degli indirizzi (chrome.omnibox, patch 0323), "" se nessuna
+            var kw = ""
+            try { if (typeof extMgr.omniboxKeyword === "function") kw = ("" + extMgr.omniboxKeyword(e)).toLowerCase() } catch(err) {}
             out.push({ id: e.id, name: e.name, desc: e.description, on: e.isEnabled,
-                       popup: "" + e.actionPopupUrl, err: e.error, info: e, us: us })
+                       popup: "" + e.actionPopupUrl, err: e.error, info: e, us: us, kw: kw })
         }
         out.sort(function(a, b) { return a.name.localeCompare(b.name) })
         extList = out
@@ -2373,6 +2377,22 @@ Window {
         extRefresh()
         if (x.us !== 1)
             toast.show(win.t("Script utente consentiti per ", "User scripts allowed for ") + x.name)
+    }
+    // chrome.omnibox (patch 0323): «parola chiave + spazio + testo» nella barra degli indirizzi
+    // (es. «ddg gatti» con DuckDuckGo) passa il testo all'estensione accesa che ha dichiarato quella
+    // parola chiave, invece di cercarlo: decide lei (DuckDuckGo apre i suoi risultati nella scheda
+    // corrente). Come Chrome: maiuscole indifferenti, la sola parola chiave senza testo resta una
+    // ricerca normale. Nelle schede anonime no: lì le estensioni non girano.
+    function extOmnibox(t) {
+        if (!extMgr || currentPrivate || typeof extMgr.omniboxInputEntered !== "function") return false
+        var m = t.match(/^(\S+)\s+([\s\S]+)$/)
+        if (!m) return false
+        var kw = m[1].toLowerCase()
+        for (var i = 0; i < extList.length; i++) {
+            var x = extList[i]
+            if (x.on && x.kw && x.kw === kw) return extMgr.omniboxInputEntered(x.info, m[2])
+        }
+        return false
     }
     function extOpenSheet() {
         extRefresh()
@@ -6066,7 +6086,10 @@ ${histCss}
                 width: parent.width; clip: true
                 model: win.extList
                 delegate: Rectangle {
-                    width: ListView.view.width; height: (modelData.us >= 0 ? 128 : 76)*win.u
+                    // terza riga con la parola chiave nella barra (chrome.omnibox, patch 0323)
+                    readonly property bool kwShown: !!modelData.kw && modelData.on && !modelData.err
+                    readonly property real rowBase: kwShown ? 94 : 76
+                    width: ListView.view.width; height: (rowBase + (modelData.us >= 0 ? 52 : 0))*win.u
                     color: extRowMa.pressed ? win.pal.neutralPress : "transparent"
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1
                         color: win.pal.line; opacity: 0.5 }
@@ -6085,6 +6108,10 @@ ${histCss}
                                                                    : win.t("Accesa · tieni premuto per rimuovere",
                                                                            "On · hold to remove"))
                                                 : win.t("Spenta", "Off")) }
+                        Text { width: parent.width; elide: Text.ElideRight; font.pixelSize: 15*win.u
+                            visible: kwShown; color: win.pal.muted
+                            text: win.t("Barra degli indirizzi: scrivi «" + modelData.kw + "» e il testo",
+                                        "Address bar: type \u201c" + modelData.kw + "\u201d and your text") }
                     }
                     MouseArea {
                         id: extRowMa; anchors.fill: parent
@@ -6095,7 +6122,7 @@ ${histCss}
                     Rectangle {
                         id: extSwitch
                         anchors.right: parent.right; anchors.rightMargin: 20*win.u
-                        y: 23*win.u
+                        y: (rowBase*win.u - height)/2   // 23 con la riga normale da 76
                         width: 52*win.u; height: 30*win.u; radius: height/2
                         color: modelData.on ? win.pal.ok : (win.uiDark ? "#3a3a44" : "#cdced4")
                         Rectangle {
@@ -6111,7 +6138,7 @@ ${histCss}
                         visible: modelData.us >= 0
                         anchors.left: parent.left; anchors.leftMargin: 24*win.u
                         anchors.right: parent.right; anchors.rightMargin: 20*win.u
-                        y: 76*win.u; height: 44*win.u
+                        y: rowBase*win.u; height: 44*win.u
                         Text { anchors.left: parent.left; anchors.right: extUsSwitch.left; anchors.rightMargin: 12*win.u
                             anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.WordWrap
                             font.pixelSize: 15*win.u; color: win.pal.muted

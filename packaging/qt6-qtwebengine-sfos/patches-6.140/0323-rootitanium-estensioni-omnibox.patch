@@ -1,0 +1,548 @@
+--- a/src/3rdparty/chromium/extensions/common/api/_manifest_features.json
++++ b/src/3rdparty/chromium/extensions/common/api/_manifest_features.json
+@@ -397,6 +397,13 @@
+       "extension", "legacy_packaged_app", "hosted_app", "platform_app"
+     ]
+   },
++  // RooTitanium (patch 0323): la chiave «omnibox» (parola chiave nella barra degli indirizzi),
++  // da chrome/common/extensions/api/_manifest_features.json, che QtWebEngine non compila. Senza,
++  // la feature API «omnibox» (dipendenza manifest:omnibox) non risulta mai disponibile.
++  "omnibox": {
++    "channel": "stable",
++    "extension_types": ["extension", "legacy_packaged_app"]
++  },
+   "optional_host_permissions": {
+     "channel": "stable",
+     "extension_types": ["extension"],
+--- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
++++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+@@ -160,6 +160,13 @@
+     "requires_delegated_availability_check": true,
+     "feature_flag": "ApiUserScriptsExecute"
+   },
++  // RooTitanium (patch 0323): chrome.omnibox come in chrome/common/extensions/api/_api_features.json:
++  // solo per le estensioni che dichiarano la chiave «omnibox» nel manifest (feature di manifest
++  // in extensions/common/api/_manifest_features.json)
++  "omnibox": {
++    "dependencies": ["manifest:omnibox"],
++    "contexts": ["privileged_extension"]
++  },
+   "webNavigation": {
+     "dependencies": ["permission:webNavigation"],
+     "contexts": ["privileged_extension"]
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+@@ -184,6 +184,23 @@
+   ]
+ }
+ 
++# RooTitanium (patch 0323): chrome.omnibox ridotta. La parola chiave la legge l'app
++# (QWebEngineExtensionManager::omniboxKeyword) e onInputEntered parte dalla sua barra;
++# niente menù dei suggerimenti, quindi sendSuggestions/setDefaultSuggestion senza effetto
++source_set("omnibox") {
++  sources = [
++    "omnibox/omnibox_api.cc",
++    "omnibox/omnibox_api.h",
++  ]
++
++  deps = [
++    "//base",
++    "//extensions/browser",
++    "//extensions/common",
++    "//qtwebengine/common/extensions/api",
++  ]
++}
++
+ # RooTitanium (patch 0317): chrome.webNavigation di Chrome, adattata a tab_registry
+ source_set("web_navigation") {
+   sources = [
+@@ -237,6 +254,7 @@
+     ":downloads",  # RooTitanium (patch 0320)
+     ":extension",  # RooTitanium (patch 0318)
+     ":notifications",  # RooTitanium (patch 0318)
++    ":omnibox",  # RooTitanium (patch 0323)
+     ":permissions",
+     ":resources_private",
+     ":scripting",
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/omnibox/omnibox_api.cc
+@@ -0,0 +1,34 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0323) — vedi omnibox_api.h.
++
++#include "qtwebengine/browser/extensions/api/omnibox/omnibox_api.h"
++
++#include <optional>
++
++#include "qtwebengine/common/extensions/api/omnibox.h"
++
++namespace extensions {
++
++// I suggerimenti che l'estensione manda mentre l'utente scrive (callback «suggest» di
++// onInputChanged). RooTitanium non invia onInputChanged e non ha il menù dove mostrarli.
++ExtensionFunction::ResponseAction OmniboxSendSuggestionsFunction::Run()
++{
++    std::optional<api::omnibox::SendSuggestions::Params> params =
++            api::omnibox::SendSuggestions::Params::Create(args());
++    EXTENSION_FUNCTION_VALIDATE(params);
++    return RespondNow(NoArguments());
++}
++
++// La prima riga del menù dei suggerimenti in modalità parola chiave: niente menù, niente riga.
++ExtensionFunction::ResponseAction OmniboxSetDefaultSuggestionFunction::Run()
++{
++    std::optional<api::omnibox::SetDefaultSuggestion::Params> params =
++            api::omnibox::SetDefaultSuggestion::Params::Create(args());
++    EXTENSION_FUNCTION_VALIDATE(params);
++    return RespondNow(NoArguments());
++}
++
++} // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/omnibox/omnibox_api.h
+@@ -0,0 +1,41 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0323): chrome.omnibox ridotta, da chrome/browser/extensions/api/omnibox/.
++// In Chrome un'estensione registra una parola chiave nel manifest («ddg» per DuckDuckGo) e,
++// quando l'utente la scrive nella barra degli indirizzi seguita da uno spazio, riceve il resto
++// del testo. In RooTitanium la barra è quella dell'app: la parola chiave la legge
++// QWebEngineExtensionManager::omniboxKeyword e gli eventi onInputStarted/onInputEntered li
++// manda QWebEngineExtensionManager::omniboxInputEntered (src/core/extensions/extension_manager).
++// L'app non ha un menù di suggerimenti sotto la barra: le due funzioni dell'API controllano i
++// parametri come Chrome e rispondono senza effetto, così le estensioni non ricevono errori.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_OMNIBOX_OMNIBOX_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_OMNIBOX_OMNIBOX_API_H_
++
++#include "extensions/browser/extension_function.h"
++
++namespace extensions {
++
++class OmniboxSendSuggestionsFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("omnibox.sendSuggestions", OMNIBOX_SENDSUGGESTIONS)
++
++protected:
++    ~OmniboxSendSuggestionsFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class OmniboxSetDefaultSuggestionFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("omnibox.setDefaultSuggestion", OMNIBOX_SETDEFAULTSUGGESTION)
++
++protected:
++    ~OmniboxSetDefaultSuggestionFunction() override = default;
++    ResponseAction Run() override;
++};
++
++} // namespace extensions
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_OMNIBOX_OMNIBOX_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/omnibox.json
+@@ -0,0 +1,275 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "omnibox",
++    "description": "The omnibox API allows you to register a keyword with Google Chrome's address bar, which is also known as the omnibox.",
++    "types": [
++      {
++        "id": "DescriptionStyleType",
++        "type": "string",
++        "description": "The style type.",
++        "enum": ["url", "match", "dim"]
++      },
++      {
++        "id": "OnInputEnteredDisposition",
++        "type": "string",
++        "enum": ["currentTab", "newForegroundTab", "newBackgroundTab"],
++        "description": "The window disposition for the omnibox query. This is the recommended context to display results. For example, if the omnibox command is to navigate to a certain URL, a disposition of 'newForegroundTab' means the navigation should take place in a new selected tab."
++      },
++      {
++        "id": "MatchClassification",
++        "nodoc": true,
++        "type": "object",
++        "description": "The style ranges for the description, as provided by the extension.",
++        "properties": {
++          "offset": { "type": "integer" },
++          "type": { "description": "The style type", "$ref": "DescriptionStyleType"},
++          "length": { "type": "integer", "optional": true }
++        }
++      },
++      {
++        "id": "Action",
++        "type": "object",
++        "description": "An action button attached to a suggest result.",
++        "nodoc": true,
++        "properties": {
++          "name": {
++            "type": "string",
++            "minLength": 1,
++            "description": "The string sent to the extension in the event corresponding to the user clicking on the action."
++          },
++          "label": {
++            "type": "string",
++            "minLength": 1,
++            "description": "The action button label."
++          },
++          "tooltipText": {
++            "type": "string",
++            "minLength": 1,
++            "description": "The action button hover tooltip text."
++          },
++          "icon": {
++            "optional": true,
++            "type": "object",
++            "additionalProperties": { "type": "any" },
++            "description": "The icon shown in the action button on the leading side of the  action label. The icon must be specified as an imageData object. The size should not be more than 160 px wide and tall."
++          }
++        }
++      },
++      {
++        "id": "SuggestResult",
++        "type": "object",
++        "description": "A suggest result.",
++        "properties": {
++          "content": {
++            "type": "string",
++            "minLength": 1,
++            "description": "The text that is put into the URL bar, and that is sent to the extension when the user chooses this entry."
++          },
++          "description": {
++            "type": "string",
++            "minLength": 1,
++            "description": "The text that is displayed in the URL dropdown. Can contain XML-style markup for styling. The supported tags are 'url' (for a literal URL), 'match' (for highlighting text that matched what the user's query), and 'dim' (for dim helper text). The styles can be nested, eg. <dim><match>dimmed match</match></dim>. You must escape the five predefined entities to display them as text: stackoverflow.com/a/1091953/89484 "
++          },
++          "deletable": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Whether the suggest result can be deleted by the user."
++          },
++          "descriptionStyles": {
++            "nodoc": true,
++            "optional": true,
++            "type": "array",
++            "description": "An array of style ranges for the description, as provided by the extension.",
++            "items": {
++              "name": "matchClassification",
++              "$ref": "MatchClassification"
++            }
++          },
++          "actions": {
++            "nodoc": true,
++            "optional": true,
++            "type": "array",
++            "description": "An array of actions attached to the suggestion. Only supported for suggestions added in unscoped mode.",
++            "items": {
++              "$ref": "Action"
++            }
++          },
++          "iconUrl" : {
++            "nodoc": true,
++            "optional": true,
++            "description": "An icon shown on the leading edge of the suggestion in the omnibox dropdown. Only supported for suggestions added in unscoped mode.",
++            "type": "string"
++          }
++        }
++      },
++      {
++        "id": "DefaultSuggestResult",
++        "type": "object",
++        "description": "A suggest result.",
++        "properties": {
++          "description": {
++            "type": "string",
++            "minLength": 1,
++            "description": "The text that is displayed in the URL dropdown. Can contain XML-style markup for styling. The supported tags are 'url' (for a literal URL), 'match' (for highlighting text that matched what the user's query), and 'dim' (for dim helper text). The styles can be nested, eg. <dim><match>dimmed match</match></dim>."
++          },
++          "descriptionStyles": {
++            "nodoc": true,
++            "optional": true,
++            "type": "array",
++            "description": "An array of style ranges for the description, as provided by the extension.",
++            "items": {
++              "name": "matchClassification",
++              "$ref": "MatchClassification"
++            }
++          }
++        }
++      },
++      {
++        "id": "ActionExecution",
++        "type": "object",
++        "description": "Details about an action executed by the user sent in the listener of `onActionExecuted`.",
++        "nodoc": true,
++        "properties": {
++          "actionName": {
++            "type": "string",
++            "description": "The name of the action the user selected, as defined by the `action` field in `Action`."
++          },
++          "content": {
++            "type": "string",
++            "description": "The text of the suggestion corresponding to the action, as shown in the Omnibox. The same as the `SuggestResult.content`."
++          }
++        }
++      }
++    ],
++    "manifest_keys": {
++      "omnibox": {
++        "type": "object",
++        "properties": {
++          "keyword": {
++            "type": "string",
++            "description": "The keyword to register with the omnibox. Must be non-empty."
++          }
++        }
++      }
++    },
++    "functions": [
++      {
++        "name": "sendSuggestions",
++        "nodoc": true,
++        "type": "function",
++        "description": "A callback passed to the onInputChanged event used for sending suggestions back to the browser.",
++        "parameters": [
++          {"type": "integer", "name": "requestId"},
++          {
++            "name": "suggestResults",
++            "type": "array",
++            "description": "An array of suggest results",
++            "items": {
++              "$ref": "SuggestResult"
++            }
++          }
++        ]
++      },
++      {
++        "name": "setDefaultSuggestion",
++        "type": "function",
++        "description": "Sets the description and styling for the default suggestion. The default suggestion is the text that is displayed in the first suggestion row underneath the URL bar.",
++        "parameters": [
++          {
++            "name": "suggestion",
++            "$ref": "DefaultSuggestResult",
++            "description": "A partial SuggestResult object, without the 'content' parameter."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      }
++    ],
++    "events": [
++      {
++        "name": "onInputStarted",
++        "type": "function",
++        "description": "User has started a keyword input session by typing the extension's keyword. This is guaranteed to be sent exactly once per input session, and before any onInputChanged events.",
++        "parameters": []
++      },
++      {
++        "name": "onInputChanged",
++        "type": "function",
++        "description": "User has changed what is typed into the omnibox.",
++        "parameters": [
++          {
++            "type": "string",
++            "name": "text"
++          },
++          {
++            "name": "suggest",
++            "type": "function",
++            "description": "A callback passed to the onInputChanged event used for sending suggestions back to the browser.",
++            "parameters": [
++              {
++                "name": "suggestResults",
++                "type": "array",
++                "description": "Array of suggest results",
++                "items": {
++                  "$ref": "SuggestResult"
++                }
++              }
++            ]
++          }
++        ]
++      },
++      {
++        "name": "onInputEntered",
++        "type": "function",
++        "description": "User has accepted what is typed into the omnibox.",
++        "parameters": [
++          {
++            "type": "string",
++            "name": "text"
++          },
++          {
++            "name": "disposition",
++            "$ref": "OnInputEnteredDisposition"
++          }
++        ]
++      },
++      {
++        "name": "onInputCancelled",
++        "type": "function",
++        "description": "User has ended the keyword input session without accepting the input.",
++        "parameters": []
++      },
++      {
++        "name": "onDeleteSuggestion",
++        "type": "function",
++        "description": "User has deleted a suggested result.",
++        "parameters": [
++          {
++            "type": "string",
++            "name": "text",
++            "description": "Text of the deleted suggestion."
++          }
++        ]
++      },
++      {
++        "name": "onActionExecuted",
++        "nodoc": true,
++        "type": "function",
++        "description": "User has selected an action attached to a suggested result by pressing the corresponding button in the Omnibox.",
++        "parameters": [
++          {
++            "name": "actionExecution",
++            "$ref": "ActionExecution"
++          }
++        ]
++      }
++    ]
++  }
++]
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -4,6 +4,7 @@
+   "downloads.idl",  # RooTitanium (patch 0320)
+   "extension.json",  # RooTitanium (patch 0318)
+   "notifications.idl",  # RooTitanium (patch 0318)
++  "omnibox.json",  # RooTitanium (patch 0323)
+   "pdf_viewer_private.idl",
+   "permissions.json",  # RooTitanium (patch 0314)
+   "resources_private.idl",
+--- a/src/core/api/qwebengineextensionmanager.cpp
++++ b/src/core/api/qwebengineextensionmanager.cpp
+@@ -152,6 +152,21 @@
+         d_ptr->setUserScriptsAllowed(extension.d_ptr->id(), allowed);
+ }
+ 
++// RooTitanium (patch 0323)
++QString QWebEngineExtensionManager::omniboxKeyword(const QWebEngineExtensionInfo &extension) const
++{
++    if (!extension.d_ptr)
++        return QString();
++    return QString::fromStdString(d_ptr->omniboxKeyword(extension.d_ptr->id()));
++}
++
++bool QWebEngineExtensionManager::omniboxInputEntered(const QWebEngineExtensionInfo &extension,
++                                                     const QString &text)
++{
++    return extension.d_ptr
++            && d_ptr->omniboxInputEntered(extension.d_ptr->id(), text.toStdString());
++}
++
+ /*!
+     \fn void QWebEngineExtensionManager::loadFinished(const QWebEngineExtensionInfo &extension)
+     \fn void QWebEngineExtensionManager::installFinished(const QWebEngineExtensionInfo &extension)
+--- a/src/core/api/qwebengineextensionmanager.h
++++ b/src/core/api/qwebengineextensionmanager.h
+@@ -37,6 +37,12 @@
+     // -1 = l'estensione non usa userScripts, 0 = spento, 1 = acceso
+     Q_INVOKABLE int userScriptsState(const QWebEngineExtensionInfo &extension) const;
+     Q_INVOKABLE void setUserScriptsAllowed(const QWebEngineExtensionInfo &extension, bool allowed);
++    // RooTitanium (patch 0323): chrome.omnibox. Parola chiave del manifest (vuota se nessuna)
++    // e invio all'estensione del testo scritto dopo di essa nella barra degli indirizzi
++    // (omnibox.onInputEntered); falso se l'estensione è spenta o non ha una parola chiave
++    Q_INVOKABLE QString omniboxKeyword(const QWebEngineExtensionInfo &extension) const;
++    Q_INVOKABLE bool omniboxInputEntered(const QWebEngineExtensionInfo &extension,
++                                         const QString &text);
+ 
+     QString installPath() const;
+     QList<QWebEngineExtensionInfo> extensions() const;
+--- a/src/core/extensions/extension_manager.cpp
++++ b/src/core/extensions/extension_manager.cpp
+@@ -5,6 +5,9 @@
+ #include "extension_manager.h"
+ #include "extensions/browser/extension_system.h"
+ #include "extensions/browser/user_script_manager.h"  // RooTitanium (0322)
++#include "extensions/browser/event_router.h"  // RooTitanium (0323)
++#include "extensions/browser/extension_event_histogram_value.h"  // RooTitanium (0323)
++#include "extensions/common/manifest.h"  // RooTitanium (0323)
+ 
+ #include <QDir>
+ 
+@@ -111,6 +114,45 @@
+     ExtensionSystem::Get(m_context)->user_script_manager()->SetUserScriptPrefEnabled(id, allowed);
+ }
+ 
++// RooTitanium (patch 0323): vedi extension_manager.h
++std::string ExtensionManager::omniboxKeyword(const std::string &id) const
++{
++    scoped_refptr<const Extension> extension = m_loader->getExtensionById(id);
++    if (!extension)
++        return std::string();
++    const std::string *keyword = extension->manifest()->FindStringPath("omnibox.keyword");
++    return keyword ? *keyword : std::string();
++}
++
++bool ExtensionManager::omniboxInputEntered(const std::string &id, const std::string &text)
++{
++    if (!isExtensionEnabled(id) || omniboxKeyword(id).empty())
++        return false;
++    EventRouter *router = EventRouter::Get(m_context);
++    if (!router)
++        return false;
++    // Come ExtensionOmniboxEventRouter di Chrome: onInputStarted apre la sessione di parola
++    // chiave, onInputEntered porta il testo e la destinazione («currentTab»: la scheda attiva,
++    // che l'estensione trova con tabs.query). Gesto dell'utente acceso, come in Chrome.
++    // Niente onInputChanged: senza menù dei suggerimenti non serve, e il suo «suggest»
++    // richiederebbe i binding JS di Chrome. Niente activeTab: Qt non ha
++    // l'ActiveTabPermissionGranter (DuckDuckGo usa i suoi permessi sugli host).
++    auto started = std::make_unique<Event>(events::OMNIBOX_ON_INPUT_STARTED,
++                                           "omnibox.onInputStarted", base::Value::List(),
++                                           m_context);
++    started->user_gesture = EventRouter::UserGestureState::kEnabled;
++    router->DispatchEventToExtension(id, std::move(started));
++
++    base::Value::List args;
++    args.Append(text);
++    args.Append("currentTab");
++    auto entered = std::make_unique<Event>(events::OMNIBOX_ON_INPUT_ENTERED,
++                                           "omnibox.onInputEntered", std::move(args), m_context);
++    entered->user_gesture = EventRouter::UserGestureState::kEnabled;
++    router->DispatchEventToExtension(id, std::move(entered));
++    return true;
++}
++
+ void ExtensionManager::unloadExtension(const std::string &id)
+ {
+     if (!isExtensionLoaded(id))
+--- a/src/core/extensions/extension_manager.h
++++ b/src/core/extensions/extension_manager.h
+@@ -60,6 +60,13 @@
+     // estensioni con il permesso userScripts. -1 = non pertinente, 0 = spento, 1 = acceso
+     int userScriptsState(const std::string &id) const;
+     void setUserScriptsAllowed(const std::string &id, bool allowed);
++    // RooTitanium (patch 0323): chrome.omnibox. La parola chiave dichiarata nel manifest
++    // («ddg» per DuckDuckGo), vuota se l'estensione non ne ha; e il testo che l'utente ha
++    // scritto dopo la parola chiave nella barra dell'app, inviato all'estensione come
++    // omnibox.onInputStarted + omnibox.onInputEntered. Falso se l'estensione non è accesa o
++    // non dichiara una parola chiave.
++    std::string omniboxKeyword(const std::string &id) const;
++    bool omniboxInputEntered(const std::string &id, const std::string &text);
+     QList<QWebEngineExtensionInfo> extensions();
+ 
+     void onExtensionLoaded(const extensions::Extension *);

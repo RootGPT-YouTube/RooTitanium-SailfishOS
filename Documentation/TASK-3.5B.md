@@ -21,12 +21,20 @@ L'analisi statica esagerava: entrambe controllano l'API prima di usarla.
 - DuckDuckGo: `omnibox` serve solo alla parola chiave «ddg» nella barra degli indirizzi.
 Quindi il gruppo A scende di priorità: si fa solo se serve davvero (omnibox con la nostra barra).
 
+✅ **8 dic: `chrome.omnibox` FATTA (patch 0323).** L'API c'è per le estensioni che dichiarano
+«omnibox» nel manifest; nella barra degli indirizzi «parola chiave + spazio + testo» (es. «ddg gatti»)
+passa il testo all'estensione accesa con quella parola chiave (`onInputStarted` + `onInputEntered`,
+«currentTab») invece di cercarlo, tranne nelle schede anonime; il foglio Estensioni mostra la parola
+chiave. Nessun menù dei suggerimenti: `sendSuggestions`/`setDefaultSuggestion` rispondono senza
+effetto e `onInputChanged` non viene mai inviato. DuckDuckGo: il testo apre i suoi risultati nella
+scheda corrente. Resta del gruppo A solo `declarativeContent`, che nessuna delle 17 richiede.
+
 Testo originale:
 
 1. **`chrome.declarativeContent`** — Tampermonkey (secondo l'analisi statica; dopo la 0318 l'avevamo
    vista partire: verificare dal vivo). Mostra/nasconde l'azione in base alla pagina: si può fare
    come in Chrome senza interfaccia nuova (onPageChanged + regole su URL/CSS).
-2. **`chrome.omnibox`** — DuckDuckGo. Parola chiave nella barra degli indirizzi: almeno l'API
+2. ✅ **FATTA 8 dic (patch 0323)** — **`chrome.omnibox`** — DuckDuckGo. Parola chiave nella barra degli indirizzi: almeno l'API
    con gli eventi, così il worker non cade; l'integrazione con la nostra barra è un di più.
 
 ## B. API intere usate da molte estensioni

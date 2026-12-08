@@ -231,10 +231,10 @@
    "worker": true
   },
   "commands.getAll": {
+   "nota": "registrata a mano in extensions_browser_client_qt.cpp (0321)",
    "stato": "ok",
    "tipo": "function",
-   "worker": true,
-   "nota": "registrata a mano in extensions_browser_client_qt.cpp (0321)"
+   "worker": true
   },
   "commands.onCommand": {
    "stato": "ok",
@@ -1172,10 +1172,10 @@
    "worker": false
   },
   "extension.getViews": {
+   "nota": "nel renderer, ExtensionHooksDelegate (0318)",
    "stato": "ok",
    "tipo": "function",
-   "worker": false,
-   "nota": "nel renderer, ExtensionHooksDelegate (0318)"
+   "worker": false
   },
   "extension.inIncognitoContext": {
    "stato": "ok",
@@ -1508,10 +1508,10 @@
    "worker": true
   },
   "notifications.create": {
+   "nota": "implementata dalla 0318 (verificata dal vivo)",
    "stato": "ok",
    "tipo": "function",
-   "worker": true,
-   "nota": "implementata dalla 0318 (verificata dal vivo)"
+   "worker": true
   },
   "notifications.getAll": {
    "stato": "ok",
@@ -1649,6 +1649,91 @@
    "worker": true
   },
   "offscreen.hasDocument": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "omnibox": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "omnibox.DescriptionStyleType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "omnibox.DescriptionStyleType.DIM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "omnibox.DescriptionStyleType.MATCH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "omnibox.DescriptionStyleType.URL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "omnibox.OnInputEnteredDisposition": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "omnibox.OnInputEnteredDisposition.CURRENT_TAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "omnibox.OnInputEnteredDisposition.NEW_BACKGROUND_TAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "omnibox.OnInputEnteredDisposition.NEW_FOREGROUND_TAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "omnibox.onActionExecuted": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "omnibox.onDeleteSuggestion": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "omnibox.onInputCancelled": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "omnibox.onInputChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "omnibox.onInputEntered": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "omnibox.onInputStarted": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "omnibox.sendSuggestions": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "omnibox.setDefaultSuggestion": {
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -1989,10 +2074,10 @@
    "worker": true
   },
   "runtime.connectNative": {
+   "nota": "risponde \u00abhost not found\u00bb come Chrome senza l'app (0321)",
    "stato": "ok",
    "tipo": "function",
-   "worker": true,
-   "nota": "risponde «host not found» come Chrome senza l'app (0321)"
+   "worker": true
   },
   "runtime.dynamicId": {
    "stato": "ok",
@@ -2135,10 +2220,10 @@
    "worker": true
   },
   "runtime.sendNativeMessage": {
+   "nota": "risponde \u00abhost not found\u00bb come Chrome senza l'app (0321)",
    "stato": "ok",
    "tipo": "function",
-   "worker": true,
-   "nota": "risponde «host not found» come Chrome senza l'app (0321)"
+   "worker": true
   },
   "runtime.setUninstallURL": {
    "stato": "ok",
@@ -3606,5 +3691,5 @@
   "userScripts.unregister",
   "userScripts.update"
  ],
- "n_implementate": 368
+ "n_implementate": 370
 }
