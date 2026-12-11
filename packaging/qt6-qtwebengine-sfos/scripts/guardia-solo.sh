@@ -8,6 +8,15 @@
 # ripristina la protezione termica SENZA toccare la build: monitora VRM e
 # throttla/ripristina l'engine con il restore CORRETTO (--cpus 16, non 0).
 # Termina da solo quando il processo sfdk della build sparisce.
+# Niente sospensione finché lo script gira (11 dic 2026: un clic su «Sospendi» nella schermata
+# di blocco ha congelato il PC per due ore in mezzo al lavoro). Lo script si rilancia da solo
+# dentro systemd-inhibit: logind rifiuta sospensione e inattività finché non esce.
+if [ -z "${RT_NO_SLEEP:-}" ] && command -v systemd-inhibit >/dev/null 2>&1; then
+    export RT_NO_SLEEP=1
+    exec systemd-inhibit --what=sleep:idle --mode=block --who="$(basename "$0")" \
+        --why="build o guardia VRM in corso" "$0" "$@"
+fi
+
 
 set -u
 # Root del repo, derivata dalla posizione dello script (scripts/ è 3 livelli sotto)

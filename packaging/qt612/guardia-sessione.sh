@@ -2,6 +2,15 @@
 # Guardia VRM per una sessione di build Qt 6.12 (tante build in fila).
 # Engine a 12 core; VRM >= 85 -> 2 core; <= 60 -> 12 core. Mai --cpus 0 (bug).
 # Si ferma quando esiste il file STOP qui accanto (e rimette 12 core).
+# Niente sospensione finché lo script gira (11 dic 2026: un clic su «Sospendi» nella schermata
+# di blocco ha congelato il PC per due ore in mezzo al lavoro). Lo script si rilancia da solo
+# dentro systemd-inhibit: logind rifiuta sospensione e inattività finché non esce.
+if [ -z "${RT_NO_SLEEP:-}" ] && command -v systemd-inhibit >/dev/null 2>&1; then
+    export RT_NO_SLEEP=1
+    exec systemd-inhibit --what=sleep:idle --mode=block --who="$(basename "$0")" \
+        --why="build o guardia VRM in corso" "$0" "$@"
+fi
+
 D=$(cd "$(dirname "$0")" && pwd); ENGINE=sailfish-sdk-build-engine_RootGPT; CHIP=it8689-isa-0a40
 LOG=$D/guardia-vrm.log; rm -f $D/STOP
 leggi() { sensors $CHIP 2>/dev/null | awk -F'[+.]' '/^VRM:/ {print $2}'; }

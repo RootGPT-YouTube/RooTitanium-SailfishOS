@@ -29,6 +29,14 @@ chiave. Nessun menù dei suggerimenti: `sendSuggestions`/`setDefaultSuggestion` 
 effetto e `onInputChanged` non viene mai inviato. DuckDuckGo: il testo apre i suoi risultati nella
 scheda corrente. Resta del gruppo A solo `declarativeContent`, che nessuna delle 17 richiede.
 
+✅ **11 dic: `chrome.declarativeContent` FATTA in versione minima (patch 0324).** Gruppo A chiuso.
+L'API c'è per le estensioni col permesso «declarativeContent»: il modello ufficiale
+(`action.disable()` + `onPageChanged.addRules` con `PageStateMatcher` → `ShowAction`) non va più
+in errore, e `getRules` restituisce le regole. Le azioni non hanno effetto, perché in RooTitanium
+il pannello di un'estensione è sempre apribile, e le regole non sopravvivono al riavvio.
+Collaudo sul POCO (solo aarch64) con un'estensione di prova e `verifica.py`: service worker vivo,
+nessuna eccezione, `removeRules` → `addRules` → `getRules` completo.
+
 Testo originale:
 
 1. **`chrome.declarativeContent`** — Tampermonkey (secondo l'analisi statica; dopo la 0318 l'avevamo

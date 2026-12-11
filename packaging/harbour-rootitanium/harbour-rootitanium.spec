@@ -18,7 +18,7 @@
 
 Name:       harbour-rootitanium
 Version:    3.5
-Release:    2
+Release:    3
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,16 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Fri Dec 11 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.5-3
+- Extensions: chrome.userScripts, with a new "Allow user scripts" switch in
+  the Extensions sheet (off by default); userscript managers such as
+  Tampermonkey can run their scripts when it is on
+- Extensions: chrome.omnibox; type an extension keyword, a space and some
+  text in the address bar (for example "ddg cats" with DuckDuckGo) to send
+  the text to the extension; the Extensions sheet shows the keyword
+- Extensions: chrome.declarativeContent is available; rules are accepted
+  but have no visible effect, since the extension panel is always available
+
 * Mon Dec 07 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.5-2
 - 1Password: the welcome page that sets up the extension opens and works
   (it stopped on "Something went wrong")

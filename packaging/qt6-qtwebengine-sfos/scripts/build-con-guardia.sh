@@ -21,6 +21,15 @@
 #   processi a CPU alta = probabile lavoro lungo legittimo; tutti ~0% = stallo.
 #
 # Log: build.log (output build), guardia-vrm.log (eventi termici+stallo).
+# Niente sospensione finché lo script gira (11 dic 2026: un clic su «Sospendi» nella schermata
+# di blocco ha congelato il PC per due ore in mezzo al lavoro). Lo script si rilancia da solo
+# dentro systemd-inhibit: logind rifiuta sospensione e inattività finché non esce.
+if [ -z "${RT_NO_SLEEP:-}" ] && command -v systemd-inhibit >/dev/null 2>&1; then
+    export RT_NO_SLEEP=1
+    exec systemd-inhibit --what=sleep:idle --mode=block --who="$(basename "$0")" \
+        --why="build o guardia VRM in corso" "$0" "$@"
+fi
+
 
 set -u
 
