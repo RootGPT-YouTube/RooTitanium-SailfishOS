@@ -33,6 +33,27 @@ Altre cause, più rare:
 3. `sonda_dump.py api-esposte.json`
 4. `mappa_api.py <build>/src/core/Release/aarch64/gen <sorgenti chromium> api-esposte.json > api-motore.json`
 
+## Stato al 12 dicembre 2026, sera (motore con patch fino alla 0326)
+
+Mappa rigenerata dopo la 0326: 1071 voci esposte, 435 funzioni implementate; «senza
+implementazione» restano solo `clipboard.setImageData` (solo ChromeOS), `extension.getBackgroundPage`
+(MV2) e `i18n.detectLanguage` (gruppo C). `mappa_api.py` riconosce anche le classi dichiarate con le
+nostre macro (`RT_…(Classe, "nome.api", ISTOGRAMMA)`, usate in browsingData e fontSettings) e
+`identity.getRedirectURL` (binding JS nel renderer).
+
+## Stato al 12 dicembre 2026 (motore con patch fino alla 0325)
+
+Mappa rigenerata dopo la 0325: 858 voci esposte (prima 708: privacy, cookies, dom e, per la prima
+volta, declarativeContent, ora fra i permessi della sonda), 400 funzioni implementate. Correzioni
+a `mappa_api.py`:
+- le note dei falsi positivi stanno nello script (`NOTE`), non più a mano nella mappa: non si
+  perdono a ogni rigenerazione. Vale anche per `dom.openOrClosedShadowRoot` (renderer), le
+  `privacy.*.get/set/clear` (`types.ChromeSetting`, registrate a mano) e `declarativeContent`
+  (`events.*` del registro di base e costruttori nel renderer);
+- la classe di ogni `DECLARE_EXTENSION_FUNCTION` è la più vicina prima della macro. La vecchia
+  regex prendeva la prima classe del file e perdeva funzioni vere: `cookies.get`,
+  `webNavigation.getFrame`, `management.uninstall` e `system.display.getInfo` risultavano mancanti.
+
 ## Stato all'8 dicembre 2026 (motore con patch fino alla 0323)
 
 Mappa rigenerata dopo la 0323: 708 voci esposte, 370 funzioni implementate (+2:

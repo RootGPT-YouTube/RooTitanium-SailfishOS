@@ -1,0 +1,2326 @@
+--- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
++++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+@@ -186,6 +186,21 @@
+     "dependencies": ["permission:cookies"],
+     "contexts": ["privileged_extension"]
+   },
++  // RooTitanium (patch 0326): chrome.browsingData, chrome.fontSettings e chrome.identity, voci
++  // copiate da chrome/common/extensions/api/_api_features.json (in Chrome identity.getAccounts è
++  // solo del canale dev; qui è esposta con il resto e risponde con un elenco vuoto)
++  "browsingData": {
++    "dependencies": ["permission:browsingData"],
++    "contexts": ["privileged_extension"]
++  },
++  "fontSettings": {
++    "dependencies": ["permission:fontSettings"],
++    "contexts": ["privileged_extension"]
++  },
++  "identity": {
++    "dependencies": ["permission:identity"],
++    "contexts": ["privileged_extension"]
++  },
+   "webNavigation": {
+     "dependencies": ["permission:webNavigation"],
+     "contexts": ["privileged_extension"]
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+@@ -201,6 +201,59 @@
+   ]
+ }
+ 
++# RooTitanium (patch 0326): chrome.browsingData sul BrowsingDataRemover del profilo
++source_set("browsing_data") {
++  sources = [
++    "browsing_data/browsing_data_api.cc",
++    "browsing_data/browsing_data_api.h",
++  ]
++
++  deps = [
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++    "//net",
++    "//url",
++  ]
++}
++
++# RooTitanium (patch 0326): chrome.fontSettings ridotta (elenco dei font vero, preferenze in sola
++# lettura)
++source_set("font_settings") {
++  sources = [
++    "font_settings/font_settings_api.cc",
++    "font_settings/font_settings_api.h",
++  ]
++
++  deps = [
++    ":tabs",
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//third_party/blink/public/common",
++  ]
++}
++
++# RooTitanium (patch 0326): chrome.identity ridotta (launchWebAuthFlow in una scheda, chiusa al
++# redirect su <id>.chromiumapp.org da WebAuthFlowThrottle)
++source_set("identity") {
++  sources = [
++    "identity/identity_api.cc",
++    "identity/identity_api.h",
++  ]
++
++  deps = [
++    ":tabs",
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++    "//qtwebengine/common/extensions/api",
++    "//url",
++  ]
++}
++
+ # RooTitanium (patch 0325): chrome.cookies di Chrome, sul negozio dei cookie del contesto
+ # dell'estensione (niente profili di Chrome, schede da tab_registry, niente telemetria)
+ source_set("cookies") {
+@@ -293,10 +346,13 @@
+ 
+   deps = [
+     ":action",
++    ":browsing_data",  # RooTitanium (patch 0326)
+     ":context_menus",  # RooTitanium (patch 0317)
+     ":cookies",  # RooTitanium (patch 0325)
+     ":downloads",  # RooTitanium (patch 0320)
+     ":extension",  # RooTitanium (patch 0318)
++    ":font_settings",  # RooTitanium (patch 0326)
++    ":identity",  # RooTitanium (patch 0326)
+     ":notifications",  # RooTitanium (patch 0318)
+     ":omnibox",  # RooTitanium (patch 0323)
+     ":permissions",
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -1,9 +1,12 @@
+ webengine_extensions_api_schema_files_ = [
+   "action.json",  # RooTitanium (patch 0314)
++  "browsing_data.json",  # RooTitanium (patch 0326)
+   "context_menus.json",  # RooTitanium (patch 0317)
+   "cookies.json",  # RooTitanium (patch 0325)
+   "downloads.idl",  # RooTitanium (patch 0320)
+   "extension.json",  # RooTitanium (patch 0318)
++  "font_settings.json",  # RooTitanium (patch 0326)
++  "identity.idl",  # RooTitanium (patch 0326)
+   "notifications.idl",  # RooTitanium (patch 0318)
+   "omnibox.json",  # RooTitanium (patch 0323)
+   "pdf_viewer_private.idl",
+--- a/src/core/content_browser_client_qt.cpp
++++ b/src/core/content_browser_client_qt.cpp
+@@ -140,6 +140,7 @@
+ #include "extensions/extension_web_contents_observer_qt.h"
+ #include "extensions/extensions_browser_client_qt.h"
+ #include "net/plugin_response_interceptor_url_loader_throttle.h"
++#include "qtwebengine/browser/extensions/api/identity/identity_api.h"  // RooTitanium (0326)
+ #if QT_CONFIG(webengine_extensions)
+ #include "extensions/webui/extensions_ui_page_handler_qt.h"
+ #include "extensions/webui/extensions_ui_qt.h"
+@@ -947,6 +948,11 @@
+                             navigation_interception::SynchronyMode::kSync,
+                             std::nullopt /* async callback */));
+ 
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0326): chrome.identity.launchWebAuthFlow, ritorno su <id>.chromiumapp.org
++    MaybeAddThrottle(extensions::WebAuthFlowThrottle::MaybeCreateThrottleFor(registry), registry);
++#endif
++
+ #if BUILDFLAG(ENABLE_PDF) && BUILDFLAG(ENABLE_EXTENSIONS)
+     MaybeAddThrottle(
+             extensions::PDFIFrameNavigationThrottleQt::MaybeCreateThrottleFor(registry),
+--- a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
++++ b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
+@@ -18,6 +18,9 @@
+ {
+     source_map->RegisterSource("webrtcDesktopCapturePrivate",
+                                IDR_WEBRTC_DESKTOP_CAPTURE_PRIVATE_CUSTOM_BINDINGS_JS);
++    // RooTitanium (0326): chrome.identity.getRedirectURL è [nocompile] e vive in questo binding
++    // JS di Chrome (https://<id>.chromiumapp.org/<percorso>); senza, la chiamata non esiste.
++    source_map->RegisterSource("identity", IDR_IDENTITY_CUSTOM_BINDINGS_JS);
+ }
+ 
+ void ExtensionsRendererAPIProviderQt::AddBindingsSystemHooks(Dispatcher *dispatcher,
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.cc
+@@ -0,0 +1,257 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0326): chrome.browsingData ridotta (vedi browsing_data_api.h).
++
++#include "qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.h"
++
++#include <string>
++#include <utility>
++
++#include "base/strings/stringprintf.h"
++#include "base/values.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/browser_thread.h"
++#include "net/base/registry_controlled_domains/registry_controlled_domain.h"
++#include "url/gurl.h"
++
++namespace extensions {
++
++namespace {
++
++using Remover = content::BrowsingDataRemover;
++
++constexpr char kSinceKey[] = "since";
++constexpr char kOriginTypesKey[] = "originTypes";
++constexpr char kOriginsKey[] = "origins";
++constexpr char kExcludeOriginsKey[] = "excludeOrigins";
++constexpr char kUnprotectedWebKey[] = "unprotectedWeb";
++constexpr char kProtectedWebKey[] = "protectedWeb";
++constexpr char kExtensionsKey[] = "extension";
++
++constexpr char kNonFilterableError[] =
++    "At least one data type doesn't support filtering by origin.";
++constexpr char kIncompatibleFilterError[] =
++    "Don't set both 'origins' and 'excludeOrigins' at the same time.";
++constexpr char kInvalidOriginError[] = "'%s' is not a valid origin.";
++
++// Chiavi di DataTypeSet e tipo del remover di content (0 = senza effetto in QtWebEngine).
++struct DataType {
++    const char *key;
++    uint64_t mask;
++};
++constexpr DataType kDataTypes[] = {
++    {"appcache", 0},
++    {"cache", Remover::DATA_TYPE_CACHE},
++    {"cacheStorage", Remover::DATA_TYPE_CACHE_STORAGE},
++    {"cookies", Remover::DATA_TYPE_COOKIES},
++    {"downloads", Remover::DATA_TYPE_DOWNLOADS},
++    {"fileSystems", Remover::DATA_TYPE_FILE_SYSTEMS},
++    {"formData", 0},
++    {"history", 0},
++    {"indexedDB", Remover::DATA_TYPE_INDEXED_DB},
++    {"localStorage", Remover::DATA_TYPE_LOCAL_STORAGE},
++    {"serverBoundCertificates", 0},
++    {"passwords", 0},
++    {"pluginData", 0},
++    {"serviceWorkers", Remover::DATA_TYPE_SERVICE_WORKERS},
++    {"webSQL", 0},
++};
++
++// Come Chrome: si possono filtrare per origine solo i dati dei siti e la cache.
++constexpr uint64_t kFilterableDataTypes = Remover::DATA_TYPE_CACHE | Remover::DATA_TYPE_CACHE_STORAGE
++        | Remover::DATA_TYPE_COOKIES | Remover::DATA_TYPE_FILE_SYSTEMS
++        | Remover::DATA_TYPE_INDEXED_DB | Remover::DATA_TYPE_LOCAL_STORAGE
++        | Remover::DATA_TYPE_SERVICE_WORKERS;
++
++uint64_t MaskForKey(const std::string &key)
++{
++    for (const DataType &t : kDataTypes) {
++        if (key == t.key)
++            return t.mask;
++    }
++    return 0;
++}
++
++bool ParseOriginTypeMask(const base::Value::Dict &options, uint64_t *mask)
++{
++    *mask = Remover::ORIGIN_TYPE_UNPROTECTED_WEB;  // predefinito, come Chrome
++    const base::Value *types = options.Find(kOriginTypesKey);
++    if (!types)
++        return true;
++    if (!types->is_dict())
++        return false;
++    *mask = 0;
++    for (const auto [key, value] : types->GetDict()) {
++        if (!value.is_bool())
++            return false;
++        if (!value.GetBool())
++            continue;
++        if (key == kUnprotectedWebKey)
++            *mask |= Remover::ORIGIN_TYPE_UNPROTECTED_WEB;
++        else if (key == kProtectedWebKey)
++            *mask |= Remover::ORIGIN_TYPE_PROTECTED_WEB;
++        // kExtensionsKey: i dati delle estensioni non hanno un tipo di origine in content
++    }
++    return true;
++}
++
++} // namespace
++
++// ---------------------------------------------------------------------------------------------
++
++ExtensionFunction::ResponseAction BrowsingDataSettingsFunction::Run()
++{
++    base::Value::Dict origin_types;
++    origin_types.Set(kUnprotectedWebKey, true);
++    origin_types.Set(kProtectedWebKey, false);
++    origin_types.Set(kExtensionsKey, false);
++    base::Value::Dict options;
++    options.Set(kSinceKey, 0.0);
++    options.Set(kOriginTypesKey, std::move(origin_types));
++
++    base::Value::Dict to_remove, permitted;
++    for (const DataType &t : kDataTypes) {
++        to_remove.Set(t.key, false);
++        permitted.Set(t.key, true);
++    }
++    base::Value::Dict result;
++    result.Set("options", std::move(options));
++    result.Set("dataToRemove", std::move(to_remove));
++    result.Set("dataRemovalPermitted", std::move(permitted));
++    return RespondNow(WithArguments(std::move(result)));
++}
++
++// ---------------------------------------------------------------------------------------------
++
++BrowsingDataRemoverFunction::~BrowsingDataRemoverFunction() = default;
++
++ExtensionFunction::ResponseAction BrowsingDataRemoverFunction::Run()
++{
++    EXTENSION_FUNCTION_VALIDATE(args().size() >= 1);
++    EXTENSION_FUNCTION_VALIDATE(args()[0].is_dict());
++    const base::Value::Dict &options = args()[0].GetDict();
++
++    EXTENSION_FUNCTION_VALIDATE(ParseOriginTypeMask(options, &origin_type_mask_));
++    const double ms_since_epoch = options.FindDouble(kSinceKey).value_or(0);
++    remove_since_ = ms_since_epoch == 0 ? base::Time()
++                                        : base::Time::FromMillisecondsSinceUnixEpoch(ms_since_epoch);
++    EXTENSION_FUNCTION_VALIDATE(GetRemovalMask(&removal_mask_));
++
++    const base::Value::List *origins = options.FindList(kOriginsKey);
++    const base::Value::List *exclude = options.FindList(kExcludeOriginsKey);
++    if (origins && exclude)
++        return RespondNow(Error(kIncompatibleFilterError));
++    if (const base::Value::List *list = origins ? origins : exclude) {
++        for (const base::Value &value : *list) {
++            EXTENSION_FUNCTION_VALIDATE(value.is_string());
++            url::Origin origin = url::Origin::Create(GURL(value.GetString()));
++            if (origin.opaque())
++                return RespondNow(Error(
++                        base::StringPrintf(kInvalidOriginError, value.GetString().c_str())));
++            origins_.push_back(std::move(origin));
++        }
++        if (origins)
++            EXTENSION_FUNCTION_VALIDATE(!origins_.empty());
++    }
++    mode_ = origins ? content::BrowsingDataFilterBuilder::Mode::kDelete
++                    : content::BrowsingDataFilterBuilder::Mode::kPreserve;
++    if (!origins_.empty() && (removal_mask_ & ~kFilterableDataTypes))
++        return RespondNow(Error(kNonFilterableError));
++
++    // Solo tipi senza effetto in QtWebEngine: niente da cancellare.
++    if (!removal_mask_ || !origin_type_mask_)
++        return RespondNow(NoArguments());
++
++    StartRemoving();
++    return did_respond() ? AlreadyResponded() : RespondLater();
++}
++
++void BrowsingDataRemoverFunction::StartRemoving()
++{
++    Remover *remover = browser_context()->GetBrowsingDataRemover();
++    AddRef();  // bilanciato in OnTaskFinished
++    observation_.Observe(remover);
++
++    pending_tasks_ = 1;
++    if ((removal_mask_ & Remover::DATA_TYPE_COOKIES) && !origins_.empty()) {
++        // Come Chrome (e Clear-Site-Data): i cookie valgono per il dominio registrabile.
++        pending_tasks_ += 1;
++        removal_mask_ &= ~Remover::DATA_TYPE_COOKIES;
++        auto filter = content::BrowsingDataFilterBuilder::Create(mode_);
++        for (const url::Origin &origin : origins_) {
++            std::string domain = net::registry_controlled_domains::GetDomainAndRegistry(
++                    origin, net::registry_controlled_domains::INCLUDE_PRIVATE_REGISTRIES);
++            filter->AddRegisterableDomain(domain.empty() ? origin.host() : domain);
++        }
++        remover->RemoveWithFilterAndReply(remove_since_, base::Time::Max(),
++                                          Remover::DATA_TYPE_COOKIES, origin_type_mask_,
++                                          std::move(filter), this);
++    }
++    if (removal_mask_) {
++        pending_tasks_ += 1;
++        auto filter = content::BrowsingDataFilterBuilder::Create(mode_);
++        for (const url::Origin &origin : origins_)
++            filter->AddOrigin(origin);
++        remover->RemoveWithFilterAndReply(remove_since_, base::Time::Max(), removal_mask_,
++                                          origin_type_mask_, std::move(filter), this);
++    }
++    OnTaskFinished();
++}
++
++void BrowsingDataRemoverFunction::OnBrowsingDataRemoverDone(uint64_t)
++{
++    OnTaskFinished();
++}
++
++void BrowsingDataRemoverFunction::OnTaskFinished()
++{
++    DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++    DCHECK_GT(pending_tasks_, 0);
++    if (--pending_tasks_ > 0)
++        return;
++    observation_.Reset();
++    Respond(NoArguments());
++    Release();  // bilancia StartRemoving
++}
++
++bool BrowsingDataRemoveFunction::GetRemovalMask(uint64_t *removal_mask)
++{
++    if (args().size() <= 1 || !args()[1].is_dict())
++        return false;
++    *removal_mask = 0;
++    for (const auto [key, value] : args()[1].GetDict()) {
++        if (!value.is_bool())
++            return false;
++        if (value.GetBool())
++            *removal_mask |= MaskForKey(key);
++    }
++    return true;
++}
++
++#define RT_REMOVE_ONE_MASK(Class, mask)                                                         \
++    bool Class::GetRemovalMask(uint64_t *removal_mask)                                          \
++    {                                                                                           \
++        *removal_mask = (mask);                                                                 \
++        return true;                                                                            \
++    }
++
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveAppcacheFunction, 0)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveCacheFunction, Remover::DATA_TYPE_CACHE)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveCacheStorageFunction, Remover::DATA_TYPE_CACHE_STORAGE)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveCookiesFunction, Remover::DATA_TYPE_COOKIES)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveDownloadsFunction, Remover::DATA_TYPE_DOWNLOADS)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveFileSystemsFunction, Remover::DATA_TYPE_FILE_SYSTEMS)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveFormDataFunction, 0)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveHistoryFunction, 0)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveIndexedDBFunction, Remover::DATA_TYPE_INDEXED_DB)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveLocalStorageFunction, Remover::DATA_TYPE_LOCAL_STORAGE)
++RT_REMOVE_ONE_MASK(BrowsingDataRemovePluginDataFunction, 0)
++RT_REMOVE_ONE_MASK(BrowsingDataRemovePasswordsFunction, 0)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveServiceWorkersFunction, Remover::DATA_TYPE_SERVICE_WORKERS)
++RT_REMOVE_ONE_MASK(BrowsingDataRemoveWebSQLFunction, 0)
++
++#undef RT_REMOVE_ONE_MASK
++
++} // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.h
+@@ -0,0 +1,124 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0326): chrome.browsingData ridotta, da
++// chrome/browser/extensions/api/browsing_data/. La cancellazione la fa il BrowsingDataRemover del
++// profilo (lo stesso di «Pulisci dati di navigazione»), con lo stesso filtro per origini di Chrome
++// (origins / excludeOrigins; per i cookie si allarga al dominio registrabile).
++// Tipi cancellati davvero: cache, cacheStorage, cookies, downloads (le voci del DownloadManager,
++// non i file), fileSystems, indexedDB, localStorage, serviceWorkers.
++// Senza effetto, con risposta di successo: history e formData (la cronologia la tiene l'app, nel
++// suo database), passwords (RooTitanium non salva password), appcache, pluginData, webSQL e
++// serverBoundCertificates (tolti da Chromium). originTypes.extension viene ignorato.
++// settings() descrive le scelte predefinite: niente dialogo «Cancella dati» di Chrome da leggere.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_BROWSING_DATA_BROWSING_DATA_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_BROWSING_DATA_BROWSING_DATA_API_H_
++
++#include <cstdint>
++#include <vector>
++
++#include "base/scoped_observation.h"
++#include "base/time/time.h"
++#include "content/public/browser/browsing_data_filter_builder.h"
++#include "content/public/browser/browsing_data_remover.h"
++#include "extensions/browser/extension_function.h"
++#include "url/origin.h"
++
++namespace extensions {
++
++class BrowsingDataSettingsFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("browsingData.settings", BROWSINGDATA_SETTINGS)
++
++protected:
++    ~BrowsingDataSettingsFunction() override = default;
++    ResponseAction Run() override;
++};
++
++// Base comune: legge le opzioni, avvia la cancellazione e risponde quando il remover ha finito.
++class BrowsingDataRemoverFunction : public ExtensionFunction,
++                                    public content::BrowsingDataRemover::Observer {
++public:
++    // content::BrowsingDataRemover::Observer
++    void OnBrowsingDataRemoverDone(uint64_t failed_data_types) override;
++
++protected:
++    ~BrowsingDataRemoverFunction() override;
++    ResponseAction Run() override;
++
++    // Maschera di content::BrowsingDataRemover::DATA_TYPE_* da cancellare; false = argomenti
++    // non validi.
++    virtual bool GetRemovalMask(uint64_t *removal_mask) = 0;
++
++private:
++    void StartRemoving();
++    void OnTaskFinished();
++
++    base::Time remove_since_;
++    uint64_t removal_mask_ = 0;
++    uint64_t origin_type_mask_ = 0;
++    std::vector<url::Origin> origins_;
++    content::BrowsingDataFilterBuilder::Mode mode_ =
++            content::BrowsingDataFilterBuilder::Mode::kPreserve;
++    int pending_tasks_ = 0;
++    base::ScopedObservation<content::BrowsingDataRemover, content::BrowsingDataRemover::Observer>
++            observation_{this};
++};
++
++class BrowsingDataRemoveFunction : public BrowsingDataRemoverFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("browsingData.remove", BROWSINGDATA_REMOVE)
++
++protected:
++    ~BrowsingDataRemoveFunction() override = default;
++    bool GetRemovalMask(uint64_t *removal_mask) override;
++};
++
++// Le funzioni removeXxx(options) cancellano un solo tipo, fisso.
++#define RT_BROWSING_DATA_REMOVE_ONE(Class, js_name, histogram)                                  \
++    class Class : public BrowsingDataRemoverFunction {                                          \
++    public:                                                                                     \
++        DECLARE_EXTENSION_FUNCTION(js_name, histogram)                                          \
++                                                                                                \
++    protected:                                                                                  \
++        ~Class() override = default;                                                            \
++        bool GetRemovalMask(uint64_t *removal_mask) override;                                   \
++    };
++
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveAppcacheFunction, "browsingData.removeAppcache",
++                            BROWSINGDATA_REMOVEAPPCACHE)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveCacheFunction, "browsingData.removeCache",
++                            BROWSINGDATA_REMOVECACHE)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveCacheStorageFunction,
++                            "browsingData.removeCacheStorage", BROWSINGDATA_REMOVECACHESTORAGE)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveCookiesFunction, "browsingData.removeCookies",
++                            BROWSINGDATA_REMOVECOOKIES)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveDownloadsFunction, "browsingData.removeDownloads",
++                            BROWSINGDATA_REMOVEDOWNLOADS)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveFileSystemsFunction,
++                            "browsingData.removeFileSystems", BROWSINGDATA_REMOVEFILESYSTEMS)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveFormDataFunction, "browsingData.removeFormData",
++                            BROWSINGDATA_REMOVEFORMDATA)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveHistoryFunction, "browsingData.removeHistory",
++                            BROWSINGDATA_REMOVEHISTORY)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveIndexedDBFunction, "browsingData.removeIndexedDB",
++                            BROWSINGDATA_REMOVEINDEXEDDB)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveLocalStorageFunction,
++                            "browsingData.removeLocalStorage", BROWSINGDATA_REMOVELOCALSTORAGE)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemovePluginDataFunction,
++                            "browsingData.removePluginData", BROWSINGDATA_REMOVEPLUGINDATA)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemovePasswordsFunction, "browsingData.removePasswords",
++                            BROWSINGDATA_REMOVEPASSWORDS)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveServiceWorkersFunction,
++                            "browsingData.removeServiceWorkers",
++                            BROWSINGDATA_REMOVESERVICEWORKERS)
++RT_BROWSING_DATA_REMOVE_ONE(BrowsingDataRemoveWebSQLFunction, "browsingData.removeWebSQL",
++                            BROWSINGDATA_REMOVEWEBSQL)
++
++#undef RT_BROWSING_DATA_REMOVE_ONE
++
++} // namespace extensions
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_BROWSING_DATA_BROWSING_DATA_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/font_settings/font_settings_api.cc
+@@ -0,0 +1,160 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0326): chrome.fontSettings ridotta (vedi font_settings_api.h).
++
++#include "qtwebengine/browser/extensions/api/font_settings/font_settings_api.h"
++
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "base/functional/bind.h"
++#include "base/strings/utf_string_conversions.h"
++#include "content/public/browser/font_list_async.h"
++#include "content/public/browser/web_contents.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "third_party/blink/public/common/web_preferences/web_preferences.h"
++
++namespace extensions {
++
++namespace {
++
++constexpr char kFontIdKey[] = "fontId";
++constexpr char kDisplayNameKey[] = "displayName";
++constexpr char kGenericFamilyKey[] = "genericFamily";
++constexpr char kScriptKey[] = "script";
++constexpr char kPixelSizeKey[] = "pixelSize";
++constexpr char kLevelOfControlKey[] = "levelOfControl";
++constexpr char kNotControllable[] = "not_controllable";
++constexpr char kCommonScript[] = "Zyyy";  // come Chrome: lo script «comune»
++
++// Le preferenze in uso: quelle di una scheda (Qt le calcola uguali per tutto il profilo),
++// altrimenti i valori predefiniti di Blink.
++blink::web_pref::WebPreferences CurrentPrefs()
++{
++    std::vector<content::WebContents *> tabs = tab_registry::GetAllTabs();
++    if (!tabs.empty())
++        return tabs.front()->GetOrCreateWebPreferences();
++    return blink::web_pref::WebPreferences();
++}
++
++const blink::web_pref::ScriptFontFamilyMap *FamilyMap(const blink::web_pref::WebPreferences &p,
++                                                      const std::string &family)
++{
++    if (family == "standard")
++        return &p.standard_font_family_map;
++    if (family == "sansserif")
++        return &p.sans_serif_font_family_map;
++    if (family == "serif")
++        return &p.serif_font_family_map;
++    if (family == "fixed")
++        return &p.fixed_font_family_map;
++    if (family == "cursive")
++        return &p.cursive_font_family_map;
++    if (family == "fantasy")
++        return &p.fantasy_font_family_map;
++    if (family == "math")
++        return &p.math_font_family_map;
++    return nullptr;
++}
++
++const base::Value::Dict *Details(const base::Value::List &args)
++{
++    return !args.empty() && args[0].is_dict() ? &args[0].GetDict() : nullptr;
++}
++
++base::Value::Dict SizeResult(int pixel_size)
++{
++    base::Value::Dict result;
++    result.Set(kPixelSizeKey, pixel_size);
++    result.Set(kLevelOfControlKey, kNotControllable);
++    return result;
++}
++
++} // namespace
++
++ExtensionFunction::ResponseAction FontSettingsGetFontListFunction::Run()
++{
++    content::GetFontListAsync(
++            base::BindOnce(&FontSettingsGetFontListFunction::FontListHasLoaded, this));
++    return RespondLater();
++}
++
++void FontSettingsGetFontListFunction::FontListHasLoaded(base::Value::List list)
++{
++    // Ogni voce è [nome, nome localizzato], come in Chrome.
++    base::Value::List result;
++    for (const base::Value &entry : list) {
++        if (!entry.is_list())
++            continue;
++        const base::Value::List &font = entry.GetList();
++        if (font.size() < 2 || !font[0].is_string() || !font[1].is_string())
++            continue;
++        base::Value::Dict name;
++        name.Set(kFontIdKey, font[0].GetString());
++        name.Set(kDisplayNameKey, font[1].GetString());
++        result.Append(std::move(name));
++    }
++    Respond(WithArguments(std::move(result)));
++}
++
++ExtensionFunction::ResponseAction FontSettingsGetFontFunction::Run()
++{
++    const base::Value::Dict *details = Details(args());
++    EXTENSION_FUNCTION_VALIDATE(details);
++    const std::string *family = details->FindString(kGenericFamilyKey);
++    EXTENSION_FUNCTION_VALIDATE(family);
++    const std::string *script = details->FindString(kScriptKey);
++
++    const blink::web_pref::WebPreferences prefs = CurrentPrefs();
++    const blink::web_pref::ScriptFontFamilyMap *map = FamilyMap(prefs, *family);
++    EXTENSION_FUNCTION_VALIDATE(map);
++    std::string font_id;
++    auto it = map->find(script ? *script : kCommonScript);
++    if (it != map->end())
++        font_id = base::UTF16ToUTF8(it->second);
++
++    base::Value::Dict result;
++    result.Set(kFontIdKey, font_id);
++    result.Set(kLevelOfControlKey, kNotControllable);
++    return RespondNow(WithArguments(std::move(result)));
++}
++
++ExtensionFunction::ResponseAction FontSettingsGetDefaultFontSizeFunction::Run()
++{
++    return RespondNow(WithArguments(SizeResult(CurrentPrefs().default_font_size)));
++}
++
++ExtensionFunction::ResponseAction FontSettingsGetDefaultFixedFontSizeFunction::Run()
++{
++    return RespondNow(WithArguments(SizeResult(CurrentPrefs().default_fixed_font_size)));
++}
++
++ExtensionFunction::ResponseAction FontSettingsGetMinimumFontSizeFunction::Run()
++{
++    return RespondNow(WithArguments(SizeResult(CurrentPrefs().minimum_font_size)));
++}
++
++// set*/clear*: i font li decide QWebEngineSettings dell'app; la richiesta riesce senza effetto
++// (levelOfControl resta not_controllable), come Chrome quando una policy blocca l'impostazione.
++// Gli argomenti li ha già controllati il renderer sullo schema (alcuni «details» sono facoltativi).
++#define RT_FONT_SETTINGS_NO_EFFECT(Class)                                                       \
++    ExtensionFunction::ResponseAction Class::Run()                                              \
++    {                                                                                           \
++        return RespondNow(NoArguments());                                                       \
++    }
++
++RT_FONT_SETTINGS_NO_EFFECT(FontSettingsSetFontFunction)
++RT_FONT_SETTINGS_NO_EFFECT(FontSettingsClearFontFunction)
++RT_FONT_SETTINGS_NO_EFFECT(FontSettingsSetDefaultFontSizeFunction)
++RT_FONT_SETTINGS_NO_EFFECT(FontSettingsClearDefaultFontSizeFunction)
++RT_FONT_SETTINGS_NO_EFFECT(FontSettingsSetDefaultFixedFontSizeFunction)
++RT_FONT_SETTINGS_NO_EFFECT(FontSettingsClearDefaultFixedFontSizeFunction)
++RT_FONT_SETTINGS_NO_EFFECT(FontSettingsSetMinimumFontSizeFunction)
++RT_FONT_SETTINGS_NO_EFFECT(FontSettingsClearMinimumFontSizeFunction)
++
++#undef RT_FONT_SETTINGS_NO_EFFECT
++
++} // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/font_settings/font_settings_api.h
+@@ -0,0 +1,74 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0326): chrome.fontSettings ridotta, da
++// chrome/browser/extensions/api/font_settings/. getFontList restituisce i font veri del sistema
++// (content::GetFontListAsync, come Chrome). I font e le dimensioni in uso sono quelli che Qt mette
++// nelle WebPreferences delle schede (QWebEngineSettings), letti da una scheda e riportati con
++// levelOfControl «not_controllable»: set*/clear* rispondono senza effetto, come Chrome con
++// un'impostazione bloccata da una policy, e gli eventi on*Changed non partono mai.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_FONT_SETTINGS_FONT_SETTINGS_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_FONT_SETTINGS_FONT_SETTINGS_API_H_
++
++#include "base/values.h"
++#include "extensions/browser/extension_function.h"
++
++namespace extensions {
++
++class FontSettingsGetFontListFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("fontSettings.getFontList", FONTSETTINGS_GETFONTLIST)
++
++protected:
++    ~FontSettingsGetFontListFunction() override = default;
++    ResponseAction Run() override;
++
++private:
++    void FontListHasLoaded(base::Value::List list);
++};
++
++#define RT_FONT_SETTINGS_FUNCTION(Class, js_name, histogram)                                    \
++    class Class : public ExtensionFunction {                                                    \
++    public:                                                                                     \
++        DECLARE_EXTENSION_FUNCTION(js_name, histogram)                                          \
++                                                                                                \
++    protected:                                                                                  \
++        ~Class() override = default;                                                            \
++        ResponseAction Run() override;                                                          \
++    };
++
++RT_FONT_SETTINGS_FUNCTION(FontSettingsGetFontFunction, "fontSettings.getFont",
++                          FONTSETTINGS_GETFONT)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsSetFontFunction, "fontSettings.setFont",
++                          FONTSETTINGS_SETFONT)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsClearFontFunction, "fontSettings.clearFont",
++                          FONTSETTINGS_CLEARFONT)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsGetDefaultFontSizeFunction,
++                          "fontSettings.getDefaultFontSize", FONTSETTINGS_GETDEFAULTFONTSIZE)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsSetDefaultFontSizeFunction,
++                          "fontSettings.setDefaultFontSize", FONTSETTINGS_SETDEFAULTFONTSIZE)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsClearDefaultFontSizeFunction,
++                          "fontSettings.clearDefaultFontSize", FONTSETTINGS_CLEARDEFAULTFONTSIZE)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsGetDefaultFixedFontSizeFunction,
++                          "fontSettings.getDefaultFixedFontSize",
++                          FONTSETTINGS_GETDEFAULTFIXEDFONTSIZE)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsSetDefaultFixedFontSizeFunction,
++                          "fontSettings.setDefaultFixedFontSize",
++                          FONTSETTINGS_SETDEFAULTFIXEDFONTSIZE)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsClearDefaultFixedFontSizeFunction,
++                          "fontSettings.clearDefaultFixedFontSize",
++                          FONTSETTINGS_CLEARDEFAULTFIXEDFONTSIZE)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsGetMinimumFontSizeFunction,
++                          "fontSettings.getMinimumFontSize", FONTSETTINGS_GETMINIMUMFONTSIZE)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsSetMinimumFontSizeFunction,
++                          "fontSettings.setMinimumFontSize", FONTSETTINGS_SETMINIMUMFONTSIZE)
++RT_FONT_SETTINGS_FUNCTION(FontSettingsClearMinimumFontSizeFunction,
++                          "fontSettings.clearMinimumFontSize", FONTSETTINGS_CLEARMINIMUMFONTSIZE)
++
++#undef RT_FONT_SETTINGS_FUNCTION
++
++} // namespace extensions
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_FONT_SETTINGS_FONT_SETTINGS_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/identity/identity_api.cc
+@@ -0,0 +1,263 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0326): chrome.identity ridotta (vedi identity_api.h).
++
++#include "qtwebengine/browser/extensions/api/identity/identity_api.h"
++
++#include <algorithm>
++#include <list>
++#include <utility>
++
++#include "base/functional/bind.h"
++#include "base/memory/weak_ptr.h"
++#include "base/no_destructor.h"
++#include "base/task/single_thread_task_runner.h"
++#include "base/time/time.h"
++#include "base/timer/timer.h"
++#include "base/values.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/browser_thread.h"
++#include "content/public/browser/navigation_controller.h"
++#include "content/public/browser/navigation_handle.h"
++#include "content/public/browser/navigation_throttle_registry.h"
++#include "content/public/browser/web_contents.h"
++#include "content/public/browser/web_contents_observer.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "qtwebengine/common/extensions/api/identity.h"
++
++namespace extensions {
++
++namespace {
++
++// Messaggi di chrome/browser/extensions/api/identity/identity_constants.cc
++constexpr char kUserRejected[] = "The user did not approve access.";
++constexpr char kUserNotSignedIn[] = "The user is not signed in.";
++constexpr char kInteractionRequired[] =
++    "User interaction required. Try setting `abortOnLoadForNonInteractive` and "
++    "`timeoutMsForNonInteractive` if multiple navigations are required, or if "
++    "code is used for redirects in the authorization page after it's loaded.";
++constexpr char kInvalidURLScheme[] =
++    "The auth url has an invalid scheme. Only http:// and https:// schemes are "
++    "allowed.";
++constexpr char kCannotCreateWindow[] =
++    "Couldn't create a browser window to display an authorization page.";
++constexpr char kPageLoadTimedOut[] = "Authorization page load timed out.";
++
++// Un flusso aperto resta in attesa al massimo così a lungo (accesso + eventuale 2FA).
++constexpr base::TimeDelta kFlowTimeout = base::Minutes(15);
++
++// Un flusso di accesso in corso. La scheda viene riconosciuta alla sua prima richiesta: l'URL di
++// partenza in una WebContents ancora senza storia e nata dopo l'avvio del flusso (una scheda
++// ripristinata che ricarica lo stesso URL non va presa per quella del login). Da lì se ne segue
++// la chiusura.
++class PendingFlow : public content::WebContentsObserver {
++public:
++    PendingFlow(scoped_refptr<IdentityLaunchWebAuthFlowFunction> function, GURL start_url,
++                std::string redirect_host, content::BrowserContext *context)
++        : function_(std::move(function)), start_url_(std::move(start_url)),
++          redirect_host_(std::move(redirect_host)), context_(context)
++    {
++        for (content::WebContents *tab : tab_registry::GetAllTabs())
++            last_tab_id_ = std::max(last_tab_id_, tab_registry::GetTabId(tab));
++        timeout_.Start(FROM_HERE, kFlowTimeout,
++                       base::BindOnce(&PendingFlow::Fail, base::Unretained(this),
++                                      std::string(kPageLoadTimedOut)));
++    }
++
++    const GURL &start_url() const { return start_url_; }
++    const std::string &redirect_host() const { return redirect_host_; }
++    content::BrowserContext *context() const { return context_; }
++    bool has_tab() const { return web_contents() != nullptr; }
++    // Il ritorno vale solo dalla scheda del flusso (o, se non è ancora stata riconosciuta, da una
++    // scheda nuova): una scheda ripristinata con un vecchio URL di ritorno non chiude il flusso.
++    bool IsFlowTab(content::WebContents *contents) const
++    {
++        return has_tab() ? contents == web_contents() : IsNewTab(contents);
++    }
++    // Schede con ID registrato fino a questo valore esistevano già all'avvio del flusso
++    // (-1 = scheda non ancora registrata, quindi nuova).
++    bool IsNewTab(content::WebContents *contents) const
++    {
++        return tab_registry::LookupId(contents) > last_tab_id_
++            || tab_registry::LookupId(contents) < 0;
++    }
++    void AttachTab(content::WebContents *contents) { Observe(contents); }
++
++    // Fine del flusso: risponde all'estensione e chiude la scheda (dopo, non dentro il throttle).
++    void Succeed(const GURL &final_url);
++    void Fail(const std::string &error);
++
++    // content::WebContentsObserver
++    void WebContentsDestroyed() override { Fail(kUserRejected); }
++
++private:
++    // Per valore: l'errore del timeout vive nel timer, che muore insieme a questo oggetto.
++    void Done(GURL final_url, std::string error);
++
++    scoped_refptr<IdentityLaunchWebAuthFlowFunction> function_;
++    GURL start_url_;
++    std::string redirect_host_;
++    raw_ptr<content::BrowserContext> context_;
++    int last_tab_id_ = -1;
++    base::OneShotTimer timeout_;
++};
++
++std::list<std::unique_ptr<PendingFlow>> &Flows()
++{
++    static base::NoDestructor<std::list<std::unique_ptr<PendingFlow>>> flows;
++    return *flows;
++}
++
++void PendingFlow::Succeed(const GURL &final_url)
++{
++    if (content::WebContents *tab = web_contents()) {
++        base::WeakPtr<content::WebContents> weak = tab->GetWeakPtr();
++        Observe(nullptr);  // la chiusura non è un rifiuto
++        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
++                FROM_HERE, base::BindOnce([](base::WeakPtr<content::WebContents> wc) {
++                    if (wc)
++                        wc->ClosePage();  // l'app chiude la scheda su windowCloseRequested
++                }, weak));
++    }
++    Done(final_url, std::string());
++}
++
++void PendingFlow::Fail(const std::string &error)
++{
++    Observe(nullptr);
++    Done(GURL(), error);
++}
++
++void PendingFlow::Done(GURL final_url, std::string error)
++{
++    scoped_refptr<IdentityLaunchWebAuthFlowFunction> function = std::move(function_);
++    // Toglie se stesso dall'elenco: dopo questa riga «this» non esiste più.
++    Flows().remove_if([this](const std::unique_ptr<PendingFlow> &f) { return f.get() == this; });
++    if (function)
++        function->Finish(final_url, error);
++}
++
++} // namespace
++
++// ---------------------------------------------------------------------------------------------
++
++ExtensionFunction::ResponseAction IdentityGetAccountsFunction::Run()
++{
++    return RespondNow(WithArguments(base::Value::List()));
++}
++
++ExtensionFunction::ResponseAction IdentityGetAuthTokenFunction::Run()
++{
++    return RespondNow(Error(kUserNotSignedIn));
++}
++
++ExtensionFunction::ResponseAction IdentityGetProfileUserInfoFunction::Run()
++{
++    base::Value::Dict info;
++    info.Set("email", "");
++    info.Set("id", "");
++    return RespondNow(WithArguments(std::move(info)));
++}
++
++ExtensionFunction::ResponseAction IdentityRemoveCachedAuthTokenFunction::Run()
++{
++    return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction IdentityClearAllCachedAuthTokensFunction::Run()
++{
++    return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction IdentityLaunchWebAuthFlowFunction::Run()
++{
++    auto params = api::identity::LaunchWebAuthFlow::Params::Create(args());
++    EXTENSION_FUNCTION_VALIDATE(params);
++    GURL auth_url(params->details.url);
++    if (!auth_url.is_valid() || !auth_url.SchemeIsHTTPOrHTTPS())
++        return RespondNow(Error(kInvalidURLScheme));
++    // Niente vista nascosta in cui provare senza l'utente.
++    if (!params->details.interactive.value_or(false))
++        return RespondNow(Error(kInteractionRequired));
++    if (!tab_registry::GetActiveTab(browser_context()))
++        return RespondNow(Error(kCannotCreateWindow));
++
++    Flows().push_back(std::make_unique<PendingFlow>(this, auth_url,
++                                                    extension_id() + ".chromiumapp.org",
++                                                    browser_context()));
++    // La scheda la crea l'app (createWindow → QML), di solito dopo: qui spesso torna nullptr e
++    // la si riconosce poi dal throttle, alla prima richiesta dell'URL di partenza.
++    if (content::WebContents *tab = tab_registry::OpenInNewTab(browser_context(), auth_url, true))
++        Flows().back()->AttachTab(tab);
++    return RespondLater();
++}
++
++void IdentityLaunchWebAuthFlowFunction::Finish(const GURL &final_url, const std::string &error)
++{
++    if (did_respond())
++        return;
++    if (!error.empty())
++        Respond(Error(error));
++    else
++        Respond(WithArguments(final_url.spec()));
++}
++
++// ---------------------------------------------------------------------------------------------
++
++// static
++std::unique_ptr<content::NavigationThrottle>
++WebAuthFlowThrottle::MaybeCreateThrottleFor(content::NavigationThrottleRegistry &registry)
++{
++    if (Flows().empty() || !registry.GetNavigationHandle().IsInPrimaryMainFrame())
++        return nullptr;
++    return std::make_unique<WebAuthFlowThrottle>(registry);
++}
++
++WebAuthFlowThrottle::WebAuthFlowThrottle(content::NavigationThrottleRegistry &registry)
++    : content::NavigationThrottle(registry)
++{
++}
++
++WebAuthFlowThrottle::~WebAuthFlowThrottle() = default;
++
++content::NavigationThrottle::ThrottleCheckResult WebAuthFlowThrottle::WillStartRequest()
++{
++    return Check();
++}
++
++content::NavigationThrottle::ThrottleCheckResult WebAuthFlowThrottle::WillRedirectRequest()
++{
++    return Check();
++}
++
++const char *WebAuthFlowThrottle::GetNameForLogging()
++{
++    return "RooTitaniumWebAuthFlowThrottle";
++}
++
++content::NavigationThrottle::ThrottleCheckResult WebAuthFlowThrottle::Check()
++{
++    content::NavigationHandle *handle = navigation_handle();
++    content::WebContents *contents = handle->GetWebContents();
++    const GURL &url = handle->GetURL();
++    for (const std::unique_ptr<PendingFlow> &flow : Flows()) {
++        if (flow->context() != contents->GetBrowserContext())
++            continue;
++        if (url.SchemeIs(url::kHttpsScheme) && url.host() == flow->redirect_host()
++            && flow->IsFlowTab(contents)) {
++            // Fine del flusso: la pagina di ritorno non si carica (non esiste davvero).
++            flow->Succeed(url);
++            return CANCEL_AND_IGNORE;
++        }
++        if (!flow->has_tab() && url == flow->start_url()
++            && contents->GetController().IsInitialNavigation() && flow->IsNewTab(contents)) {
++            flow->AttachTab(contents);
++            break;
++        }
++    }
++    return PROCEED;
++}
++
++} // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/identity/identity_api.h
+@@ -0,0 +1,113 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0326): chrome.identity ridotta, da chrome/browser/extensions/api/identity/.
++// - launchWebAuthFlow (accesso OAuth a un servizio esterno): la pagina di autorizzazione si apre
++//   in una scheda nuova di RooTitanium; quando il servizio reindirizza a
++//   https://<id estensione>.chromiumapp.org/..., WebAuthFlowThrottle ferma la navigazione,
++//   l'estensione riceve l'URL e la scheda si chiude. Se l'utente chiude la scheda prima:
++//   «The user did not approve access.», come Chrome. In modalità non interattiva Chrome prova
++//   in una vista nascosta; qui non c'è e la risposta è «User interaction required.» (le estensioni
++//   la ricevono anche da Chrome quando serve l'utente, e allora riprovano in modo interattivo).
++// - getRedirectURL: nel renderer (identity_custom_bindings.js di Chrome, registrato da
++//   ExtensionsRendererAPIProviderQt).
++// - getAuthToken & co. richiedono un account Google nel browser: RooTitanium non ne ha, quindi
++//   «The user is not signed in.», elenco degli account vuoto, profilo senza email.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_IDENTITY_IDENTITY_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_IDENTITY_IDENTITY_API_H_
++
++#include <memory>
++
++#include "content/public/browser/navigation_throttle.h"
++#include "extensions/browser/extension_function.h"
++#include "url/gurl.h"
++
++namespace content {
++class NavigationThrottleRegistry;
++}
++
++namespace extensions {
++
++class IdentityGetAccountsFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("identity.getAccounts", IDENTITY_GETACCOUNTS)
++
++protected:
++    ~IdentityGetAccountsFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class IdentityGetAuthTokenFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("identity.getAuthToken", EXPERIMENTAL_IDENTITY_GETAUTHTOKEN)
++
++protected:
++    ~IdentityGetAuthTokenFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class IdentityGetProfileUserInfoFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("identity.getProfileUserInfo", IDENTITY_GETPROFILEUSERINFO)
++
++protected:
++    ~IdentityGetProfileUserInfoFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class IdentityRemoveCachedAuthTokenFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("identity.removeCachedAuthToken",
++                               EXPERIMENTAL_IDENTITY_REMOVECACHEDAUTHTOKEN)
++
++protected:
++    ~IdentityRemoveCachedAuthTokenFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class IdentityClearAllCachedAuthTokensFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("identity.clearAllCachedAuthTokens",
++                               IDENTITY_CLEARALLCACHEDAUTHTOKENS)
++
++protected:
++    ~IdentityClearAllCachedAuthTokensFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class IdentityLaunchWebAuthFlowFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("identity.launchWebAuthFlow",
++                               EXPERIMENTAL_IDENTITY_LAUNCHWEBAUTHFLOW)
++
++    // Risposta finale (una sola volta): URL di ritorno oppure errore.
++    void Finish(const GURL &final_url, const std::string &error);
++
++protected:
++    ~IdentityLaunchWebAuthFlowFunction() override = default;
++    ResponseAction Run() override;
++};
++
++// Guarda le navigazioni mentre c'è almeno un flusso in corso (altrimenti non viene creato).
++class WebAuthFlowThrottle : public content::NavigationThrottle {
++public:
++    static std::unique_ptr<content::NavigationThrottle>
++    MaybeCreateThrottleFor(content::NavigationThrottleRegistry &registry);
++
++    explicit WebAuthFlowThrottle(content::NavigationThrottleRegistry &registry);
++    ~WebAuthFlowThrottle() override;
++
++    // content::NavigationThrottle
++    ThrottleCheckResult WillStartRequest() override;
++    ThrottleCheckResult WillRedirectRequest() override;
++    const char *GetNameForLogging() override;
++
++private:
++    ThrottleCheckResult Check();
++};
++
++} // namespace extensions
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_IDENTITY_IDENTITY_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/browsing_data.json
+@@ -0,0 +1,434 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "browsingData",
++    "description": "Use the <code>chrome.browsingData</code> API to remove browsing data from a user's local profile.",
++    "types": [
++      {
++        "id": "RemovalOptions",
++        "type": "object",
++        "description": "Options that determine exactly what data will be removed.",
++        "properties": {
++          "since": {
++            "type": "number",
++            "optional": true,
++            "description": "Remove data accumulated on or after this date, represented in milliseconds since the epoch (accessible via the <code>getTime</code> method of the JavaScript <code>Date</code> object). If absent, defaults to 0 (which would remove all browsing data)."
++          },
++          "originTypes": {
++            "type": "object",
++            "optional": true,
++            "description": "An object whose properties specify which origin types ought to be cleared. If this object isn't specified, it defaults to clearing only \"unprotected\" origins. Please ensure that you <em>really</em> want to remove application data before adding 'protectedWeb' or 'extensions'.",
++            "properties": {
++              "unprotectedWeb": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Normal websites."
++              },
++              "protectedWeb": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Websites that have been installed as hosted applications (be careful!)."
++              },
++              "extension": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Extensions and packaged applications a user has installed (be _really_ careful!)."
++              }
++            }
++          },
++          "origins": {
++            "type": "array",
++            "items": {"type": "string"},
++            "optional": true,
++            "minItems": 1,
++            "description": "When present, only data for origins in this list is deleted. Only supported for cookies, storage and cache. Cookies are cleared for the whole registrable domain."
++          },
++          "excludeOrigins": {
++            "type": "array",
++            "items": {"type": "string"},
++            "optional": true,
++            "description": "When present, data for origins in this list is excluded from deletion. Can't be used together with <code>origins</code>. Only supported for cookies, storage and cache.  Cookies are excluded for the whole registrable domain."
++          }
++        }
++      },
++      {
++        "id": "DataTypeSet",
++        "type": "object",
++        "description": "A set of data types. Missing data types are interpreted as <code>false</code>.",
++        "properties": {
++          "appcache": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Websites' appcaches."
++          },
++          "cache": {
++            "type": "boolean",
++            "optional": true,
++            "description": "The browser's cache."
++          },
++          "cacheStorage": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Cache storage"
++          },
++          "cookies": {
++            "type": "boolean",
++            "optional": true,
++            "description": "The browser's cookies."
++          },
++          "downloads": {
++            "type": "boolean",
++            "optional": true,
++            "description": "The browser's download list."
++          },
++          "fileSystems": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Websites' file systems."
++          },
++          "formData": {
++            "type": "boolean",
++            "optional": true,
++            "description": "The browser's stored form data."
++          },
++          "history": {
++            "type": "boolean",
++            "optional": true,
++            "description": "The browser's history."
++          },
++          "indexedDB": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Websites' IndexedDB data."
++          },
++          "localStorage": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Websites' local storage data."
++          },
++          "serverBoundCertificates": {
++            "type": "boolean",
++            "optional": true,
++            "deprecated": "Support for server-bound certificates has been removed. This data type will be ignored.",
++            "description": "Server-bound certificates."
++          },
++          "passwords": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Stored passwords."
++          },
++          "pluginData": {
++            "type": "boolean",
++            "optional": true,
++            "deprecated": "Support for Flash has been removed. This data type will be ignored.",
++            "description": "Plugins' data."
++          },
++          "serviceWorkers": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Service Workers."
++          },
++          "webSQL": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Websites' WebSQL data."
++          }
++        }
++      }
++    ],
++    "functions": [
++      {
++        "name": "settings",
++        "description": "Reports which types of data are currently selected in the 'Clear browsing data' settings UI.  Note: some of the data types included in this API are not available in the settings UI, and some UI settings control more than one data type listed here.",
++        "type": "function",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "result",
++              "type": "object",
++              "properties": {
++                "options": {
++                  "$ref": "RemovalOptions"
++                },
++                "dataToRemove": {
++                  "$ref": "DataTypeSet",
++                  "description": "All of the types will be present in the result, with values of <code>true</code> if they are both selected to be removed and permitted to be removed, otherwise <code>false</code>."
++                },
++                "dataRemovalPermitted": {
++                  "$ref": "DataTypeSet",
++                  "description": "All of the types will be present in the result, with values of <code>true</code> if they are permitted to be removed (e.g., by enterprise policy) and <code>false</code> if not."
++                }
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "remove",
++        "description": "Clears various types of browsing data stored in a user's profile.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          },
++          {
++            "name": "dataToRemove",
++            "$ref": "DataTypeSet",
++            "description": "The set of data types to remove."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when deletion has completed.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeAppcache",
++        "description": "Clears websites' appcache data.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when websites' appcache data has been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeCache",
++        "description": "Clears the browser's cache.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when the browser's cache has been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeCacheStorage",
++        "description": "Clears websites' cache storage data.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when websites' cache storage has been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeCookies",
++        "description": "Clears the browser's cookies and server-bound certificates modified within a particular timeframe.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when the browser's cookies and server-bound certificates have been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeDownloads",
++        "description": "Clears the browser's list of downloaded files (<em>not</em> the downloaded files themselves).",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when the browser's list of downloaded files has been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeFileSystems",
++        "description": "Clears websites' file system data.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when websites' file systems have been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeFormData",
++        "description": "Clears the browser's stored form data (autofill).",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when the browser's form data has been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeHistory",
++        "description": "Clears the browser's history.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when the browser's history has cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeIndexedDB",
++        "description": "Clears websites' IndexedDB data.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when websites' IndexedDB data has been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeLocalStorage",
++        "description": "Clears websites' local storage data.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when websites' local storage has been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removePluginData",
++        "description": "Clears plugins' data.",
++        "deprecated": "Support for Flash has been removed. This function has no effect.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when plugins' data has been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removePasswords",
++        "description": "Clears the browser's stored passwords.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when the browser's passwords have been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeServiceWorkers",
++        "description": "Clears websites' service workers.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when websites' service workers have been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeWebSQL",
++        "description": "Clears websites' WebSQL data.",
++        "type": "function",
++        "parameters": [
++          {
++            "$ref": "RemovalOptions",
++            "name": "options"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called when websites' WebSQL databases have been cleared.",
++          "optional": true,
++          "parameters": []
++        }
++      }
++    ]
++  }
++]
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/font_settings.json
+@@ -0,0 +1,482 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "fontSettings",
++    "description": "Use the <code>chrome.fontSettings</code> API to manage Chrome's font settings.",
++    "types": [
++      {
++        "id": "FontName",
++        "type": "object",
++        "description": "Represents a font name.",
++        "properties": {
++          "fontId": {
++            "type": "string",
++            "description": "The font ID."
++          },
++          "displayName": {
++            "type": "string",
++            "description": "The display name of the font."
++          }
++        }
++      },
++      {
++        "id": "ScriptCode",
++        "type": "string",
++        "enum": [ "Afak", "Arab", "Armi", "Armn", "Avst", "Bali", "Bamu", "Bass", "Batk",
++                  "Beng", "Blis", "Bopo", "Brah", "Brai", "Bugi", "Buhd", "Cakm", "Cans",
++                  "Cari", "Cham", "Cher", "Cirt", "Copt", "Cprt", "Cyrl", "Cyrs", "Deva",
++                  "Dsrt", "Dupl", "Egyd", "Egyh", "Egyp", "Elba", "Ethi", "Geor", "Geok",
++                  "Glag", "Goth", "Gran", "Grek", "Gujr", "Guru", "Hang", "Hani", "Hano",
++                  "Hans", "Hant", "Hebr", "Hluw", "Hmng", "Hung", "Inds", "Ital", "Java",
++                  "Jpan", "Jurc", "Kali", "Khar", "Khmr", "Khoj", "Knda", "Kpel", "Kthi",
++                  "Lana", "Laoo", "Latf", "Latg", "Latn", "Lepc", "Limb", "Lina", "Linb",
++                  "Lisu", "Loma", "Lyci", "Lydi", "Mand", "Mani", "Maya", "Mend", "Merc",
++                  "Mero", "Mlym", "Moon", "Mong", "Mroo", "Mtei", "Mymr", "Narb", "Nbat",
++                  "Nkgb", "Nkoo", "Nshu", "Ogam", "Olck", "Orkh", "Orya", "Osma", "Palm",
++                  "Perm", "Phag", "Phli", "Phlp", "Phlv", "Phnx", "Plrd", "Prti", "Rjng",
++                  "Roro", "Runr", "Samr", "Sara", "Sarb", "Saur", "Sgnw", "Shaw", "Shrd",
++                  "Sind", "Sinh", "Sora", "Sund", "Sylo", "Syrc", "Syre", "Syrj", "Syrn",
++                  "Tagb", "Takr", "Tale", "Talu", "Taml", "Tang", "Tavt", "Telu", "Teng",
++                  "Tfng", "Tglg", "Thaa", "Thai", "Tibt", "Tirh", "Ugar", "Vaii", "Visp",
++                  "Wara", "Wole", "Xpeo", "Xsux", "Yiii", "Zmth", "Zsym", "Zyyy" ],
++        "description": "An ISO 15924 script code. The default, or global, script is represented by script code \"Zyyy\"."
++      },
++      {
++        "id": "GenericFamily",
++        "type": "string",
++        "enum": ["standard", "sansserif", "serif", "fixed", "cursive", "fantasy", "math"],
++        "description": "A CSS generic font family."
++      },
++      {
++        "id": "LevelOfControl",
++        "description": "One of<br><var>not_controllable</var>: cannot be controlled by any extension<br><var>controlled_by_other_extensions</var>: controlled by extensions with higher precedence<br><var>controllable_by_this_extension</var>: can be controlled by this extension<br><var>controlled_by_this_extension</var>: controlled by this extension",
++        "type": "string",
++        "enum": ["not_controllable", "controlled_by_other_extensions", "controllable_by_this_extension", "controlled_by_this_extension"]
++      }
++    ],
++    "functions": [
++      {
++        "name": "clearFont",
++        "description": "Clears the font set by this extension, if any.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "properties": {
++              "script": {
++                "$ref": "ScriptCode",
++                "description": "The script for which the font should be cleared. If omitted, the global script font setting is cleared.",
++                "optional": true
++              },
++              "genericFamily": {
++                "$ref": "GenericFamily",
++                "description": "The generic font family for which the font should be cleared."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "getFont",
++        "description": "Gets the font for a given script and generic font family.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "properties": {
++              "script": {
++                "$ref": "ScriptCode",
++                "description": "The script for which the font should be retrieved. If omitted, the font setting for the global script (script code \"Zyyy\") is retrieved.",
++                "optional": true
++              },
++              "genericFamily": {
++                "$ref": "GenericFamily",
++                "description": "The generic font family for which the font should be retrieved."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "details",
++              "type": "object",
++              "properties": {
++                "fontId": {
++                  "type": "string",
++                  "description": "The font ID. Rather than the literal font ID preference value, this may be the ID of the font that the system resolves the preference value to. So, <var>fontId</var> can differ from the font passed to <code>setFont</code>, if, for example, the font is not available on the system. The empty string signifies fallback to the global script font setting."
++                },
++                "levelOfControl": {
++                  "$ref": "LevelOfControl",
++                  "description": "The level of control this extension has over the setting."
++                }
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "setFont",
++        "description": "Sets the font for a given script and generic font family.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "properties": {
++              "script": {
++                "$ref": "ScriptCode",
++                "description": "The script code which the font should be set. If omitted, the font setting for the global script (script code \"Zyyy\") is set.",
++                "optional": true
++              },
++              "genericFamily": {
++                "$ref": "GenericFamily",
++                "description": "The generic font family for which the font should be set."
++              },
++              "fontId": {
++                "type": "string",
++                "description": "The font ID. The empty string means to fallback to the global script font setting."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "getFontList",
++        "description": "Gets a list of fonts on the system.",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "results",
++              "type": "array",
++              "items": { "$ref": "FontName" }
++            }
++          ]
++        }
++      },
++      {
++        "name": "clearDefaultFontSize",
++        "description": "Clears the default font size set by this extension, if any.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "optional": true,
++            "description": "This parameter is currently unused.",
++            "properties": {}
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "getDefaultFontSize",
++        "description": "Gets the default font size.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "optional": true,
++            "description": "This parameter is currently unused.",
++            "properties": {}
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "details",
++              "type": "object",
++              "properties": {
++                "pixelSize": {
++                  "type": "integer",
++                  "description": "The font size in pixels."
++                },
++                "levelOfControl": {
++                  "$ref": "LevelOfControl",
++                  "description": "The level of control this extension has over the setting."
++                }
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "setDefaultFontSize",
++        "description": "Sets the default font size.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "properties": {
++              "pixelSize": {
++                "type": "integer",
++                "description": "The font size in pixels."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "clearDefaultFixedFontSize",
++        "description": "Clears the default fixed font size set by this extension, if any.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "optional": true,
++            "description": "This parameter is currently unused.",
++            "properties": {}
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "getDefaultFixedFontSize",
++        "description": "Gets the default size for fixed width fonts.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "optional": true,
++            "description": "This parameter is currently unused.",
++            "properties": {}
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "details",
++              "type": "object",
++              "properties": {
++                "pixelSize": {
++                  "type": "integer",
++                  "description": "The font size in pixels."
++                },
++                "levelOfControl": {
++                  "$ref": "LevelOfControl",
++                  "description": "The level of control this extension has over the setting."
++                }
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "setDefaultFixedFontSize",
++        "description": "Sets the default size for fixed width fonts.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "properties": {
++              "pixelSize": {
++                "type": "integer",
++                "description": "The font size in pixels."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "clearMinimumFontSize",
++        "description": "Clears the minimum font size set by this extension, if any.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "optional": true,
++            "description": "This parameter is currently unused.",
++            "properties": {}
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "getMinimumFontSize",
++        "description": "Gets the minimum font size.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "optional": true,
++            "description": "This parameter is currently unused.",
++            "properties": {}
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "details",
++              "type": "object",
++              "properties": {
++                "pixelSize": {
++                  "type": "integer",
++                  "description": "The font size in pixels."
++                },
++                "levelOfControl": {
++                  "$ref": "LevelOfControl",
++                  "description": "The level of control this extension has over the setting."
++                }
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "setMinimumFontSize",
++        "description": "Sets the minimum font size.",
++        "parameters": [
++          {
++            "name": "details",
++            "type": "object",
++            "properties": {
++              "pixelSize": {
++                "type": "integer",
++                "description": "The font size in pixels."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      }
++    ],
++    "events": [
++      {
++        "name": "onFontChanged",
++        "description": "Fired when a font setting changes.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "fontId": {
++                "type": "string",
++                "description": "The font ID. See the description in <code>getFont</code>."
++              },
++              "script": {
++                "$ref": "ScriptCode",
++                "description": "The script code for which the font setting has changed.",
++                "optional": true
++              },
++              "genericFamily": {
++                "$ref": "GenericFamily",
++                "description": "The generic font family for which the font setting has changed."
++              },
++              "levelOfControl": {
++                "$ref": "LevelOfControl",
++                "description": "The level of control this extension has over the setting."
++              }
++            }
++          }
++        ]
++      },
++      {
++        "name": "onDefaultFontSizeChanged",
++        "description": "Fired when the default font size setting changes.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "pixelSize": {
++                "type": "integer",
++                "description": "The font size in pixels."
++              },
++              "levelOfControl": {
++                "$ref": "LevelOfControl",
++                "description": "The level of control this extension has over the setting."
++              }
++            }
++          }
++        ]
++      },
++      {
++        "name": "onDefaultFixedFontSizeChanged",
++        "description": "Fired when the default fixed font size setting changes.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "pixelSize": {
++                "type": "integer",
++                "description": "The font size in pixels."
++              },
++              "levelOfControl": {
++                "$ref": "LevelOfControl",
++                "description": "The level of control this extension has over the setting."
++              }
++            }
++          }
++        ]
++      },
++      {
++        "name": "onMinimumFontSizeChanged",
++        "description": "Fired when the minimum font size setting changes.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "pixelSize": {
++                "type": "integer",
++                "description": "The font size in pixels."
++              },
++              "levelOfControl": {
++                "$ref": "LevelOfControl",
++                "description": "The level of control this extension has over the setting."
++              }
++            }
++          }
++        ]
++      }
++    ]
++  }
++]
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/identity.idl
+@@ -0,0 +1,243 @@
++// Copyright 2013 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Use the <code>chrome.identity</code> API to get OAuth2 access tokens.
++namespace identity {
++
++  dictionary AccountInfo {
++    // A unique identifier for the account. This ID will not change
++    // for the lifetime of the account.
++    DOMString id;
++  };
++
++  enum AccountStatus {
++    // Specifies that Sync is enabled for the primary account.
++    SYNC,
++    // Specifies the existence of a primary account, if any.
++    ANY
++  };
++
++  dictionary ProfileDetails {
++    // A status of the primary account signed into a profile whose
++    // <code>ProfileUserInfo</code> should be returned. Defaults to
++    // <code>SYNC</code> account status.
++    AccountStatus? accountStatus;
++  };
++
++  dictionary ProfileUserInfo {
++    // An email address for the user account signed into the current
++    // profile. Empty if the user is not signed in or the
++    // <code>identity.email</code> manifest permission is not
++    // specified.
++    DOMString email;
++
++    // A unique identifier for the account. This ID will not change
++    // for the lifetime of the account. Empty if the user is not
++    // signed in or (in M41+) the <code>identity.email</code>
++    // manifest permission is not specified.
++    DOMString id;
++  };
++
++  dictionary TokenDetails {
++    // Fetching a token may require the user to sign-in to Chrome, or
++    // approve the application's requested scopes. If the interactive
++    // flag is <code>true</code>, <code>getAuthToken</code> will
++    // prompt the user as necessary. When the flag is
++    // <code>false</code> or omitted, <code>getAuthToken</code> will
++    // return failure any time a prompt would be required.
++    boolean? interactive;
++
++    // The account ID whose token should be returned. If not specified, the
++    // function will use an account from the Chrome profile: the Sync account if
++    // there is one, or otherwise the first Google web account.
++    AccountInfo? account;
++
++    // A list of OAuth2 scopes to request.
++    //
++    // When the <code>scopes</code> field is present, it overrides the
++    // list of scopes specified in manifest.json.
++    DOMString[]? scopes;
++
++    // The <code>enableGranularPermissions</code> flag allows extensions to
++    // opt-in early to the granular permissions consent screen, in which
++    // requested permissions are granted or denied individually.
++    boolean? enableGranularPermissions;
++  };
++
++  dictionary InvalidTokenDetails {
++    // The specific token that should be removed from the cache.
++    DOMString token;
++  };
++
++  dictionary WebAuthFlowDetails {
++    // The URL that initiates the auth flow.
++    DOMString url;
++
++    // Whether to launch auth flow in interactive mode.
++    //
++    // Since some auth flows may immediately redirect to a result URL,
++    // <code>launchWebAuthFlow</code> hides its web view until the first
++    // navigation either redirects to the final URL, or finishes loading a page
++    // meant to be displayed.
++    //
++    // If the <code>interactive</code> flag is <code>true</code>, the window
++    // will be displayed when a page load completes. If the flag is
++    // <code>false</code> or omitted, <code>launchWebAuthFlow</code> will return
++    // with an error if the initial navigation does not complete the flow.
++    //
++    // For flows that use JavaScript for redirection,
++    // <code>abortOnLoadForNonInteractive</code> can be set to <code>false</code>
++    // in combination with setting <code>timeoutMsForNonInteractive</code> to give
++    // the page a chance to perform any redirects.
++    boolean? interactive;
++
++    // Whether to terminate <code>launchWebAuthFlow</code> for non-interactive
++    // requests after the page loads. This parameter does not affect interactive
++    // flows.
++    //
++    // When set to <code>true</code> (default) the flow will terminate
++    // immediately after the page loads. When set to <code>false</code>, the
++    // flow will only terminate after the
++    // <code>timeoutMsForNonInteractive</code> passes. This is useful for
++    // identity providers that use JavaScript to perform redirections after the
++    // page loads.
++    boolean? abortOnLoadForNonInteractive;
++
++    // The maximum amount of time, in miliseconds,
++    // <code>launchWebAuthFlow</code> is allowed to run in non-interactive mode
++    // in total. Only has an effect if <code>interactive</code> is
++    // <code>false</code>.
++    long? timeoutMsForNonInteractive;
++  };
++
++  dictionary GetAuthTokenResult {
++    // The specific token associated with the request.
++    DOMString? token;
++
++    // A list of OAuth2 scopes granted to the extension.
++    DOMString[]? grantedScopes;
++  };
++
++  callback GetAuthTokenCallback = void (GetAuthTokenResult result);
++  callback GetAccountsCallback = void (AccountInfo[] accounts);
++  callback GetProfileUserInfoCallback = void (ProfileUserInfo userInfo);
++  callback InvalidateAuthTokenCallback = void ();
++  callback ClearAllCachedAuthTokensCallback = void ();
++  callback LaunchWebAuthFlowCallback = void (optional DOMString responseUrl);
++
++  interface Functions {
++    // Retrieves a list of AccountInfo objects describing the accounts
++    // present on the profile.
++    //
++    // <code>getAccounts</code> is only supported on dev channel.
++    static void getAccounts(GetAccountsCallback callback);
++
++    // Gets an OAuth2 access token using the client ID and scopes
++    // specified in the <a
++    // href="/docs/apps/app_identity#update_manifest"><code>oauth2</code>
++    // section of manifest.json</a>.
++    //
++    // The Identity API caches access tokens in memory, so it's ok to
++    // call <code>getAuthToken</code> non-interactively any time a token is
++    // required. The token cache automatically handles expiration.
++    //
++    // For a good user experience it is important interactive token requests are
++    // initiated by UI in your app explaining what the authorization is for.
++    // Failing to do this will cause your users to get authorization requests,
++    // or Chrome sign in screens if they are not signed in, with with no
++    // context. In particular, do not use <code>getAuthToken</code>
++    // interactively when your app is first launched.
++    //
++    // Note: When called with a callback, instead of returning an object this
++    // function will return the two properties as separate arguments passed to
++    // the callback.
++    //
++    // |details| : Token options.
++    // |callback| : Called with an OAuth2 access token as specified by the
++    // manifest, or undefined if there was an error. The
++    // <code>grantedScopes</code> parameter is populated since Chrome 87. When
++    // available, this parameter contains the list of granted scopes
++    // corresponding with the returned token.
++    static void getAuthToken(
++        optional TokenDetails details,
++        optional GetAuthTokenCallback callback);
++
++    // Retrieves email address and obfuscated gaia id of the user
++    // signed into a profile.
++    //
++    // Requires the <code>identity.email</code> manifest permission. Otherwise,
++    // returns an empty result.
++    //
++    // This API is different from identity.getAccounts in two
++    // ways. The information returned is available offline, and it
++    // only applies to the primary account for the profile.
++    //
++    // |details|: Profile options.
++    // |callback|: Called with the <code>ProfileUserInfo</code> of the primary
++    // Chrome account, of an empty <code>ProfileUserInfo</code> if the account
++    // with given <code>details</code> doesn't exist.
++    static void getProfileUserInfo(
++        optional ProfileDetails details,
++        GetProfileUserInfoCallback callback);
++
++    // Removes an OAuth2 access token from the Identity API's token cache.
++    //
++    // If an access token is discovered to be invalid, it should be
++    // passed to removeCachedAuthToken to remove it from the
++    // cache. The app may then retrieve a fresh token with
++    // <code>getAuthToken</code>.
++    //
++    // |details| : Token information.
++    // |callback| : Called when the token has been removed from the cache.
++    static void removeCachedAuthToken(
++        InvalidTokenDetails details,
++        optional InvalidateAuthTokenCallback callback);
++
++    // Resets the state of the Identity API:
++    // <ul>
++    //   <li>Removes all OAuth2 access tokens from the token cache</li>
++    //   <li>Removes user's account preferences</li>
++    //   <li>De-authorizes the user from all auth flows</li>
++    // </ul>
++    //
++    // |callback| : Called when the state has been cleared.
++    static void clearAllCachedAuthTokens(
++        ClearAllCachedAuthTokensCallback callback);
++
++    // Starts an auth flow at the specified URL.
++    //
++    // This method enables auth flows with non-Google identity
++    // providers by launching a web view and navigating it to the
++    // first URL in the provider's auth flow. When the provider
++    // redirects to a URL matching the pattern
++    // <code>https://&lt;app-id&gt;.chromiumapp.org/*</code>, the
++    // window will close, and the final redirect URL will be passed to
++    // the <var>callback</var> function.
++    //
++    // For a good user experience it is important interactive auth flows are
++    // initiated by UI in your app explaining what the authorization is for.
++    // Failing to do this will cause your users to get authorization requests
++    // with no context. In particular, do not launch an interactive auth flow
++    // when your app is first launched.
++    //
++    // |details| : WebAuth flow options.
++    // |callback| : Called with the URL redirected back to your application.
++    static void launchWebAuthFlow(
++        WebAuthFlowDetails details,
++        LaunchWebAuthFlowCallback callback);
++
++    // Generates a redirect URL to be used in |launchWebAuthFlow|.
++    //
++    // The generated URLs match the pattern
++    // <code>https://&lt;app-id&gt;.chromiumapp.org/*</code>.
++    //
++    // |path| : The path appended to the end of the generated URL.
++    [nocompile] static DOMString getRedirectURL(optional DOMString path);
++  };
++
++  interface Events {
++    // Fired when signin state changes for an account on the user's profile.
++    static void onSignInChanged(AccountInfo account, boolean signedIn);
++  };
++};

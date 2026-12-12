@@ -47,6 +47,47 @@ Testo originale:
 
 ## B. API intere usate da molte estensioni
 
+✅ **12 dic: `chrome.privacy`, `chrome.dom` e `chrome.cookies` FATTE (patch 0325).** Collaudo sul
+POCO (solo aarch64, motore BuildID 11e49ef6) con un'estensione di prova e `verifica.py`:
+- `privacy`: get/set/clear e `onChange`. WebRTC, hyperlink auditing e Do Not Track arrivano davvero
+  alle pagine (con Do Not Track acceso la pagina vede `navigator.doNotTrack = "1"`; tolto il valore
+  torna quello di Qt). Le altre impostazioni riportano il valore vero di QtWebEngine con
+  «not_controllable». Prova sul campo: Privacy Badger, già installato, all'avvio ha preso il
+  controllo di `hyperlinkAuditingEnabled`.
+- `dom`: da un content script `openOrClosedShadowRoot` restituisce lo shadow root chiuso, che la
+  pagina non vede.
+- `cookies`: set/get/getAll/remove/getAllCookieStores, `onChanged` per inserimento e rimozione,
+  rifiuto degli host senza permesso. Come in Chrome, `getAll` e `onChanged` mostrano solo i cookie
+  degli host coperti dai permessi (un cookie non `secure` vale per `http://`).
+- 8 estensioni vere che le usano partono col service worker vivo: AdGuard, DuckDuckGo, Bitwarden,
+  1Password, Dark Reader, Grammarly, LastPass, Malwarebytes. Errori rimasti, non di questa patch:
+  il controllo aggiornamenti di AdGuard (HTTP 400 dal suo server) e un timeout di `storage.managed`
+  in Grammarly (0320, da guardare).
+- Limiti: niente valori solo per l'anonimo (scope `incognito_*` → errore; quelli normali valgono
+  anche per le schede anonime); `doNotTrackEnabled` non vede l'intestazione DNT aggiunta dall'app.
+
+✅ **12 dic: `chrome.browsingData`, `chrome.fontSettings` e `chrome.identity` FATTE (patch 0326).
+Gruppo B chiuso.** Collaudo sul POCO (solo aarch64, motore BuildID a9266bf4):
+- `browsingData`: `removeCookies` con `origins` cancella i cookie di example.com, `remove` con più
+  tipi risponde, errori di Chrome per origins+excludeOrigins e per i tipi non filtrabili. Senza
+  effetto: history e formData (la cronologia è nel database dell'app), passwords, appcache,
+  pluginData, webSQL.
+- `fontSettings`: `getFontList` dà i 31 font di sistema; font e dimensioni in uso letti da una
+  scheda, `not_controllable`; set/clear senza effetto, nessun evento.
+- `identity`: `getRedirectURL` → `https://<id>.chromiumapp.org/<percorso>`; `launchWebAuthFlow`
+  interattiva apre la pagina in una scheda e, al ritorno su `<id>.chromiumapp.org`, restituisce l'URL
+  completo (`…/cb?code=42`) e chiude la scheda; scheda chiusa dall'utente → «The user did not
+  approve access.»; non interattiva → «User interaction required.»; `getAuthToken` → «The user is not
+  signed in.» (nessun account Google nel browser). Il ritorno del servizio è stato simulato con
+  `tabs.update` sulla scheda del flusso (httpbin.org e httpbingo.org non fanno più redirect esterni);
+  un accesso OAuth vero resta da provare a mano.
+- Estensioni vere col worker vivo: Grammarly, Malwarebytes, Return YouTube Dislike, DuckDuckGo,
+  Dark Reader.
+- Il «Manage storage timeout» di Grammarly NON è un guasto nostro: Grammarly mette in gara
+  `storage.managed.get` con un timer di 3 s che non cancella mai, quindi l'errore compare sempre,
+  anche in Chrome. Misurato: `storage.managed.get` risponde in 5 ms con `{}`, `set` è rifiutata
+  (area in sola lettura).
+
 3. **`chrome.privacy`** (7: 1Password, AdGuard, Bitwarden, LastPass, Malwarebytes, Privacy Badger,
    Ghostery…). Impostazioni del browser come `ChromeSetting` (get/set/clear/onChange):
    `services.passwordSavingEnabled`, `autofill*`, `network.webRTCIPHandlingPolicy`,
@@ -73,15 +114,16 @@ Testo originale:
 
 10. **`tabs.captureVisibleTab`** (3: 1Password, Bitwarden, Ghostery) — screenshot della scheda
     visibile (Bitwarden lo usa per i QR del TOTP).
-11. **`webNavigation.getFrame`** (3: 1Password, Bitwarden, Ghostery) — c'è getAllFrames, manca il
-    singolo frame.
+11. ✅ **`webNavigation.getFrame`** — c'è già dalla 0317: la mappa la dava per mancante per un
+    errore di `mappa_api.py` (corretto il 12 dic).
 12. **`i18n.detectLanguage`** e **`tabs.detectLanguage`** (2: Google Translate, Grammarly) — il
     motore ha CLD3 (lo usa già «Traduci pagina»?): da verificare.
 13. **`declarativeNetRequest.RuleConditionKeys`** (Privacy Badger) — costante di Chrome più nuovo
     del 140: forse basta l'enum.
 14. Minori, una estensione ciascuna o nessuna delle 17: `commands.update`,
     `permissions.addHostAccessRequest`/`removeHostAccessRequest` (1Password),
-    `management.uninstall` (dovrebbe chiedere conferma all'utente), `tabs.discard`,
+    `management.uninstall` (registrata nel motore, comportamento da verificare: dovrebbe chiedere
+    conferma all'utente), `tabs.discard`,
     `tabs.duplicate`, `tabs.goBack`/`goForward`, `tabs.getZoom`/`setZoom` (+ onZoomChange),
     `tabs.move`/`highlight` (+ eventi), `system.display.getInfo`.
 

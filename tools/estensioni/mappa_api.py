@@ -26,6 +26,28 @@ RENDERER = {
     "storage.managed.get", "storage.managed.getBytesInUse", "storage.managed.getKeys",
     "csi", "loadTimes",  # chrome.csi()/loadTimes(): non sono API di estensione
 }
+# Funzioni che funzionano ma che il registro generato non mostra: registrate a mano, nel
+# renderer o con una risposta voluta. Prima stavano a mano in api-motore.json e si perdevano a
+# ogni rigenerazione (la mappa viene riscritta da zero).
+NOTE = {
+    "commands.getAll": "registrata a mano in extensions_browser_client_qt.cpp (0321)",
+    "extension.getViews": "nel renderer, ExtensionHooksDelegate (0318)",
+    "notifications.create": "implementata dalla 0318 (verificata dal vivo)",
+    "runtime.connectNative": "risponde «host not found» come Chrome senza l'app (0321)",
+    "runtime.sendNativeMessage": "risponde «host not found» come Chrome senza l'app (0321)",
+    "dom.openOrClosedShadowRoot": "nel renderer, DOMHooksDelegate (0325)",
+    "identity.getRedirectURL": "nel renderer, identity_custom_bindings.js di Chrome (0326)",
+    # declarativeContent (0324): le regole passano da events.addRules/getRules/removeRules,
+    # registrate da extensions/browser e non dal registro generato di QtWebEngine
+    "declarativeContent.onPageChanged.addRules": "events.addRules del registro di base (0324)",
+    "declarativeContent.onPageChanged.getRules": "events.getRules del registro di base (0324)",
+    "declarativeContent.onPageChanged.removeRules": "events.removeRules del registro di base (0324)",
+}
+# costruttori delle regole declarative, creati nel renderer (binding nativi)
+COSTRUTTORI = re.compile(r"^declarativeContent\.(PageStateMatcher|RequestContentScript|SetIcon|ShowAction|ShowPageAction)$")
+# chrome.privacy: ogni impostazione è un types.ChromeSetting le cui get/set/clear passano dal
+# browser come types.ChromeSetting.<metodo>, registrate a mano (0325)
+CHROME_SETTING = re.compile(r"^privacy\.\w+\.\w+\.(get|set|clear)$")
 # i metodi delle aree di storage passano dal browser come storage.<metodo>
 STORAGE_AREA = re.compile(r"^storage\.(local|sync|session|managed)\.(\w+)$")
 
@@ -52,16 +74,26 @@ def registrate(gen):
     return classi, headers
 
 def nomi_api(classi, headers, src):
+    """nome dell'API → classe, per le classi registrate. Per ogni DECLARE_EXTENSION_FUNCTION
+    vale la classe dichiarata più vicina prima della macro (la vecchia regex prendeva la prima
+    classe del file, e un header con una classe interna, es. cookies_api.h, la confondeva)."""
     nomi = {}
-    pat = re.compile(r"class\s+(\w+)\s*(?:final\s*)?:[^{]*\{(.*?)DECLARE_EXTENSION_FUNCTION\(\s*\"([\w.]+)\"", re.S)
+    cls = re.compile(r"^\s*class\s+(?:\w+_EXPORT\s+)?(\w+)\s*(?:final\s*)?:", re.M)
+    dec = re.compile(r"DECLARE_EXTENSION_FUNCTION\(\s*\"([\w.]+)\"")
+    macro = re.compile(r"\(\s*(\w+Function)\s*,\s*\"([\w.]+)\"")
     for h in headers:
         p = os.path.join(src, h)
         if not os.path.exists(p): continue
         testo = open(p, encoding="utf-8", errors="replace").read()
-        for m in pat.finditer(testo):
-            # il blocco non deve contenere un'altra dichiarazione di classe
-            if m.group(1) in classi and "\nclass " not in m.group(2):
-                nomi[m.group(3)] = m.group(1)
+        inizi = [(m.start(), m.group(1)) for m in cls.finditer(testo)]
+        for d in dec.finditer(testo):
+            prima = [c for pos, c in inizi if pos < d.start()]
+            if prima and prima[-1] in classi:
+                nomi[d.group(1)] = prima[-1]
+        # classi dichiarate con una macro nostra: MACRO(Classe, "nome.api", ISTOGRAMMA) (0326)
+        for m in macro.finditer(testo):
+            if m.group(1) in classi:
+                nomi[m.group(2)] = m.group(1)
     return nomi
 
 def main():
@@ -78,6 +110,12 @@ def main():
             m = STORAGE_AREA.match(nome)
             if nome in impl or nome in RENDERER or (m and f"storage.{m.group(2)}" in impl):
                 voce["stato"] = "ok"
+            elif nome in NOTE:
+                voce["stato"], voce["nota"] = "ok", NOTE[nome]
+            elif COSTRUTTORI.match(nome):
+                voce["stato"], voce["nota"] = "ok", "costruttore nel renderer (0324)"
+            elif CHROME_SETTING.match(nome):
+                voce["stato"], voce["nota"] = "ok", "types.ChromeSetting, registrata a mano (0325)"
             else:
                 voce["stato"] = "senza-implementazione"
         else:

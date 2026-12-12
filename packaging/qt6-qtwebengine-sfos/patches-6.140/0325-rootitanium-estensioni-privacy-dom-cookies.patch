@@ -1,0 +1,3082 @@
+--- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
++++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+@@ -172,6 +172,20 @@
+     "dependencies": ["permission:declarativeContent"],
+     "contexts": ["privileged_extension"]
+   },
++  // RooTitanium (patch 0325): chrome.privacy, chrome.dom e chrome.cookies, voci copiate da
++  // chrome/common/extensions/api/_api_features.json
++  "privacy": {
++    "dependencies": ["permission:privacy"],
++    "contexts": ["privileged_extension"]
++  },
++  "dom": {
++    "channel": "stable",
++    "contexts": ["privileged_extension", "content_script"]
++  },
++  "cookies": {
++    "dependencies": ["permission:cookies"],
++    "contexts": ["privileged_extension"]
++  },
+   "webNavigation": {
+     "dependencies": ["permission:webNavigation"],
+     "contexts": ["privileged_extension"]
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+@@ -201,6 +201,49 @@
+   ]
+ }
+ 
++# RooTitanium (patch 0325): chrome.cookies di Chrome, sul negozio dei cookie del contesto
++# dell'estensione (niente profili di Chrome, schede da tab_registry, niente telemetria)
++source_set("cookies") {
++  sources = [
++    "cookies/cookies_api.cc",
++    "cookies/cookies_api.h",
++    "cookies/cookies_helpers.cc",
++    "cookies/cookies_helpers.h",
++  ]
++
++  deps = [
++    ":tabs",
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++    "//net",
++    "//qtwebengine/common/extensions/api",
++    "//services/network/public/mojom",
++    "//third_party/blink/public/common",
++    "//url",
++  ]
++}
++
++# RooTitanium (patch 0325): chrome.privacy ridotta (types.ChromeSetting.get/set/clear registrate
++# da PrivacyAPI); WebRTC, hyperlink auditing e Do Not Track applicati alle schede
++source_set("privacy") {
++  sources = [
++    "privacy/privacy_api.cc",
++    "privacy/privacy_api.h",
++    "privacy/rt_privacy.h",
++  ]
++
++  deps = [
++    ":tabs",
++    "//base",
++    "//content/public/browser",
++    "//extensions/browser",
++    "//extensions/common",
++    "//third_party/blink/public/common",
++  ]
++}
++
+ # RooTitanium (patch 0317): chrome.webNavigation di Chrome, adattata a tab_registry
+ source_set("web_navigation") {
+   sources = [
+@@ -251,11 +294,13 @@
+   deps = [
+     ":action",
+     ":context_menus",  # RooTitanium (patch 0317)
++    ":cookies",  # RooTitanium (patch 0325)
+     ":downloads",  # RooTitanium (patch 0320)
+     ":extension",  # RooTitanium (patch 0318)
+     ":notifications",  # RooTitanium (patch 0318)
+     ":omnibox",  # RooTitanium (patch 0323)
+     ":permissions",
++    ":privacy",  # RooTitanium (patch 0325)
+     ":resources_private",
+     ":scripting",
+     ":tabs",
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
+@@ -27,6 +27,14 @@
+   # le regole le legge RulesRegistry dai valori, non dai tipi generati.
+   sources += [ "declarative_content.json" ]
+ 
++  # RooTitanium (patch 0325): chrome.dom e chrome.privacy, anche queste come in Chrome solo
++  # schema. dom la esegue il renderer (DOMHooksDelegate); privacy è fatta di proprietà
++  # types.ChromeSetting, le cui funzioni get/set/clear sono registrate a mano (PrivacyAPI).
++  sources += [
++    "dom.json",
++    "privacy.json",
++  ]
++
+   bundle_name = "QtWebEngine"
+   root_namespace = webengine_extensions_api_root_namespace
+   schema_include_rules = "extensions/common/api:extensions::api::%(namespace)s"  # RooTitanium (0314)
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -1,6 +1,7 @@
+ webengine_extensions_api_schema_files_ = [
+   "action.json",  # RooTitanium (patch 0314)
+   "context_menus.json",  # RooTitanium (patch 0317)
++  "cookies.json",  # RooTitanium (patch 0325)
+   "downloads.idl",  # RooTitanium (patch 0320)
+   "extension.json",  # RooTitanium (patch 0318)
+   "notifications.idl",  # RooTitanium (patch 0318)
+--- a/src/core/browser_main_parts_qt.cpp
++++ b/src/core/browser_main_parts_qt.cpp
+@@ -43,6 +43,8 @@
+ #include "extensions/browser/api/web_request/web_request_api.h"
+ #include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
+ #include "qtwebengine/browser/extensions/api/downloads/downloads_api.h"  // RooTitanium (0320)
++#include "qtwebengine/browser/extensions/api/cookies/cookies_api.h"  // RooTitanium (0325)
++#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
+ #include "extensions/common/constants.h"
+ #include "extensions/common/extensions_client.h"
+ #include "extensions/extensions_browser_client_qt.h"
+@@ -266,6 +268,10 @@
+     // (declarative_api.cc) chiedono RulesRegistryService::Get() senza controllare: la
+     // factory va registrata qui come le altre, prima che nasca un profilo.
+     extensions::RulesRegistryService::GetFactoryInstance();
++    // RooTitanium (0325): chrome.cookies (onChanged) e chrome.privacy (registra
++    // types.ChromeSetting.get/set/clear e applica alle schede i valori delle estensioni).
++    extensions::CookiesAPI::GetFactoryInstance();
++    extensions::PrivacyAPI::GetFactoryInstance();
+     storage_monitor::StorageMonitor::Create();
+ 
+ #if BUILDFLAG(ENABLE_PLUGINS)
+--- a/src/core/extensions/extensions_browser_client_qt.cpp
++++ b/src/core/extensions/extensions_browser_client_qt.cpp
+@@ -50,6 +50,7 @@
+ #include "component_extension_resource_manager_qt.h"
+ #include "extension_system_factory_qt.h"
+ #include "extension_web_contents_observer_qt.h"
++#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
+ #include "extensions_api_client_qt.h"
+ #include "extensions_browser_client_qt.h"
+@@ -280,6 +281,10 @@
+         // Generated APIs from QtWebEngine.
+         api::QtWebEngineGeneratedFunctionRegistry::RegisterAll(registry);
+         registry->RegisterFunction<RtCommandsGetAllFunction>();  // RooTitanium (0321)
++        // RooTitanium (0325): chrome.privacy, le proprietà types.ChromeSetting
++        registry->RegisterFunction<PrivacyGetSettingFunction>();
++        registry->RegisterFunction<PrivacySetSettingFunction>();
++        registry->RegisterFunction<PrivacyClearSettingFunction>();
+     }
+ };
+ 
+--- a/src/core/profile_qt.cpp
++++ b/src/core/profile_qt.cpp
+@@ -46,6 +46,8 @@
+ #include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
+ #include "qtwebengine/browser/extensions/api/downloads/downloads_api.h"  // RooTitanium (0320)
+ #include "qtwebengine/browser/extensions/api/context_menus/context_menus_api.h"  // RooTitanium (0317)
++#include "qtwebengine/browser/extensions/api/cookies/cookies_api.h"  // RooTitanium (0325)
++#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
+ #include "extensions/browser/api/web_request/extension_web_request_event_router.h"
+ 
+ // RooTitanium (patch 0313): ExtensionPrefs::prefs_ e' privato e non ha un setter; per non
+@@ -100,6 +102,11 @@
+     extensions::WebNavigationAPI::GetFactoryInstance()->Get(this);
+     // RooTitanium (0320): downloads.onCreated/onChanged/onErased
+     extensions::DownloadsAPI::GetFactoryInstance()->Get(this);
++    // RooTitanium (0325): cookies.onChanged (il servizio osserva l'aggiunta dei listener) e
++    // chrome.privacy (deve vedere il caricamento delle estensioni per riapplicare alle schede i
++    // valori che avevano impostato nelle sessioni precedenti)
++    extensions::CookiesAPI::GetFactoryInstance()->Get(this);
++    extensions::PrivacyAPI::Get(this);
+     // contextMenus: voci salvate dalle estensioni nelle sessioni precedenti
+     extensions::context_menus_store::Init(this);
+ #endif
+--- a/src/core/web_contents_adapter.cpp
++++ b/src/core/web_contents_adapter.cpp
+@@ -94,6 +94,7 @@
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+ #include "extensions/extension_web_contents_observer_qt.h"
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "qtwebengine/browser/extensions/api/privacy/rt_privacy.h"  // RooTitanium (0325)
+ #endif
+ 
+ using namespace Qt::StringLiterals;
+@@ -551,6 +552,16 @@
+                         QWebEngineSettings::WebRTCPublicInterfacesOnly)
+                 ? blink::mojom::WebRtcIpHandlingPolicy::kDefaultPublicInterfaceOnly
+                 : blink::mojom::WebRtcIpHandlingPolicy::kDefault;
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0325): valori imposti con chrome.privacy (WebRTC, Do Not Track)
++    if (!commandLine->HasSwitch(switches::kForceWebRtcIPHandlingPolicy)) {
++        if (auto policy = extensions::rt_privacy::WebRtcIpHandlingPolicyOverride())
++            rendererPrefs->webrtc_ip_handling_policy = blink::ToWebRTCIPHandlingPolicy(*policy);
++    }
++#endif
++#endif
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    extensions::rt_privacy::ApplyToRendererPrefs(rendererPrefs);
+ #endif
+     rendererPrefs->can_accept_load_drops = m_adapterClient->webEngineSettings()->testAttribute(QWebEngineSettings::NavigateOnDropEnabled);
+ 
+--- a/src/core/web_engine_settings.cpp
++++ b/src/core/web_engine_settings.cpp
+@@ -13,6 +13,7 @@
+ #include "content/public/browser/render_view_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/common/content_switches.h"
++#include "extensions/buildflags/buildflags.h"
+ #include "media/base/media_switches.h"
+ #include "third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h"
+ #include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
+@@ -22,6 +23,10 @@
+ #include "ui/events/event_switches.h"
+ #include "ui/native_theme/native_theme.h"
+ 
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++#include "qtwebengine/browser/extensions/api/privacy/rt_privacy.h"  // RooTitanium (0325)
++#endif
++
+ #include <QFont>
+ #include <QTimer>
+ 
+@@ -473,6 +478,10 @@
+         prefs->text_track_window_color = style->window_color;
+         prefs->text_track_window_radius = style->window_radius;
+     }
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0325): chrome.privacy.websites.hyperlinkAuditingEnabled
++    extensions::rt_privacy::ApplyToWebPrefs(prefs);
++#endif
+ }
+ 
+ bool WebEngineSettings::applySettingsToRendererPreferences(blink::RendererPreferences *prefs)
+@@ -486,6 +495,11 @@
+                     testAttribute(QWebEngineSettings::WebRTCPublicInterfacesOnly)
+                     ? blink::kWebRTCIPHandlingDefaultPublicInterfaceOnly
+                     : blink::kWebRTCIPHandlingDefault);
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++        // RooTitanium (0325): chrome.privacy.network.webRTCIPHandlingPolicy
++        if (auto policy = extensions::rt_privacy::WebRtcIpHandlingPolicyOverride())
++            webrtc_ip_handling_policy = blink::ToWebRTCIPHandlingPolicy(*policy);
++#endif
+         if (prefs->webrtc_ip_handling_policy != webrtc_ip_handling_policy) {
+             prefs->webrtc_ip_handling_policy = webrtc_ip_handling_policy;
+             changed = true;
+@@ -497,6 +511,11 @@
+         prefs->can_accept_load_drops = canNavigateOnDrop;
+         changed = true;
+     }
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0325): chrome.privacy.websites.doNotTrackEnabled
++    if (extensions::rt_privacy::ApplyToRendererPrefs(prefs))
++        changed = true;
++#endif
+     return changed;
+ }
+ 
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_api.cc
+@@ -0,0 +1,792 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0325): da chrome/browser/extensions/api/cookies/, adattato a QtWebEngine:
++// il negozio dei cookie è quello del BrowserContext dell'estensione (id "0", o "1" se il
++// contesto è anonimo; Qt non lega un profilo anonimo a quello normale), le schede vengono
++// da tab_registry e la telemetria di Safe Browsing non c'è.
++
++// Defines common functionality used by the implementation of the Chrome
++// Extensions Cookies API implemented in
++// chrome/browser/extensions/api/cookies/cookies_api.cc. This separate interface
++// exposes pieces of the API implementation mainly for unit testing purposes.
++
++
++// Implements the Chrome Extensions Cookies API.
++
++#include "qtwebengine/browser/extensions/api/cookies/cookies_api.h"
++
++#include <memory>
++#include <utility>
++#include <vector>
++
++#include "base/feature_list.h"
++#include "base/functional/bind.h"
++#include "base/json/json_writer.h"
++#include "base/lazy_instance.h"
++#include "base/time/time.h"
++#include "qtwebengine/browser/extensions/api/cookies/cookies_helpers.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "qtwebengine/common/extensions/api/cookies.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/browser_thread.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/storage_partition.h"
++#include "content/public/browser/web_contents.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_api_frame_id_map.h"
++#include "extensions/browser/extensions_browser_client.h"
++#include "extensions/common/error_utils.h"
++#include "extensions/common/extension.h"
++#include "extensions/common/permissions/permissions_data.h"
++#include "extensions/common/stack_frame.h"
++#include "net/cookies/canonical_cookie.h"
++#include "net/cookies/cookie_constants.h"
++#include "services/network/public/mojom/network_service.mojom.h"
++#include "third_party/blink/public/common/storage_key/storage_key.h"
++
++
++using content::BrowserThread;
++
++namespace extensions {
++
++namespace {
++
++// Keys
++constexpr char kCauseKey[] = "cause";
++constexpr char kCookieKey[] = "cookie";
++constexpr char kRemovedKey[] = "removed";
++
++// Cause Constants
++constexpr char kEvictedChangeCause[] = "evicted";
++constexpr char kExpiredChangeCause[] = "expired";
++constexpr char kExpiredOverwriteChangeCause[] = "expired_overwrite";
++constexpr char kExplicitChangeCause[] = "explicit";
++constexpr char kOverwriteChangeCause[] = "overwrite";
++
++// Errors
++constexpr char kCookieSetFailedError[] =
++    "Failed to parse or set cookie named \"*\".";
++constexpr char kInvalidStoreIdError[] = "Invalid cookie store id: \"*\".";
++constexpr char kInvalidUrlError[] = "Invalid url: \"*\".";
++constexpr char kNoHostPermissionsError[] =
++    "No host permissions for cookies at url: \"*\".";
++
++bool CheckHostPermissions(const Extension* extension,
++                          const GURL& url,
++                          std::string* error) {
++  if (!extension->permissions_data()->HasHostPermission(url)) {
++    *error =
++        ErrorUtils::FormatErrorMessage(kNoHostPermissionsError, url.spec());
++    return false;
++  }
++  return true;
++}
++
++bool ParseUrl(const Extension* extension,
++              const std::string& url_string,
++              GURL* url,
++              bool check_host_permissions,
++              std::string* error) {
++  *url = GURL(url_string);
++  if (!url->is_valid()) {
++    *error = ErrorUtils::FormatErrorMessage(kInvalidUrlError, url_string);
++    return false;
++  }
++  // Check against host permissions if needed.
++  if (check_host_permissions && !CheckHostPermissions(extension, *url, error)) {
++    return false;
++  }
++  return true;
++}
++
++network::mojom::CookieManager* ParseStoreCookieManager(
++    content::BrowserContext* function_context,
++    bool include_incognito,
++    std::string* store_id,
++    std::string* error) {
++  content::BrowserContext* store_context = nullptr;
++  if (!store_id->empty()) {
++    store_context = cookies_helpers::ChooseContextFromStoreId(
++        *store_id, function_context, include_incognito);
++    if (!store_context) {
++      *error = ErrorUtils::FormatErrorMessage(kInvalidStoreIdError, *store_id);
++      return nullptr;
++    }
++  } else {
++    store_context = function_context;
++    *store_id = cookies_helpers::GetStoreIdFromContext(store_context);
++  }
++
++  return store_context->GetDefaultStoragePartition()
++      ->GetCookieManagerForBrowserProcess();
++}
++
++}  // namespace
++
++CookiesEventRouter::CookieChangeListener::CookieChangeListener(
++    CookiesEventRouter* router,
++    bool otr)
++    : router_(router), otr_(otr) {}
++CookiesEventRouter::CookieChangeListener::~CookieChangeListener() = default;
++
++void CookiesEventRouter::CookieChangeListener::OnCookieChange(
++    const net::CookieChangeInfo& change) {
++  router_->OnCookieChange(otr_, change);
++}
++
++CookiesEventRouter::CookiesEventRouter(content::BrowserContext* context)
++    : context_(context) {
++  MaybeStartListening();
++}
++
++CookiesEventRouter::~CookiesEventRouter() = default;
++
++void CookiesEventRouter::OnCookieChange(bool otr,
++                                        const net::CookieChangeInfo& change) {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  // There is no way to represent non-serializable
++  // partition keys in JS so return to prevent a crash.
++  if (change.cookie.IsPartitioned() &&
++      !change.cookie.PartitionKey()->IsSerializeable()) {
++    return;
++  }
++  base::Value::List args;
++  base::Value::Dict dict;
++  dict.Set(
++      kRemovedKey,
++      change.cause != net::CookieChangeCause::INSERTED &&
++          change.cause != net::CookieChangeCause::INSERTED_NO_CHANGE_OVERWRITE);
++
++  api::cookies::Cookie cookie = cookies_helpers::CreateCookie(
++      change.cookie, cookies_helpers::GetStoreIdFromContext(context_));
++  dict.Set(kCookieKey, cookie.ToValue());
++
++  // Map the internal cause to an external string.
++  std::string cause_dict_entry;
++  switch (change.cause) {
++    // Report an inserted cookie as an "explicit" change cause. All other causes
++    // only make sense for deletions.
++    case net::CookieChangeCause::INSERTED:
++    case net::CookieChangeCause::EXPLICIT:
++    case net::CookieChangeCause::INSERTED_NO_CHANGE_OVERWRITE:
++      cause_dict_entry = kExplicitChangeCause;
++      break;
++
++    case net::CookieChangeCause::OVERWRITE:
++      cause_dict_entry = kOverwriteChangeCause;
++      break;
++
++    case net::CookieChangeCause::EXPIRED:
++      cause_dict_entry = kExpiredChangeCause;
++      break;
++
++    case net::CookieChangeCause::EVICTED:
++      cause_dict_entry = kEvictedChangeCause;
++      break;
++
++    case net::CookieChangeCause::EXPIRED_OVERWRITE:
++      cause_dict_entry = kExpiredOverwriteChangeCause;
++      break;
++
++    case net::CookieChangeCause::UNKNOWN_DELETION:
++      NOTREACHED();
++  }
++  dict.Set(kCauseKey, cause_dict_entry);
++
++  args.Append(std::move(dict));
++
++  DispatchEvent(context_, events::COOKIES_ON_CHANGED,
++                api::cookies::OnChanged::kEventName, std::move(args),
++                cookies_helpers::GetURLFromCanonicalCookie(change.cookie));
++}
++
++void CookiesEventRouter::MaybeStartListening() {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++  DCHECK(context_);
++
++  if (!receiver_.is_bound()) {
++    BindToCookieManager(&receiver_, context_);
++  }
++}
++
++void CookiesEventRouter::BindToCookieManager(
++    mojo::Receiver<network::mojom::CookieChangeListener>* receiver,
++    content::BrowserContext* context) {
++  network::mojom::CookieManager* cookie_manager =
++      context->GetDefaultStoragePartition()
++          ->GetCookieManagerForBrowserProcess();
++  if (!cookie_manager)
++    return;
++
++  cookie_manager->AddGlobalChangeListener(receiver->BindNewPipeAndPassRemote());
++  receiver->set_disconnect_handler(
++      base::BindOnce(&CookiesEventRouter::OnConnectionError,
++                     base::Unretained(this), receiver));
++}
++
++void CookiesEventRouter::OnConnectionError(
++    mojo::Receiver<network::mojom::CookieChangeListener>* receiver) {
++  DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++
++  receiver->reset();
++  MaybeStartListening();
++}
++
++void CookiesEventRouter::DispatchEvent(content::BrowserContext* context,
++                                       events::HistogramValue histogram_value,
++                                       const std::string& event_name,
++                                       base::Value::List event_args,
++                                       const GURL& cookie_domain) {
++  EventRouter* router = context ? EventRouter::Get(context) : nullptr;
++  if (!router)
++    return;
++  auto event = std::make_unique<Event>(histogram_value, event_name,
++                                       std::move(event_args), context);
++  event->event_url = cookie_domain;
++  router->BroadcastEvent(std::move(event));
++}
++
++CookiesGetFunction::CookiesGetFunction() = default;
++CookiesGetFunction::~CookiesGetFunction() = default;
++
++ExtensionFunction::ResponseAction CookiesGetFunction::Run() {
++  parsed_args_ = api::cookies::Get::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(parsed_args_);
++
++  // Read/validate input parameters.
++  std::string error;
++  if (!ParseUrl(extension(), parsed_args_->details.url, &url_, true, &error))
++    return RespondNow(Error(std::move(error)));
++
++  std::string store_id = parsed_args_->details.store_id.value_or(std::string());
++  network::mojom::CookieManager* cookie_manager = ParseStoreCookieManager(
++      browser_context(), include_incognito_information(), &store_id, &error);
++  if (!cookie_manager)
++    return RespondNow(Error(std::move(error)));
++
++  if (parsed_args_->details.partition_key.has_value() &&
++      !parsed_args_->details.partition_key->has_cross_site_ancestor
++           .has_value() &&
++      parsed_args_->details.partition_key->top_level_site.has_value()) {
++    base::expected<bool, std::string> cross_site_ancestor =
++        cookies_helpers::CalculateHasCrossSiteAncestor(
++            parsed_args_->details.url, parsed_args_->details.partition_key);
++    if (!cross_site_ancestor.has_value()) {
++      return RespondNow(Error(std::move(cross_site_ancestor.error())));
++    }
++    parsed_args_->details.partition_key->has_cross_site_ancestor =
++        cross_site_ancestor.value();
++  }
++
++  base::expected<std::optional<net::CookiePartitionKey>, std::string>
++      partition_key = cookies_helpers::ToNetCookiePartitionKey(
++          parsed_args_->details.partition_key);
++  if (!partition_key.has_value()) {
++    return RespondNow(Error(std::move(partition_key.error())));
++  }
++
++  if (!parsed_args_->details.store_id)
++    parsed_args_->details.store_id = store_id;
++
++  DCHECK(!url_.is_empty() && url_.is_valid());
++  cookies_helpers::GetCookieListFromManager(
++      cookie_manager, url_,
++      net::CookiePartitionKeyCollection(std::move(partition_key).value()),
++      base::BindOnce(&CookiesGetFunction::GetCookieListCallback, this));
++
++
++  // Will finish asynchronously.
++  return RespondLater();
++}
++
++void CookiesGetFunction::GetCookieListCallback(
++    const net::CookieAccessResultList& cookie_list,
++    const net::CookieAccessResultList& excluded_cookies) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  for (const net::CookieWithAccessResult& cookie_with_access_result :
++       cookie_list) {
++    if (!cookies_helpers::
++            CanonicalCookiePartitionKeyMatchesApiCookiePartitionKey(
++                parsed_args_->details.partition_key,
++                cookie_with_access_result.cookie.PartitionKey())) {
++      continue;
++    }
++
++    // Return the first matching cookie. Relies on the fact that the
++    // CookieManager interface returns them in canonical order (longest path,
++    // then earliest creation time).
++    if (cookie_with_access_result.cookie.Name() == parsed_args_->details.name) {
++      api::cookies::Cookie api_cookie = cookies_helpers::CreateCookie(
++          cookie_with_access_result.cookie, *parsed_args_->details.store_id);
++      Respond(ArgumentList(api::cookies::Get::Results::Create(api_cookie)));
++      return;
++    }
++  }
++
++  // The cookie doesn't exist; return null.
++  Respond(WithArguments(base::Value()));
++}
++
++
++CookiesGetAllFunction::CookiesGetAllFunction() = default;
++
++CookiesGetAllFunction::~CookiesGetAllFunction() = default;
++
++ExtensionFunction::ResponseAction CookiesGetAllFunction::Run() {
++  parsed_args_ = api::cookies::GetAll::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(parsed_args_);
++
++  std::string error;
++  if (parsed_args_->details.url &&
++      !ParseUrl(extension(), *parsed_args_->details.url, &url_, false,
++                &error)) {
++    return RespondNow(Error(std::move(error)));
++  }
++
++  std::string store_id = parsed_args_->details.store_id.value_or(std::string());
++  network::mojom::CookieManager* cookie_manager = ParseStoreCookieManager(
++      browser_context(), include_incognito_information(), &store_id, &error);
++  if (!cookie_manager)
++    return RespondNow(Error(std::move(error)));
++
++  // make sure user input is valid
++  base::expected<std::optional<net::CookiePartitionKey>, std::string>
++      partition_key = cookies_helpers::ToNetCookiePartitionKey(
++          parsed_args_->details.partition_key);
++  if (!partition_key.has_value()) {
++    return RespondNow(Error(std::move(partition_key.error())));
++  }
++
++  if (!parsed_args_->details.store_id)
++    parsed_args_->details.store_id = store_id;
++
++  net::CookiePartitionKeyCollection cookie_partition_key_collection =
++      cookies_helpers::CookiePartitionKeyCollectionFromApiPartitionKey(
++          parsed_args_->details.partition_key);
++
++  DCHECK(url_.is_empty() || url_.is_valid());
++  if (url_.is_empty()) {
++    cookies_helpers::GetAllCookiesFromManager(
++        cookie_manager,
++        base::BindOnce(&CookiesGetAllFunction::GetAllCookiesCallback, this));
++  } else {
++    cookies_helpers::GetCookieListFromManager(
++        cookie_manager, url_, cookie_partition_key_collection,
++        base::BindOnce(&CookiesGetAllFunction::GetCookieListCallback, this));
++  }
++
++
++  return RespondLater();
++}
++
++void CookiesGetAllFunction::GetAllCookiesCallback(
++    const net::CookieList& cookie_list) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (extension()) {
++    net::CookiePartitionKeyCollection cookie_partition_key_collection =
++        cookies_helpers::CookiePartitionKeyCollectionFromApiPartitionKey(
++            parsed_args_->details.partition_key);
++    std::vector<api::cookies::Cookie> match_vector;
++    cookies_helpers::AppendMatchingCookiesFromCookieListToVector(
++        cookie_list, &parsed_args_->details, extension(), &match_vector,
++        cookie_partition_key_collection);
++
++    Respond(ArgumentList(api::cookies::GetAll::Results::Create(match_vector)));
++  } else {
++    // TODO(devlin): When can |extension()| be null for this function?
++    Respond(NoArguments());
++  }
++}
++
++void CookiesGetAllFunction::GetCookieListCallback(
++    const net::CookieAccessResultList& cookie_list,
++    const net::CookieAccessResultList& excluded_cookies) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  if (extension()) {
++    std::vector<api::cookies::Cookie> match_vector;
++    cookies_helpers::AppendMatchingCookiesFromCookieAccessResultListToVector(
++        cookie_list, &parsed_args_->details, extension(), &match_vector);
++
++    Respond(ArgumentList(api::cookies::GetAll::Results::Create(match_vector)));
++  } else {
++    // TODO(devlin): When can |extension()| be null for this function?
++    Respond(NoArguments());
++  }
++}
++
++
++CookiesSetFunction::CookiesSetFunction()
++    : state_(NO_RESPONSE), success_(false) {}
++
++CookiesSetFunction::~CookiesSetFunction() = default;
++
++ExtensionFunction::ResponseAction CookiesSetFunction::Run() {
++  parsed_args_ = api::cookies::Set::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(parsed_args_);
++
++  // Read/validate input parameters.
++  std::string error;
++  if (!ParseUrl(extension(), parsed_args_->details.url, &url_, true, &error))
++    return RespondNow(Error(std::move(error)));
++
++  std::string store_id = parsed_args_->details.store_id.value_or(std::string());
++  network::mojom::CookieManager* cookie_manager = ParseStoreCookieManager(
++      browser_context(), include_incognito_information(), &store_id, &error);
++  if (!cookie_manager)
++    return RespondNow(Error(std::move(error)));
++
++  // cookies.set api allows for an partitionKey with a `top_level_site` present
++  // but no value for `has_cross_site_ancestor`. If that is the case, the
++  // browser will calculate the value for `has_cross_site_ancestor`.
++  std::optional<extensions::api::cookies::CookiePartitionKey> api_partition_key;
++  if (parsed_args_->details.partition_key.has_value()) {
++    api_partition_key = parsed_args_->details.partition_key->Clone();
++    if (!api_partition_key->has_cross_site_ancestor.has_value() &&
++        api_partition_key->top_level_site.has_value()) {
++      base::expected<bool, std::string> cross_site_ancestor =
++          cookies_helpers::CalculateHasCrossSiteAncestor(
++              parsed_args_->details.url, api_partition_key);
++      if (!cross_site_ancestor.has_value()) {
++        return RespondNow(Error(std::move(cross_site_ancestor.error())));
++      }
++      api_partition_key->has_cross_site_ancestor = cross_site_ancestor.value();
++    }
++  }
++
++  if (!cookies_helpers::ValidateCrossSiteAncestor(parsed_args_->details.url,
++                                                  api_partition_key, &error)) {
++    return RespondNow(Error(std::move(error)));
++  }
++
++  base::expected<std::optional<net::CookiePartitionKey>, std::string>
++      net_partition_key =
++          cookies_helpers::ToNetCookiePartitionKey(api_partition_key);
++  if (!net_partition_key.has_value()) {
++    return RespondNow(Error(std::move(net_partition_key.error())));
++  }
++
++  if (!parsed_args_->details.store_id)
++    parsed_args_->details.store_id = store_id;
++
++  base::Time expiration_time;
++  if (parsed_args_->details.expiration_date) {
++    // Time::FromSecondsSinceUnixEpoch converts double time 0 to empty Time
++    // object. So we need to do special handling here.
++    expiration_time = (*parsed_args_->details.expiration_date == 0)
++                          ? base::Time::UnixEpoch()
++                          : base::Time::FromSecondsSinceUnixEpoch(
++                                *parsed_args_->details.expiration_date);
++  }
++
++  net::CookieSameSite same_site = net::CookieSameSite::UNSPECIFIED;
++  switch (parsed_args_->details.same_site) {
++    case api::cookies::SameSiteStatus::kNoRestriction:
++      same_site = net::CookieSameSite::NO_RESTRICTION;
++      break;
++    case api::cookies::SameSiteStatus::kLax:
++      same_site = net::CookieSameSite::LAX_MODE;
++      break;
++    case api::cookies::SameSiteStatus::kStrict:
++      same_site = net::CookieSameSite::STRICT_MODE;
++      break;
++    // This is the case if the optional sameSite property is given as
++    // "unspecified":
++    case api::cookies::SameSiteStatus::kUnspecified:
++    // This is the case if the optional sameSite property is left out:
++    case api::cookies::SameSiteStatus::kNone:
++      same_site = net::CookieSameSite::UNSPECIFIED;
++      break;
++  }
++
++  std::unique_ptr<net::CanonicalCookie> cc(
++      net::CanonicalCookie::CreateSanitizedCookie(
++          url_,                                                  //
++          parsed_args_->details.name.value_or(std::string()),    //
++          parsed_args_->details.value.value_or(std::string()),   //
++          parsed_args_->details.domain.value_or(std::string()),  //
++          parsed_args_->details.path.value_or(std::string()),    //
++          /*creation_time=*/base::Time(),                        //
++          expiration_time,                                       //
++          /*last_access_time=*/base::Time(),                     //
++          parsed_args_->details.secure.value_or(false),          //
++          parsed_args_->details.http_only.value_or(false),       //
++          same_site,                                             //
++          net::COOKIE_PRIORITY_DEFAULT,                          //
++          net_partition_key.value(),                             //
++          /*status=*/nullptr));
++  if (!cc) {
++    // Return error through callbacks so that the proper error message
++    // is generated.
++    success_ = false;
++    state_ = SET_COMPLETED;
++    GetCookieListCallback(net::CookieAccessResultList(),
++                          net::CookieAccessResultList());
++    return AlreadyResponded();
++  }
++
++  // Dispatch the setter, immediately followed by the getter.  This
++  // plus FIFO ordering on the cookie_manager_ pipe means that no
++  // other extension function will affect the get result.
++  net::CookieOptions options;
++  options.set_include_httponly();
++  options.set_same_site_cookie_context(
++      net::CookieOptions::SameSiteCookieContext::MakeInclusive());
++  DCHECK(!url_.is_empty() && url_.is_valid());
++  cookie_manager->SetCanonicalCookie(
++      *cc, url_, options,
++      base::BindOnce(&CookiesSetFunction::SetCanonicalCookieCallback, this));
++  cookies_helpers::GetCookieListFromManager(
++      cookie_manager, url_,
++      net::CookiePartitionKeyCollection(std::move(net_partition_key).value()),
++      base::BindOnce(&CookiesSetFunction::GetCookieListCallback, this));
++
++  // Will finish asynchronously.
++  return RespondLater();
++}
++
++void CookiesSetFunction::SetCanonicalCookieCallback(
++    net::CookieAccessResult set_cookie_result) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  DCHECK_EQ(NO_RESPONSE, state_);
++  state_ = SET_COMPLETED;
++  success_ = set_cookie_result.status.IsInclude();
++}
++
++void CookiesSetFunction::GetCookieListCallback(
++    const net::CookieAccessResultList& cookie_list,
++    const net::CookieAccessResultList& excluded_cookies) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++  DCHECK_EQ(SET_COMPLETED, state_);
++  state_ = GET_COMPLETED;
++
++  if (!success_) {
++    std::string name = parsed_args_->details.name.value_or(std::string());
++    Respond(Error(ErrorUtils::FormatErrorMessage(kCookieSetFailedError, name)));
++    return;
++  }
++
++  std::optional<ResponseValue> value;
++  for (const net::CookieWithAccessResult& cookie_with_access_result :
++       cookie_list) {
++    // Return the first matching cookie. Relies on the fact that the
++    // CookieMonster returns them in canonical order (longest path, then
++    // earliest creation time).
++
++    if (!extensions::cookies_helpers::
++            CanonicalCookiePartitionKeyMatchesApiCookiePartitionKey(
++                parsed_args_->details.partition_key,
++                cookie_with_access_result.cookie.PartitionKey())) {
++      continue;
++    }
++
++    std::string name = parsed_args_->details.name.value_or(std::string());
++
++    if (cookie_with_access_result.cookie.Name() == name) {
++      api::cookies::Cookie api_cookie = cookies_helpers::CreateCookie(
++          cookie_with_access_result.cookie, *parsed_args_->details.store_id);
++      value.emplace(
++          ArgumentList(api::cookies::Set::Results::Create(api_cookie)));
++      break;
++    }
++  }
++
++  Respond(value ? std::move(*value) : NoArguments());
++}
++
++CookiesRemoveFunction::CookiesRemoveFunction() = default;
++
++CookiesRemoveFunction::~CookiesRemoveFunction() = default;
++
++ExtensionFunction::ResponseAction CookiesRemoveFunction::Run() {
++  parsed_args_ = api::cookies::Remove::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(parsed_args_);
++
++  // Read/validate input parameters.
++  std::string error;
++  if (!ParseUrl(extension(), parsed_args_->details.url, &url_, true, &error))
++    return RespondNow(Error(std::move(error)));
++
++  std::string store_id = parsed_args_->details.store_id.value_or(std::string());
++  network::mojom::CookieManager* cookie_manager = ParseStoreCookieManager(
++      browser_context(), include_incognito_information(), &store_id, &error);
++  if (!cookie_manager)
++    return RespondNow(Error(std::move(error)));
++
++  base::expected<std::optional<net::CookiePartitionKey>, std::string>
++      partition_key = cookies_helpers::ToNetCookiePartitionKey(
++          parsed_args_->details.partition_key);
++  if (!partition_key.has_value()) {
++    return RespondNow(Error(std::move(partition_key.error())));
++  }
++
++  if (!parsed_args_->details.store_id)
++    parsed_args_->details.store_id = store_id;
++
++  network::mojom::CookieDeletionFilterPtr filter(
++      network::mojom::CookieDeletionFilter::New());
++
++  filter->cookie_partition_key_collection =
++      net::CookiePartitionKeyCollection(std::move(partition_key).value());
++  filter->url = url_;
++  filter->cookie_name = parsed_args_->details.name;
++  cookie_manager->DeleteCookies(
++      std::move(filter),
++      base::BindOnce(&CookiesRemoveFunction::RemoveCookieCallback, this));
++
++  // Will return asynchronously.
++  return RespondLater();
++}
++
++void CookiesRemoveFunction::RemoveCookieCallback(uint32_t /* num_deleted */) {
++  DCHECK_CURRENTLY_ON(BrowserThread::UI);
++
++  // Build the callback result
++  api::cookies::Remove::Results::Details details;
++  details.name = parsed_args_->details.name;
++  details.url = url_.spec();
++  details.store_id = *parsed_args_->details.store_id;
++  if (parsed_args_->details.partition_key) {
++    details.partition_key = parsed_args_->details.partition_key->Clone();
++  }
++
++  Respond(ArgumentList(api::cookies::Remove::Results::Create(details)));
++}
++
++CookiesGetPartitionKeyFunction::CookiesGetPartitionKeyFunction() = default;
++
++CookiesGetPartitionKeyFunction::~CookiesGetPartitionKeyFunction() = default;
++
++ExtensionFunction::ResponseAction CookiesGetPartitionKeyFunction::Run() {
++  parsed_args_ = api::cookies::GetPartitionKey::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(parsed_args_);
++
++  content::RenderFrameHost* render_frame_host = nullptr;
++  content::WebContents* web_contents = nullptr;
++  std::optional<int> frame_id = parsed_args_->details.frame_id;
++  std::optional<ExtensionApiFrameIdMap::DocumentId> document_id;
++  std::optional<int> tab_id = parsed_args_->details.tab_id;
++
++  if (parsed_args_->details.document_id.has_value()) {
++    document_id = ExtensionApiFrameIdMap::DocumentIdFromString(
++        *parsed_args_->details.document_id);
++    render_frame_host =
++        ExtensionApiFrameIdMap::Get()->GetRenderFrameHostByDocumentId(
++            document_id.value());
++    web_contents = content::WebContents::FromRenderFrameHost(render_frame_host);
++  } else if (tab_id.has_value()) {
++    if (!frame_id.has_value()) {
++      // Default to main frame if no frame is provided.
++      frame_id = 0;
++    }
++
++    web_contents = tab_registry::GetWebContents(tab_id.value());
++    if (!web_contents ||
++        web_contents->GetBrowserContext() != browser_context()) {
++      return RespondNow(Error("Invalid `tabId`."));
++    }
++    render_frame_host = ExtensionApiFrameIdMap::GetRenderFrameHostById(
++        web_contents, frame_id.value());
++  } else if (frame_id.has_value()) {
++    if (frame_id.value() == 0) {
++      return RespondNow(
++          Error("`frameId` may not be 0 if no `tabId` is present."));
++    }
++
++    render_frame_host =
++        ExtensionApiFrameIdMap::Get()->GetRenderFrameHostByFrameId(
++            frame_id.value());
++  } else {
++    return RespondNow(
++        Error("Either `documentId` or `tabId` must be specified."));
++  }
++
++  if (!render_frame_host) {
++    return RespondNow(document_id.has_value() ? Error("Invalid `documentId`.")
++                                              : Error("Invalid `frameId`."));
++  }
++
++  // If both document_id and tab_id are provided, make sure they match.
++  if (document_id.has_value() && tab_id.has_value()) {
++    if (tab_registry::GetTabId(web_contents) != tab_id.value() ||
++        ExtensionApiFrameIdMap::GetFrameId(render_frame_host) !=
++            frame_id.value()) {
++      return RespondNow(
++          Error("Provided `tabId` and `frameId` do not match the frame."));
++    }
++  }
++
++  base::expected<net::CookiePartitionKey::SerializedCookiePartitionKey,
++                 std::string>
++      serialized_key = net::CookiePartitionKey::Serialize(
++          render_frame_host->GetStorageKey().ToCookiePartitionKey());
++  if (!serialized_key.has_value()) {
++    return RespondNow(Error("PartitionKey requested is not serializable."));
++  }
++
++  std::string error;
++  if (!CheckHostPermissions(extension(), GURL(serialized_key->TopLevelSite()),
++                            &error) ||
++      !CheckHostPermissions(extension(),
++                            render_frame_host->GetLastCommittedURL(), &error)) {
++    return RespondNow(Error(error));
++  }
++
++  api::cookies::CookiePartitionKey partition_key;
++  partition_key.has_cross_site_ancestor =
++      serialized_key->has_cross_site_ancestor();
++  partition_key.top_level_site = serialized_key->TopLevelSite();
++
++  api::cookies::GetPartitionKey::Results::Details details =
++      api::cookies::GetPartitionKey::Results::Details();
++  details.partition_key = partition_key.Clone();
++  return RespondNow(WithArguments(details.ToValue()));
++}
++
++ExtensionFunction::ResponseAction CookiesGetAllCookieStoresFunction::Run() {
++  // Qt: un solo negozio, quello del contesto dell'estensione, con le sue schede.
++  content::BrowserContext* context = browser_context();
++  base::Value::List tab_ids;
++  for (content::WebContents* web_contents : tab_registry::GetAllTabs()) {
++    if (web_contents->GetBrowserContext() == context)
++      tab_ids.Append(tab_registry::GetTabId(web_contents));
++  }
++  // Come Chrome: solo i negozi con almeno una scheda aperta.
++  std::vector<api::cookies::CookieStore> cookie_stores;
++  if (!tab_ids.empty()) {
++    cookie_stores.push_back(
++        cookies_helpers::CreateCookieStore(context, std::move(tab_ids)));
++  }
++  return RespondNow(ArgumentList(
++      api::cookies::GetAllCookieStores::Results::Create(cookie_stores)));
++}
++
++CookiesAPI::CookiesAPI(content::BrowserContext* context)
++    : browser_context_(context) {
++  EventRouter::Get(browser_context_)
++      ->RegisterObserver(this, api::cookies::OnChanged::kEventName);
++}
++
++CookiesAPI::~CookiesAPI() = default;
++
++void CookiesAPI::Shutdown() {
++  EventRouter::Get(browser_context_)->UnregisterObserver(this);
++}
++
++static base::LazyInstance<BrowserContextKeyedAPIFactory<CookiesAPI>>::
++    DestructorAtExit g_cookies_api_factory = LAZY_INSTANCE_INITIALIZER;
++
++// static
++BrowserContextKeyedAPIFactory<CookiesAPI>* CookiesAPI::GetFactoryInstance() {
++  return g_cookies_api_factory.Pointer();
++}
++
++void CookiesAPI::OnListenerAdded(const EventListenerInfo& details) {
++  DCHECK(!cookies_event_router_);
++  cookies_event_router_ =
++      std::make_unique<CookiesEventRouter>(browser_context_);
++  EventRouter::Get(browser_context_)->UnregisterObserver(this);
++}
++
++}  // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_api.h
+@@ -0,0 +1,268 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0325): da chrome/browser/extensions/api/cookies/, adattato a QtWebEngine:
++// il negozio dei cookie è quello del BrowserContext dell'estensione (id "0", o "1" se il
++// contesto è anonimo; Qt non lega un profilo anonimo a quello normale), le schede vengono
++// da tab_registry e la telemetria di Safe Browsing non c'è.
++
++// Defines common functionality used by the implementation of the Chrome
++// Extensions Cookies API implemented in
++// chrome/browser/extensions/api/cookies/cookies_api.cc. This separate interface
++// exposes pieces of the API implementation mainly for unit testing purposes.
++
++
++// Defines the Chrome Extensions Cookies API functions for accessing internet
++// cookies, as specified in the extension API JSON.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_COOKIES_COOKIES_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_COOKIES_COOKIES_API_H_
++
++#include <memory>
++#include <optional>
++#include <string>
++
++#include "base/memory/raw_ptr.h"
++#include "base/values.h"
++#include "qtwebengine/common/extensions/api/cookies.h"
++#include "extensions/browser/browser_context_keyed_api_factory.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_function.h"
++#include "mojo/public/cpp/bindings/receiver.h"
++#include "mojo/public/cpp/bindings/remote.h"
++#include "net/cookies/canonical_cookie.h"
++#include "net/cookies/cookie_access_result.h"
++#include "net/cookies/cookie_change_dispatcher.h"
++#include "services/network/public/mojom/cookie_manager.mojom.h"
++#include "url/gurl.h"
++
++
++namespace extensions {
++
++// Observes CookieManager Mojo messages and routes them as events to the
++// extension system.
++class CookiesEventRouter {
++ public:
++  explicit CookiesEventRouter(content::BrowserContext* context);
++
++  CookiesEventRouter(const CookiesEventRouter&) = delete;
++  CookiesEventRouter& operator=(const CookiesEventRouter&) = delete;
++
++  ~CookiesEventRouter();
++
++
++ private:
++  // This helper class connects to the CookieMonster over Mojo, and relays Mojo
++  // messages to the owning CookiesEventRouter. This rather clumsy arrangement
++  // is necessary to differentiate which CookieMonster the Mojo message comes
++  // from (that associated with the incognito profile vs the original profile),
++  // since it's not possible to tell the source from inside OnCookieChange().
++  class CookieChangeListener : public network::mojom::CookieChangeListener {
++   public:
++    CookieChangeListener(CookiesEventRouter* router, bool otr);
++
++    CookieChangeListener(const CookieChangeListener&) = delete;
++    CookieChangeListener& operator=(const CookieChangeListener&) = delete;
++
++    ~CookieChangeListener() override;
++
++    // network::mojom::CookieChangeListener:
++    void OnCookieChange(const net::CookieChangeInfo& change) override;
++
++   private:
++    raw_ptr<CookiesEventRouter> router_;
++    bool otr_;
++  };
++
++  void MaybeStartListening();
++  void BindToCookieManager(
++      mojo::Receiver<network::mojom::CookieChangeListener>* receiver,
++      content::BrowserContext* context);
++  void OnConnectionError(
++      mojo::Receiver<network::mojom::CookieChangeListener>* receiver);
++  void OnCookieChange(bool otr, const net::CookieChangeInfo& change);
++
++  // This method dispatches events to the extension message service.
++  void DispatchEvent(content::BrowserContext* context,
++                     events::HistogramValue histogram_value,
++                     const std::string& event_name,
++                     base::Value::List event_args,
++                     const GURL& cookie_domain);
++
++  raw_ptr<content::BrowserContext> context_;
++
++
++
++  // To listen to cookie changes in both the original and the off the record
++  // profiles, we need a pair of bindings, as well as a pair of
++  // CookieChangeListener instances.
++  CookieChangeListener listener_{this, false};
++  mojo::Receiver<network::mojom::CookieChangeListener> receiver_{&listener_};
++
++};
++
++// Implements the cookies.get() extension function.
++class CookiesGetFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("cookies.get", COOKIES_GET)
++
++  CookiesGetFunction();
++
++ protected:
++  ~CookiesGetFunction() override;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  void GetCookieListCallback(
++      const net::CookieAccessResultList& cookie_list,
++      const net::CookieAccessResultList& excluded_cookies);
++
++  // Notify the extension telemetry service when API is called.
++
++  GURL url_;
++  mojo::Remote<network::mojom::CookieManager> store_browser_cookie_manager_;
++  std::optional<api::cookies::Get::Params> parsed_args_;
++};
++
++// Implements the cookies.getAll() extension function.
++class CookiesGetAllFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("cookies.getAll", COOKIES_GETALL)
++
++  CookiesGetAllFunction();
++
++ protected:
++  ~CookiesGetAllFunction() override;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  // For the two different callback signatures for getting cookies for a URL vs
++  // getting all cookies. They do the same thing.
++  void GetAllCookiesCallback(const net::CookieList& cookie_list);
++  void GetCookieListCallback(
++      const net::CookieAccessResultList& cookie_list,
++      const net::CookieAccessResultList& excluded_cookies);
++
++  // Notify the extension telemetry service when API is called.
++
++  GURL url_;
++  mojo::Remote<network::mojom::CookieManager> store_browser_cookie_manager_;
++  std::optional<api::cookies::GetAll::Params> parsed_args_;
++};
++
++// Implements the cookies.set() extension function.
++class CookiesSetFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("cookies.set", COOKIES_SET)
++
++  CookiesSetFunction();
++
++ protected:
++  ~CookiesSetFunction() override;
++  ResponseAction Run() override;
++
++ private:
++  void SetCanonicalCookieCallback(net::CookieAccessResult set_cookie_result);
++  void GetCookieListCallback(
++      const net::CookieAccessResultList& cookie_list,
++      const net::CookieAccessResultList& excluded_cookies);
++
++  enum { NO_RESPONSE, SET_COMPLETED, GET_COMPLETED } state_;
++  GURL url_;
++  bool success_;
++  mojo::Remote<network::mojom::CookieManager> store_browser_cookie_manager_;
++  std::optional<api::cookies::Set::Params> parsed_args_;
++};
++
++// Implements the cookies.remove() extension function.
++class CookiesRemoveFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("cookies.remove", COOKIES_REMOVE)
++
++  CookiesRemoveFunction();
++
++ protected:
++  ~CookiesRemoveFunction() override;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  void RemoveCookieCallback(uint32_t /* num_deleted */);
++
++  GURL url_;
++  mojo::Remote<network::mojom::CookieManager> store_browser_cookie_manager_;
++  std::optional<api::cookies::Remove::Params> parsed_args_;
++};
++
++// Implements the cookies.getPartitionKey() extension function.
++class CookiesGetPartitionKeyFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("cookies.getPartitionKey", COOKIES_GETPARTITIONKEY)
++
++  CookiesGetPartitionKeyFunction();
++
++ protected:
++  ~CookiesGetPartitionKeyFunction() override;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++
++ private:
++  std::optional<api::cookies::GetPartitionKey::Params> parsed_args_;
++};
++
++// Implements the cookies.getAllCookieStores() extension function.
++class CookiesGetAllCookieStoresFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("cookies.getAllCookieStores",
++                             COOKIES_GETALLCOOKIESTORES)
++
++ protected:
++  ~CookiesGetAllCookieStoresFunction() override = default;
++
++  // ExtensionFunction:
++  ResponseAction Run() override;
++};
++
++class CookiesAPI : public BrowserContextKeyedAPI, public EventRouter::Observer {
++ public:
++  explicit CookiesAPI(content::BrowserContext* context);
++
++  CookiesAPI(const CookiesAPI&) = delete;
++  CookiesAPI& operator=(const CookiesAPI&) = delete;
++
++  ~CookiesAPI() override;
++
++  // KeyedService implementation.
++  void Shutdown() override;
++
++  // BrowserContextKeyedAPI implementation.
++  static BrowserContextKeyedAPIFactory<CookiesAPI>* GetFactoryInstance();
++
++  // EventRouter::Observer implementation.
++  void OnListenerAdded(const EventListenerInfo& details) override;
++
++ private:
++  friend class BrowserContextKeyedAPIFactory<CookiesAPI>;
++
++  raw_ptr<content::BrowserContext> browser_context_;
++
++  // BrowserContextKeyedAPI implementation.
++  static const char* service_name() {
++    return "CookiesAPI";
++  }
++  static const bool kServiceIsNULLWhileTesting = true;
++
++  // Created lazily upon OnListenerAdded.
++  std::unique_ptr<CookiesEventRouter> cookies_event_router_;
++};
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_COOKIES_COOKIES_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_helpers.cc
+@@ -0,0 +1,502 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0325): da chrome/browser/extensions/api/cookies/, adattato a QtWebEngine:
++// il negozio dei cookie è quello del BrowserContext dell'estensione (id "0", o "1" se il
++// contesto è anonimo; Qt non lega un profilo anonimo a quello normale), le schede vengono
++// da tab_registry e la telemetria di Safe Browsing non c'è.
++
++// Implements common functionality for the Chrome Extensions Cookies API.
++
++#include "qtwebengine/browser/extensions/api/cookies/cookies_helpers.h"
++
++#include <stddef.h>
++
++#include <limits>
++#include <utility>
++#include <vector>
++
++#include "base/check.h"
++#include "base/metrics/histogram_functions.h"
++#include "base/strings/string_util.h"
++#include "base/strings/utf_string_conversions.h"
++#include "base/values.h"
++#include "content/public/browser/browser_context.h"
++#include "qtwebengine/common/extensions/api/cookies.h"
++#include "content/public/browser/web_contents.h"
++#include "extensions/common/extension.h"
++#include "extensions/common/permissions/permissions_data.h"
++#include "net/cookies/canonical_cookie.h"
++#include "net/cookies/cookie_store.h"
++#include "net/cookies/cookie_util.h"
++#include "url/gurl.h"
++
++using extensions::api::cookies::Cookie;
++using extensions::api::cookies::CookieStore;
++
++namespace GetAll = extensions::api::cookies::GetAll;
++
++namespace extensions {
++
++namespace {
++
++constexpr char kIdKey[] = "id";
++constexpr char kTabIdsKey[] = "tabIds";
++
++void AppendCookieToVectorIfMatchAndHasHostPermission(
++    const net::CanonicalCookie cookie,
++    GetAll::Params::Details* details,
++    const Extension* extension,
++    std::vector<Cookie>* match_vector,
++    const net::CookiePartitionKeyCollection& cookie_partition_key_collection) {
++  // Ignore any cookie whose domain doesn't match the extension's
++  // host permissions.
++  GURL cookie_domain_url = cookies_helpers::GetURLFromCanonicalCookie(cookie);
++  if (!extension->permissions_data()->HasHostPermission(cookie_domain_url))
++    return;
++  // Filter the cookie using the match filter.
++  cookies_helpers::MatchFilter filter(details);
++  // There is an edge case where a getAll call that contains a
++  // partition key parameter but no top_level_site parameter results in a
++  // return of partitioned and non-partitioned cookies. To ensure this is
++  // handled correctly, the CookiePartitionKeyCollection value is set
++  filter.SetCookiePartitionKeyCollection(cookie_partition_key_collection);
++  if (filter.MatchesCookie(cookie)) {
++    match_vector->push_back(
++        cookies_helpers::CreateCookie(cookie, *details->store_id));
++  }
++}
++
++}  // namespace
++
++namespace cookies_helpers {
++
++static const char kOriginalProfileStoreId[] = "0";
++static const char kOffTheRecordProfileStoreId[] = "1";
++
++content::BrowserContext* ChooseContextFromStoreId(const std::string& store_id,
++                                                 content::BrowserContext* context,
++                                                 bool include_incognito) {
++  DCHECK(context);
++  // Qt: un solo negozio per contesto, quello del contesto stesso.
++  if (store_id == GetStoreIdFromContext(context))
++    return context;
++  return nullptr;
++}
++
++const char* GetStoreIdFromContext(content::BrowserContext* context) {
++  DCHECK(context);
++  return context->IsOffTheRecord() ?
++      kOffTheRecordProfileStoreId : kOriginalProfileStoreId;
++}
++
++Cookie CreateCookie(const net::CanonicalCookie& canonical_cookie,
++                    const std::string& store_id) {
++  Cookie cookie;
++  // A cookie is a raw byte sequence. By explicitly parsing it as UTF-8, we
++  // apply error correction, so the string can be safely passed to the renderer.
++  cookie.name = base::UTF16ToUTF8(base::UTF8ToUTF16(canonical_cookie.Name()));
++  cookie.value = base::UTF16ToUTF8(base::UTF8ToUTF16(canonical_cookie.Value()));
++  cookie.domain = canonical_cookie.Domain();
++  cookie.host_only =
++      net::cookie_util::DomainIsHostOnly(canonical_cookie.Domain());
++  // A non-UTF8 path is invalid, so we just replace it with an empty string.
++  cookie.path = base::IsStringUTF8(canonical_cookie.Path())
++                    ? canonical_cookie.Path()
++                    : std::string();
++  cookie.secure = canonical_cookie.SecureAttribute();
++  cookie.http_only = canonical_cookie.IsHttpOnly();
++
++  switch (canonical_cookie.SameSite()) {
++    case net::CookieSameSite::NO_RESTRICTION:
++      cookie.same_site = api::cookies::SameSiteStatus::kNoRestriction;
++      break;
++    case net::CookieSameSite::LAX_MODE:
++      cookie.same_site = api::cookies::SameSiteStatus::kLax;
++      break;
++    case net::CookieSameSite::STRICT_MODE:
++      cookie.same_site = api::cookies::SameSiteStatus::kStrict;
++      break;
++    case net::CookieSameSite::UNSPECIFIED:
++      cookie.same_site = api::cookies::SameSiteStatus::kUnspecified;
++      break;
++  }
++
++  cookie.session = !canonical_cookie.IsPersistent();
++  if (canonical_cookie.IsPersistent()) {
++    double expiration_date =
++        canonical_cookie.ExpiryDate().InSecondsFSinceUnixEpoch();
++    if (canonical_cookie.ExpiryDate().is_max() ||
++        !std::isfinite(expiration_date)) {
++      expiration_date = std::numeric_limits<double>::max();
++    }
++    cookie.expiration_date = expiration_date;
++  }
++  cookie.store_id = store_id;
++
++  if (canonical_cookie.PartitionKey()) {
++    base::expected<net::CookiePartitionKey::SerializedCookiePartitionKey,
++                   std::string>
++        serialized_partition_key =
++            net::CookiePartitionKey::Serialize(canonical_cookie.PartitionKey());
++    CHECK(serialized_partition_key.has_value());
++    cookie.partition_key = extensions::api::cookies::CookiePartitionKey();
++    cookie.partition_key->top_level_site =
++        serialized_partition_key->TopLevelSite();
++    cookie.partition_key->has_cross_site_ancestor =
++        serialized_partition_key->has_cross_site_ancestor();
++  }
++  return cookie;
++}
++
++CookieStore CreateCookieStore(content::BrowserContext* context,
++                              base::Value::List tab_ids) {
++  DCHECK(context);
++  base::Value::Dict dict;
++  dict.Set(kIdKey, GetStoreIdFromContext(context));
++  dict.Set(kTabIdsKey, std::move(tab_ids));
++
++  auto cookie_store = CookieStore::FromValue(dict);
++  CHECK(cookie_store);
++  return std::move(cookie_store).value();
++}
++
++void GetCookieListFromManager(
++    network::mojom::CookieManager* manager,
++    const GURL& url,
++    const net::CookiePartitionKeyCollection& partition_key_collection,
++    network::mojom::CookieManager::GetCookieListCallback callback) {
++  manager->GetCookieList(url, net::CookieOptions::MakeAllInclusive(),
++                         partition_key_collection, std::move(callback));
++}
++
++void GetAllCookiesFromManager(
++    network::mojom::CookieManager* manager,
++    network::mojom::CookieManager::GetAllCookiesCallback callback) {
++  manager->GetAllCookies(std::move(callback));
++}
++
++GURL GetURLFromCanonicalCookie(const net::CanonicalCookie& cookie) {
++  // This is only ever called for CanonicalCookies that have come from a
++  // CookieStore, which means they should not have an empty domain. Only file
++  // cookies are allowed to have empty domains, and those are only permitted on
++  // Android, and hopefully not for much longer (see crbug.com/582985).
++  DCHECK(!cookie.Domain().empty());
++
++  return net::cookie_util::CookieOriginToURL(cookie.Domain(),
++                                             cookie.SecureAttribute());
++}
++
++void AppendMatchingCookiesFromCookieListToVector(
++    const net::CookieList& all_cookies,
++    GetAll::Params::Details* details,
++    const Extension* extension,
++    std::vector<Cookie>* match_vector,
++    const net::CookiePartitionKeyCollection& cookie_partition_key_collection) {
++  for (const net::CanonicalCookie& cookie : all_cookies) {
++    AppendCookieToVectorIfMatchAndHasHostPermission(
++        cookie, details, extension, match_vector,
++        cookie_partition_key_collection);
++  }
++}
++
++void AppendMatchingCookiesFromCookieAccessResultListToVector(
++    const net::CookieAccessResultList& all_cookies_with_access_result,
++    GetAll::Params::Details* details,
++    const Extension* extension,
++    std::vector<Cookie>* match_vector) {
++  for (const net::CookieWithAccessResult& cookie_with_access_result :
++       all_cookies_with_access_result) {
++    const net::CanonicalCookie& cookie = cookie_with_access_result.cookie;
++    AppendCookieToVectorIfMatchAndHasHostPermission(
++        cookie, details, extension, match_vector,
++        CookiePartitionKeyCollectionFromApiPartitionKey(
++            details->partition_key));
++  }
++}
++
++base::expected<bool, std::string> CalculateHasCrossSiteAncestor(
++    const std::string& url_string,
++    std::optional<extensions::api::cookies::CookiePartitionKey>&
++        partition_key) {
++  // Can not calculate hasCrossSiteAncestor for a key that is not present or
++  // does not have a top_level_site.
++  CHECK(partition_key.has_value() ||
++        !partition_key->top_level_site.has_value());
++
++  if (partition_key->has_cross_site_ancestor.has_value()) {
++    return base::ok(partition_key->has_cross_site_ancestor.value());
++  }
++
++  // Empty top_level_site indicates an unpartitioned cookie which always has a
++  // hasCrossSiteAncestor of false.
++  if (partition_key->top_level_site.value().empty()) {
++    return base::ok(false);
++  }
++
++  GURL url = GURL(url_string);
++  if (!url.is_valid()) {
++    return base::unexpected("Invalid url_string.");
++  }
++
++  GURL top_level_site = GURL(partition_key->top_level_site.value());
++  if (!top_level_site.is_valid()) {
++    return base::unexpected(
++        "Invalid value for CookiePartitionKey.topLevelSite.");
++  }
++
++  return !net::SiteForCookies::FromUrl(url).IsFirstParty(top_level_site);
++}
++
++bool ValidateCrossSiteAncestor(
++    const std::string& url_string,
++    const std::optional<extensions::api::cookies::CookiePartitionKey>&
++        partition_key,
++    std::string* error_out) {
++  // Unpartitioned cookie has no value to validate.
++  if (!partition_key.has_value()) {
++    return true;
++  }
++
++  // A has_cross_site_ancestor value cannot be valid without a top_level_site.
++  if (!partition_key->top_level_site.has_value()) {
++    if (partition_key->has_cross_site_ancestor.has_value()) {
++      *error_out =
++          "CookiePartitionKey.topLevelSite is not present when "
++          "CookiePartitionKey.hasCrossSiteAncestor is present.";
++      return false;
++    }
++    return true;
++  }
++
++  // Empty top_level_site indicates an unpartitioned cookie which must have a
++  // value of false.
++  if (partition_key->top_level_site.value().empty()) {
++    if (partition_key->has_cross_site_ancestor.has_value() &&
++        partition_key->has_cross_site_ancestor.value()) {
++      *error_out = "CookiePartitionKey.hasCrossSiteAncestor is invalid.";
++      return false;
++    }
++    return true;
++  }
++
++  if (!partition_key->has_cross_site_ancestor.has_value()) {
++    *error_out =
++        "Can not validate an empty value for "
++        "hasCrossSiteAncestor.";
++    return false;
++  }
++
++  GURL url = GURL(url_string);
++  if (!url.is_valid()) {
++    *error_out = "Invalid url_string.";
++    return false;
++  }
++
++  GURL top_level_site = GURL(partition_key->top_level_site.value());
++  if (!top_level_site.is_valid()) {
++    *error_out = "Invalid value for CookiePartitionKey.topLevelSite.";
++    return false;
++  }
++
++  // has_cross_site_ancestor can not be false if url and top_level_site aren't
++  // first party.
++  if (!net::SiteForCookies::FromUrl(GURL(url)).IsFirstParty(top_level_site) &&
++      !partition_key->has_cross_site_ancestor.value()) {
++    *error_out =
++        "partitionKey has a first party value for hasCrossSiteAncestor "
++        "when the url and the topLevelSite are not first party.";
++    return false;
++  }
++  return true;
++}
++
++base::expected<std::optional<net::CookiePartitionKey>, std::string>
++ToNetCookiePartitionKey(
++    const std::optional<extensions::api::cookies::CookiePartitionKey>&
++        partition_key) {
++  if (!partition_key.has_value()) {
++    return std::nullopt;
++  }
++
++  if (!partition_key->top_level_site.has_value()) {
++    if (partition_key->has_cross_site_ancestor.has_value()) {
++      return base::unexpected(
++          "CookiePartitionKey.topLevelSite unexpectedly not present.");
++    }
++    return base::ok(std::nullopt);
++  }
++
++  if (partition_key->top_level_site->empty()) {
++    if (partition_key->has_cross_site_ancestor.has_value() &&
++        partition_key->has_cross_site_ancestor.value()) {
++      return base::unexpected(
++          "partitionKey with empty topLevelSite unexpectedly has a cross-site "
++          "ancestor value of true.");
++    }
++    return base::ok(std::nullopt);
++  }
++
++  base::expected<net::CookiePartitionKey, std::string> key =
++      net::CookiePartitionKey::FromUntrustedInput(
++          partition_key->top_level_site.value(),
++          partition_key->has_cross_site_ancestor.value_or(true));
++  if (!key.has_value()) {
++    return base::unexpected(key.error());
++  }
++
++  // Record 'well formatted' uma here so that we count only coercible
++  // partition keys.
++  base::UmaHistogramBoolean(
++      "Extensions.CookieAPIPartitionKeyWellFormatted",
++      net::SchemefulSite::Deserialize(partition_key->top_level_site.value())
++              .Serialize() == partition_key->top_level_site.value());
++  return key;
++}
++
++bool CookieMatchesPartitionKeyCollection(
++    const net::CookiePartitionKeyCollection& cookie_partition_key_collection,
++    const net::CanonicalCookie& cookie) {
++  if (!cookie.IsPartitioned()) {
++    return cookie_partition_key_collection.ContainsAllKeys() ||
++           cookie_partition_key_collection.IsEmpty();
++  }
++  return cookie_partition_key_collection.Contains(*cookie.PartitionKey());
++}
++
++bool CanonicalCookiePartitionKeyMatchesApiCookiePartitionKey(
++    const std::optional<extensions::api::cookies::CookiePartitionKey>&
++        api_partition_key,
++    const std::optional<net::CookiePartitionKey>& net_partition_key) {
++  if (!net_partition_key.has_value()) {
++    // Check to see if the api_partition_key is also unpartitioned.
++    return !api_partition_key.has_value() ||
++           !api_partition_key->top_level_site.has_value() ||
++           api_partition_key.value().top_level_site.value().empty();
++  }
++
++  if (api_partition_key->has_cross_site_ancestor.has_value() &&
++      net_partition_key->IsThirdParty() !=
++          api_partition_key->has_cross_site_ancestor.value()) {
++    return false;
++  }
++
++  // If both keys are present, they both must be serializable for a match.
++  if (!net_partition_key->IsSerializeable() ||
++      !api_partition_key->top_level_site.has_value()) {
++    return false;
++  }
++
++  base::expected<net::CookiePartitionKey::SerializedCookiePartitionKey,
++                 std::string>
++      net_serialized_result =
++          net::CookiePartitionKey::Serialize(net_partition_key);
++
++  if (!net_serialized_result.has_value()) {
++    return false;
++  }
++
++  return net_serialized_result->TopLevelSite() ==
++         api_partition_key->top_level_site.value();
++}
++
++net::CookiePartitionKeyCollection
++CookiePartitionKeyCollectionFromApiPartitionKey(
++    const std::optional<extensions::api::cookies::CookiePartitionKey>&
++        partition_key) {
++  if (!partition_key) {
++    return net::CookiePartitionKeyCollection();
++  }
++
++  if (!partition_key->top_level_site) {
++    return net::CookiePartitionKeyCollection::ContainsAll();
++  }
++
++  if (partition_key->top_level_site.value().empty()) {
++    return net::CookiePartitionKeyCollection();
++  }
++
++  if (!partition_key->has_cross_site_ancestor.has_value()) {
++    return net::CookiePartitionKeyCollection::MatchesSite(
++        net::SchemefulSite(GURL(partition_key->top_level_site.value())));
++  }
++
++  base::expected<net::CookiePartitionKey, std::string> net_partition_key =
++      net::CookiePartitionKey::FromUntrustedInput(
++          partition_key->top_level_site.value(),
++          partition_key->has_cross_site_ancestor.value());
++  if (!net_partition_key.has_value()) {
++    return net::CookiePartitionKeyCollection();
++  }
++
++  return net::CookiePartitionKeyCollection(
++      std::move(net_partition_key).value());
++}
++
++MatchFilter::MatchFilter(GetAll::Params::Details* details) : details_(details) {
++  DCHECK(details_);
++}
++
++bool MatchFilter::MatchesCookie(
++    const net::CanonicalCookie& cookie) {
++  if (!CookieMatchesPartitionKeyCollection(cookie_partition_key_collection_,
++                                           cookie)) {
++    return false;
++  }
++  // Confirm there's at least one parameter to check.
++  if (!details_->name && !details_->domain && !details_->path &&
++      !details_->secure && !details_->session && !details_->partition_key) {
++    return true;
++  }
++
++  if (details_->name && *details_->name != cookie.Name())
++    return false;
++
++  if (!MatchesDomain(cookie.Domain()))
++    return false;
++
++  if (details_->path && *details_->path != cookie.Path())
++    return false;
++
++  if (details_->secure && *details_->secure != cookie.SecureAttribute()) {
++    return false;
++  }
++
++  if (details_->session && *details_->session != !cookie.IsPersistent())
++    return false;
++
++  return true;
++}
++
++void MatchFilter::SetCookiePartitionKeyCollection(
++    const net::CookiePartitionKeyCollection& cookie_partition_key_collection) {
++  cookie_partition_key_collection_ = cookie_partition_key_collection;
++}
++
++bool MatchFilter::MatchesDomain(const std::string& domain) {
++  if (!details_->domain)
++    return true;
++
++  // Add a leading '.' character to the filter domain if it doesn't exist.
++  if (net::cookie_util::DomainIsHostOnly(*details_->domain))
++    details_->domain->insert(0, ".");
++
++  std::string sub_domain(domain);
++  // Strip any leading '.' character from the input cookie domain.
++  if (!net::cookie_util::DomainIsHostOnly(sub_domain))
++    sub_domain = sub_domain.substr(1);
++
++  // Now check whether the domain argument is a subdomain of the filter domain.
++  for (sub_domain.insert(0, ".");
++       sub_domain.length() >= details_->domain->length();) {
++    if (sub_domain == *details_->domain)
++      return true;
++    const size_t next_dot = sub_domain.find('.', 1);  // Skip over leading dot.
++    sub_domain.erase(0, next_dot);
++  }
++  return false;
++}
++
++}  // namespace cookies_helpers
++}  // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_helpers.h
+@@ -0,0 +1,190 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0325): da chrome/browser/extensions/api/cookies/, adattato a QtWebEngine:
++// il negozio dei cookie è quello del BrowserContext dell'estensione (id "0", o "1" se il
++// contesto è anonimo; Qt non lega un profilo anonimo a quello normale), le schede vengono
++// da tab_registry e la telemetria di Safe Browsing non c'è.
++
++// Defines common functionality used by the implementation of the Chrome
++// Extensions Cookies API implemented in
++// chrome/browser/extensions/api/cookies/cookies_api.cc. This separate interface
++// exposes pieces of the API implementation mainly for unit testing purposes.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_COOKIES_COOKIES_HELPERS_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_COOKIES_COOKIES_HELPERS_H_
++
++#include <memory>
++#include <string>
++#include <vector>
++
++#include "base/memory/raw_ptr.h"
++#include "base/types/expected.h"
++#include "base/values.h"
++#include "qtwebengine/common/extensions/api/cookies.h"
++#include "net/cookies/canonical_cookie.h"
++#include "net/cookies/cookie_monster.h"
++#include "net/cookies/cookie_options.h"
++#include "services/network/public/mojom/cookie_manager.mojom.h"
++
++namespace content {
++class BrowserContext;
++}
++
++namespace net {
++class CanonicalCookie;
++}
++
++namespace extensions {
++
++class Extension;
++
++namespace cookies_helpers {
++
++// Returns either the original profile or the incognito profile, based on the
++// given store ID.  Returns NULL if the profile doesn't exist or is not allowed
++// (e.g. if incognito mode is not enabled for the extension).
++content::BrowserContext* ChooseContextFromStoreId(const std::string& store_id,
++                                                 content::BrowserContext* context,
++                                                 bool include_incognito);
++
++// Returns the store ID for a particular user profile.
++const char* GetStoreIdFromContext(content::BrowserContext* context);
++
++// Constructs a new Cookie object representing a cookie as defined by the
++// cookies API.
++api::cookies::Cookie CreateCookie(const net::CanonicalCookie& cookie,
++                                  const std::string& store_id);
++
++// Constructs a new CookieStore object as defined by the cookies API.
++api::cookies::CookieStore CreateCookieStore(content::BrowserContext* context,
++                                            base::Value::List tab_ids);
++
++// Dispatch a request to the CookieManager for cookies associated with
++// `url` and `partition_key_collection`.
++void GetCookieListFromManager(
++    network::mojom::CookieManager* manager,
++    const GURL& url,
++    const net::CookiePartitionKeyCollection& partition_key_collection,
++    network::mojom::CookieManager::GetCookieListCallback callback);
++
++// Dispatch a request to the CookieManager for all cookies.
++void GetAllCookiesFromManager(
++    network::mojom::CookieManager* manager,
++    network::mojom::CookieManager::GetAllCookiesCallback callback);
++
++// Constructs a URL from a cookie's information for use in checking
++// a cookie against the extension's host permissions. The Secure
++// property of the cookie defines the URL scheme, and the cookie's
++// domain becomes the URL host.
++GURL GetURLFromCanonicalCookie(
++    const net::CanonicalCookie& cookie);
++
++// Looks through all cookies in the given cookie store, and appends to the
++// match vector all the cookies that both match the given URL and cookie details
++// and are allowed by extension host permissions.
++void AppendMatchingCookiesFromCookieListToVector(
++    const net::CookieList& all_cookies,
++    api::cookies::GetAll::Params::Details* details,
++    const Extension* extension,
++    std::vector<api::cookies::Cookie>* match_vector,
++    const net::CookiePartitionKeyCollection& cookie_partition_key_collection);
++
++// Same as above except takes a CookieAccessResultList (and ignores the access
++// results).
++void AppendMatchingCookiesFromCookieAccessResultListToVector(
++    const net::CookieAccessResultList& all_cookies_with_access_result,
++    api::cookies::GetAll::Params::Details* details,
++    const Extension* extension,
++    std::vector<api::cookies::Cookie>* match_vector);
++
++
++// The extensions API allows the caller to provide an incomplete
++// partitionKey that does not contain a hasCrossSiteAncestor value. If the key
++// is incomplete, this method calculates the value for the hasCrossSiteAncestor
++// otherwise the existing value for hasCrossSiteAncestor is returned.
++base::expected<bool, std::string> CalculateHasCrossSiteAncestor(
++    const std::string& url_string,
++    std::optional<extensions::api::cookies::CookiePartitionKey>& partition_key);
++
++// Checks to make sure the has_cross_site_ancestor value is valid.
++// Returns false and populates error_out string on failure.
++bool ValidateCrossSiteAncestor(
++    const std::string& url_string,
++    const std::optional<extensions::api::cookies::CookiePartitionKey>&
++        partition_key,
++    std::string* error_out);
++
++// Checks to make sure that the partition_key provided is valid and creates a
++// net::CookiePartitionKey from it.
++base::expected<std::optional<net::CookiePartitionKey>, std::string>
++ToNetCookiePartitionKey(
++    const std::optional<extensions::api::cookies::CookiePartitionKey>&
++        partition_key);
++
++// Returns empty collection if no partition_key.
++// Returns CookiePartitionKeyCollection::ContainsAll() if top_level_site has no
++// value. Returns CookiePartitionKeyCollection(partition_key) if partition_key
++// and top_level_site are both present.
++//
++// If no value for partition_key->has_cross_site_ancestor is provided, keys with
++// both values will be used to create a collection.
++net::CookiePartitionKeyCollection
++CookiePartitionKeyCollectionFromApiPartitionKey(
++    const std::optional<extensions::api::cookies::CookiePartitionKey>&
++        partition_key);
++
++// Returns true for unpartitioned cookies if the collection is empty.
++// Otherwise returns true if the collection contains the cookie's partition key.
++bool CookieMatchesPartitionKeyCollection(
++    const net::CookiePartitionKeyCollection& cookie_partition_key_collection,
++    const net::CanonicalCookie& cookie);
++
++// Returns true if the top_level_site values match or both optionals do not
++// contain a value. For match to occur both partition keys must be serializable
++// if they are present.
++bool CanonicalCookiePartitionKeyMatchesApiCookiePartitionKey(
++    const std::optional<extensions::api::cookies::CookiePartitionKey>&
++        api_partition_key,
++    const std::optional<net::CookiePartitionKey>& net_partition_key);
++
++// A class representing the cookie filter parameters passed into
++// cookies.getAll().
++// This class is essentially a convenience wrapper for the details dictionary
++// passed into the cookies.getAll() API by the user. If the dictionary contains
++// no filter parameters, the MatchFilter will always trivially
++// match all cookies.
++class MatchFilter {
++ public:
++  // Takes the details dictionary argument given by the user as input.
++  // This class does not take ownership of the lifetime of the Details
++  // object.
++  explicit MatchFilter(api::cookies::GetAll::Params::Details* details);
++
++  // Returns true if the given cookie matches the properties in the match
++  // filter.
++  bool MatchesCookie(const net::CanonicalCookie& cookie);
++
++  // Sets the value for cookie_partition_key_collection_
++  void SetCookiePartitionKeyCollection(
++      const net::CookiePartitionKeyCollection& cookie_partition_key_collection);
++
++ private:
++  // Returns true if the given cookie domain string matches the filter's
++  // domain. Any cookie domain which is equal to or is a subdomain of the
++  // filter's domain will be matched; leading '.' characters indicating
++  // host-only domains have no meaning in the match filter domain (for
++  // instance, a match filter domain of 'foo.bar.com' will be treated the same
++  // as '.foo.bar.com', and both will match cookies with domain values of
++  // 'foo.bar.com', '.foo.bar.com', and 'baz.foo.bar.com'.
++  bool MatchesDomain(const std::string& domain);
++
++  raw_ptr<api::cookies::GetAll::Params::Details> details_;
++  net::CookiePartitionKeyCollection cookie_partition_key_collection_;
++};
++
++}  // namespace cookies_helpers
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_COOKIES_COOKIES_HELPERS_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/privacy_api.cc
+@@ -0,0 +1,459 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0325): chrome.privacy ridotta (vedi privacy_api.h).
++
++#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"
++
++#include <map>
++#include <memory>
++#include <utility>
++
++#include "base/lazy_instance.h"
++#include "base/no_destructor.h"
++#include "base/time/time.h"
++#include "base/values.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/browser_thread.h"
++#include "content/public/browser/web_contents.h"
++#include "extensions/browser/event_router.h"
++#include "extensions/browser/extension_event_histogram_value.h"
++#include "extensions/browser/extension_prefs.h"
++#include "extensions/browser/extension_prefs_factory.h"
++#include "extensions/browser/extension_registry_factory.h"
++#include "extensions/browser/extensions_browser_client.h"
++#include "extensions/common/error_utils.h"
++#include "extensions/common/extension.h"
++#include "extensions/common/mojom/api_permission_id.mojom-shared.h"
++#include "extensions/common/permissions/permissions_data.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h"
++#include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
++#include "third_party/blink/public/common/web_preferences/web_preferences.h"
++
++namespace extensions {
++
++namespace {
++
++constexpr char kPrefKey[] = "rt_privacy";  // nelle preferenze dell'estensione
++constexpr char kStoredValue[] = "v";
++constexpr char kStoredTime[] = "t";
++
++constexpr char kValue[] = "value";
++constexpr char kLevelOfControl[] = "levelOfControl";
++constexpr char kIncognito[] = "incognito";
++constexpr char kIncognitoSpecific[] = "incognitoSpecific";
++constexpr char kScope[] = "scope";
++
++constexpr char kNotControllable[] = "not_controllable";
++constexpr char kControlledByOther[] = "controlled_by_other_extensions";
++constexpr char kControllableByThis[] = "controllable_by_this_extension";
++constexpr char kControlledByThis[] = "controlled_by_this_extension";
++
++constexpr char kWebRtc[] = "webRTCIPHandlingPolicy";
++constexpr char kHyperlinkAuditing[] = "hyperlinkAuditingEnabled";
++constexpr char kDoNotTrack[] = "doNotTrackEnabled";
++
++constexpr char kPermissionError[] =
++    "You do not have permission to access the preference '*'. "
++    "Be sure to declare in your manifest what permissions you need.";
++constexpr char kUnknownPrefError[] = "The preference '*' is not supported.";
++constexpr char kInvalidValueError[] = "Invalid value for the preference '*'.";
++constexpr char kIncognitoScopeError[] =
++    "Incognito-specific settings are not supported: the regular setting applies to "
++    "incognito tabs too.";
++
++enum class Kind { kWebRtc, kHyperlinkAuditing, kDoNotTrack, kFixed };
++
++struct Setting {
++    const char *key;
++    Kind kind;
++    bool fixed_value;  // solo per kFixed: il valore vero di QtWebEngine
++};
++
++// Tutte le chiavi di privacy.json (Chromium 140). Le kFixed descrivono QtWebEngine com'è:
++// niente servizio di predizione, autofill, gestore delle password, Safe Browsing, suggerimenti
++// di ricerca, servizio di ortografia o traduzione automatica, niente Privacy Sandbox; cookie di
++// terze parti e Referer li governa l'app (QWebEngineCookieStore e il suo interceptor).
++constexpr Setting kSettings[] = {
++    {"networkPredictionEnabled", Kind::kFixed, false},
++    {kWebRtc, Kind::kWebRtc, false},
++    {"alternateErrorPagesEnabled", Kind::kFixed, false},
++    {"autofillEnabled", Kind::kFixed, false},
++    {"autofillAddressEnabled", Kind::kFixed, false},
++    {"autofillCreditCardEnabled", Kind::kFixed, false},
++    {"passwordSavingEnabled", Kind::kFixed, false},
++    {"safeBrowsingEnabled", Kind::kFixed, false},
++    {"safeBrowsingExtendedReportingEnabled", Kind::kFixed, false},
++    {"searchSuggestEnabled", Kind::kFixed, false},
++    {"spellingServiceEnabled", Kind::kFixed, false},
++    {"translationServiceEnabled", Kind::kFixed, false},
++    {"thirdPartyCookiesAllowed", Kind::kFixed, true},
++    {"topicsEnabled", Kind::kFixed, false},
++    {"fledgeEnabled", Kind::kFixed, false},
++    {"adMeasurementEnabled", Kind::kFixed, false},
++    {kHyperlinkAuditing, Kind::kHyperlinkAuditing, false},
++    {"referrersEnabled", Kind::kFixed, true},
++    {kDoNotTrack, Kind::kDoNotTrack, false},
++    {"protectedContentEnabled", Kind::kFixed, true},
++    {"relatedWebsiteSetsEnabled", Kind::kFixed, false},
++};
++
++const Setting *FindSetting(const std::string &key)
++{
++    for (const Setting &s : kSettings) {
++        if (key == s.key)
++            return &s;
++    }
++    return nullptr;
++}
++
++// Valori in vigore delle impostazioni applicabili (chiave → valore e estensione che lo impone).
++// Uno per processo: RooTitanium ha un solo profilo, e le regole valgono anche per l'anonimo.
++struct Override {
++    base::Value value;
++    ExtensionId extension_id;
++};
++std::map<std::string, Override> &Overrides()
++{
++    static base::NoDestructor<std::map<std::string, Override>> overrides;
++    return *overrides;
++}
++
++const Override *FindOverride(const std::string &key)
++{
++    auto it = Overrides().find(key);
++    return it == Overrides().end() ? nullptr : &it->second;
++}
++
++bool HasPrivacyPermission(const Extension *extension)
++{
++    return extension
++        && extension->permissions_data()->HasAPIPermission(mojom::APIPermissionID::kPrivacy);
++}
++
++bool IsValidValue(const Setting &setting, const base::Value &value)
++{
++    if (setting.kind != Kind::kWebRtc)
++        return value.is_bool();
++    if (!value.is_string())
++        return false;
++    const std::string &s = value.GetString();
++    return s == blink::kWebRTCIPHandlingDefault
++        || s == blink::kWebRTCIPHandlingDefaultPublicAndPrivateInterfaces
++        || s == blink::kWebRTCIPHandlingDefaultPublicInterfaceOnly
++        || s == blink::kWebRTCIPHandlingDisableNonProxiedUdp;
++}
++
++// Valore attuale: quello imposto da un'estensione, se c'è, altrimenti quello di Qt letto da
++// una scheda (le preferenze di Qt sono le stesse per tutte le schede del profilo).
++base::Value CurrentValue(const Setting &setting)
++{
++    if (setting.kind == Kind::kFixed)
++        return base::Value(setting.fixed_value);
++    if (const Override *o = FindOverride(setting.key))
++        return o->value.Clone();
++    std::vector<content::WebContents *> tabs = tab_registry::GetAllTabs();
++    content::WebContents *tab = tabs.empty() ? nullptr : tabs.front();
++    switch (setting.kind) {
++    case Kind::kWebRtc:
++        return base::Value(tab ? blink::ToString(tab->GetMutableRendererPrefs()->webrtc_ip_handling_policy)
++                               : blink::kWebRTCIPHandlingDefault);
++    case Kind::kHyperlinkAuditing:
++        return base::Value(tab && tab->GetOrCreateWebPreferences().hyperlink_auditing_enabled);
++    case Kind::kDoNotTrack:
++        return base::Value(tab && tab->GetMutableRendererPrefs()->enable_do_not_track);
++    case Kind::kFixed:
++        break;
++    }
++    return base::Value(false);
++}
++
++const char *LevelOfControl(const Setting &setting, const ExtensionId &extension_id)
++{
++    if (setting.kind == Kind::kFixed)
++        return kNotControllable;
++    const Override *o = FindOverride(setting.key);
++    if (!o)
++        return kControllableByThis;
++    return o->extension_id == extension_id ? kControlledByThis : kControlledByOther;
++}
++
++base::Value::Dict MakeResult(const Setting &setting, const ExtensionId &extension_id,
++                             bool incognito)
++{
++    base::Value::Dict result;
++    result.Set(kValue, CurrentValue(setting));
++    result.Set(kLevelOfControl, LevelOfControl(setting, extension_id));
++    if (incognito)
++        result.Set(kIncognitoSpecific, false);
++    return result;
++}
++
++// Valori salvati dall'estensione: { chiave: { "v": valore, "t": secondi dall'epoca } }.
++void StoreValue(content::BrowserContext *context, const ExtensionId &extension_id,
++                const std::string &key, std::optional<base::Value> value)
++{
++    ExtensionPrefs *prefs = ExtensionPrefs::Get(context);
++    base::Value::Dict stored;
++    if (const base::Value::Dict *old = prefs->ReadPrefAsDict(extension_id, kPrefKey))
++        stored = old->Clone();
++    if (value) {
++        base::Value::Dict entry;
++        entry.Set(kStoredValue, std::move(*value));
++        entry.Set(kStoredTime, base::Time::Now().InSecondsFSinceUnixEpoch());
++        stored.Set(key, std::move(entry));
++    } else {
++        stored.Remove(key);
++    }
++    if (stored.empty())
++        prefs->UpdateExtensionPref(extension_id, kPrefKey, std::nullopt);
++    else
++        prefs->UpdateExtensionPref(extension_id, kPrefKey, base::Value(std::move(stored)));
++}
++
++} // namespace
++
++namespace rt_privacy {
++
++std::optional<std::string> WebRtcIpHandlingPolicyOverride()
++{
++    const Override *o = FindOverride(kWebRtc);
++    if (!o || !o->value.is_string())
++        return std::nullopt;
++    return o->value.GetString();
++}
++
++bool ApplyToRendererPrefs(blink::RendererPreferences *prefs)
++{
++    const Override *o = FindOverride(kDoNotTrack);
++    const bool dnt = o && o->value.is_bool() && o->value.GetBool();
++    if (prefs->enable_do_not_track == dnt)
++        return false;
++    prefs->enable_do_not_track = dnt;
++    return true;
++}
++
++void ApplyToWebPrefs(blink::web_pref::WebPreferences *prefs)
++{
++    const Override *o = FindOverride(kHyperlinkAuditing);
++    if (o && o->value.is_bool())
++        prefs->hyperlink_auditing_enabled = o->value.GetBool();
++}
++
++} // namespace rt_privacy
++
++// ---------------------------------------------------------------------------------------------
++
++PrivacyAPI::PrivacyAPI(content::BrowserContext *context) : context_(context)
++{
++    // Le funzioni types.ChromeSetting.* le registra ExtensionsBrowserClientQt con le altre:
++    // Qt crea questo servizio solo da ProfileQt, dopo le prime chiamate possibili.
++    registry_observation_.Observe(ExtensionRegistry::Get(context));
++    Refresh();
++}
++
++PrivacyAPI::~PrivacyAPI() = default;
++
++void PrivacyAPI::Shutdown()
++{
++    registry_observation_.Reset();
++}
++
++static base::LazyInstance<BrowserContextKeyedAPIFactory<PrivacyAPI>>::DestructorAtExit
++        g_privacy_api_factory = LAZY_INSTANCE_INITIALIZER;
++
++// static
++BrowserContextKeyedAPIFactory<PrivacyAPI> *PrivacyAPI::GetFactoryInstance()
++{
++    return g_privacy_api_factory.Pointer();
++}
++
++// static
++PrivacyAPI *PrivacyAPI::Get(content::BrowserContext *context)
++{
++    return BrowserContextKeyedAPIFactory<PrivacyAPI>::Get(context);
++}
++
++template <>
++void BrowserContextKeyedAPIFactory<PrivacyAPI>::DeclareFactoryDependencies()
++{
++    DependsOn(ExtensionPrefsFactory::GetInstance());
++    DependsOn(ExtensionRegistryFactory::GetInstance());
++}
++
++void PrivacyAPI::OnExtensionLoaded(content::BrowserContext *, const Extension *extension)
++{
++    if (HasPrivacyPermission(extension))
++        Refresh();
++}
++
++void PrivacyAPI::OnExtensionUnloaded(content::BrowserContext *, const Extension *extension,
++                                     UnloadedExtensionReason)
++{
++    // L'estensione è già fuori da enabled_extensions(): i suoi valori smettono di valere.
++    for (const auto &[key, o] : Overrides()) {
++        if (o.extension_id == extension->id()) {
++            Refresh();
++            return;
++        }
++    }
++}
++
++void PrivacyAPI::Refresh()
++{
++    DCHECK_CURRENTLY_ON(content::BrowserThread::UI);
++    if (context_->IsOffTheRecord())
++        return;  // le estensioni e i loro valori stanno nel profilo normale
++
++    ExtensionRegistry *registry = ExtensionRegistry::Get(context_);
++    ExtensionPrefs *prefs = ExtensionPrefs::Get(context_);
++
++    // Per ogni impostazione vince l'estensione accesa che l'ha impostata per ultima.
++    std::map<std::string, std::pair<double, Override>> winners;
++    for (const auto &extension : registry->enabled_extensions()) {
++        if (!HasPrivacyPermission(extension.get()))
++            continue;
++        const base::Value::Dict *stored = prefs->ReadPrefAsDict(extension->id(), kPrefKey);
++        if (!stored)
++            continue;
++        for (const auto [key, entry] : *stored) {
++            const Setting *setting = FindSetting(key);
++            if (!setting || setting->kind == Kind::kFixed || !entry.is_dict())
++                continue;
++            const base::Value *value = entry.GetDict().Find(kStoredValue);
++            const double time = entry.GetDict().FindDouble(kStoredTime).value_or(0);
++            if (!value || !IsValidValue(*setting, *value))
++                continue;
++            auto it = winners.find(key);
++            if (it == winners.end() || time >= it->second.first)
++                winners[key] = {time, Override{value->Clone(), extension->id()}};
++        }
++    }
++
++    // Cosa cambia rispetto a prima (valore o estensione che lo controlla).
++    std::vector<const Setting *> changed;
++    for (const Setting &s : kSettings) {
++        if (s.kind == Kind::kFixed)
++            continue;
++        const Override *before = FindOverride(s.key);
++        auto after = winners.find(s.key);
++        const bool had = before != nullptr, has = after != winners.end();
++        if (had != has || (had && (before->value != after->second.second.value
++                                   || before->extension_id != after->second.second.extension_id)))
++            changed.push_back(&s);
++    }
++    if (changed.empty())
++        return;
++
++    Overrides().clear();
++    for (auto &[key, w] : winners)
++        Overrides().emplace(key, std::move(w.second));
++
++    // Le schede ricalcolano le preferenze: Qt (WebEngineSettings::overrideWebPreferences)
++    // riapplica le sue e poi le nostre (rt_privacy::Apply*), anche quando un valore viene tolto.
++    for (content::WebContents *tab : tab_registry::GetAllTabs())
++        tab->OnWebPreferencesChanged();
++
++    // onChange a ogni estensione col permesso «privacy», con il suo levelOfControl.
++    EventRouter *router = EventRouter::Get(context_);
++    if (!router)
++        return;
++    for (const Setting *s : changed) {
++        const std::string event_name = std::string("types.ChromeSetting.") + s->key + ".onChange";
++        for (const auto &extension : registry->enabled_extensions()) {
++            if (!HasPrivacyPermission(extension.get())
++                || !router->ExtensionHasEventListener(extension->id(), event_name))
++                continue;
++            base::Value::List args;
++            args.Append(MakeResult(*s, extension->id(), /*incognito=*/false));
++            router->DispatchEventToExtension(
++                    extension->id(),
++                    std::make_unique<Event>(events::TYPES_CHROME_SETTING_ON_CHANGE, event_name,
++                                            std::move(args), context_.get()));
++        }
++    }
++}
++
++// ---------------------------------------------------------------------------------------------
++
++namespace {
++
++// Controlli comuni: argomenti [chiave, dettagli], permesso, chiave conosciuta.
++const Setting *ParseCommon(const base::Value::List &args, const Extension *extension,
++                           std::string *key, std::string *error)
++{
++    if (args.size() < 2 || !args[0].is_string() || !args[1].is_dict()) {
++        *error = "Invalid arguments.";
++        return nullptr;
++    }
++    *key = args[0].GetString();
++    if (!HasPrivacyPermission(extension)) {
++        *error = ErrorUtils::FormatErrorMessage(kPermissionError, *key);
++        return nullptr;
++    }
++    const Setting *setting = FindSetting(*key);
++    if (!setting)
++        *error = ErrorUtils::FormatErrorMessage(kUnknownPrefError, *key);
++    return setting;
++}
++
++bool IsIncognitoScope(const base::Value::Dict &details)
++{
++    const std::string *scope = details.FindString(kScope);
++    return scope && (*scope == "incognito_persistent" || *scope == "incognito_session_only");
++}
++
++} // namespace
++
++ExtensionFunction::ResponseAction PrivacyGetSettingFunction::Run()
++{
++    std::string key, error;
++    const Setting *setting = ParseCommon(args(), extension(), &key, &error);
++    if (!setting)
++        return RespondNow(Error(std::move(error)));
++    const bool incognito = args()[1].GetDict().FindBool(kIncognito).value_or(false);
++    return RespondNow(WithArguments(MakeResult(*setting, extension_id(), incognito)));
++}
++
++ExtensionFunction::ResponseAction PrivacySetSettingFunction::Run()
++{
++    std::string key, error;
++    const Setting *setting = ParseCommon(args(), extension(), &key, &error);
++    if (!setting)
++        return RespondNow(Error(std::move(error)));
++    const base::Value::Dict &details = args()[1].GetDict();
++    const base::Value *value = details.Find(kValue);
++    if (!value || !IsValidValue(*setting, *value))
++        return RespondNow(Error(ErrorUtils::FormatErrorMessage(kInvalidValueError, key)));
++    if (IsIncognitoScope(details))
++        return RespondNow(Error(kIncognitoScopeError));
++    // Impostazioni che QtWebEngine non ha: come Chrome con un'impostazione bloccata da una
++    // policy, la richiesta riesce ma non cambia niente (levelOfControl resta not_controllable).
++    if (setting->kind == Kind::kFixed)
++        return RespondNow(NoArguments());
++
++    StoreValue(browser_context(), extension_id(), key, value->Clone());
++    if (PrivacyAPI *api = PrivacyAPI::Get(browser_context()))
++        api->Refresh();
++    return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction PrivacyClearSettingFunction::Run()
++{
++    std::string key, error;
++    const Setting *setting = ParseCommon(args(), extension(), &key, &error);
++    if (!setting)
++        return RespondNow(Error(std::move(error)));
++    if (IsIncognitoScope(args()[1].GetDict()))
++        return RespondNow(NoArguments());  // niente valori anonimi da togliere
++    if (setting->kind != Kind::kFixed) {
++        StoreValue(browser_context(), extension_id(), key, std::nullopt);
++        if (PrivacyAPI *api = PrivacyAPI::Get(browser_context()))
++            api->Refresh();
++    }
++    return RespondNow(NoArguments());
++}
++
++} // namespace extensions
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/privacy_api.h
+@@ -0,0 +1,102 @@
++// Copyright 2012 The Chromium Authors
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: BSD-3-Clause AND (LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only)
++
++// RooTitanium (patch 0325): chrome.privacy ridotta, da chrome/browser/extensions/api/preference/.
++// Le proprietà di chrome.privacy sono oggetti types.ChromeSetting (binding nel renderer:
++// extensions/renderer/chrome_setting.cc) che chiamano types.ChromeSetting.get/set/clear con il
++// nome dell'impostazione. In Chrome dietro c'è il PrefService del browser, che QtWebEngine non
++// ha: qui le impostazioni sono di due tipi.
++//  - Applicabili (levelOfControl "controllable_by_this_extension"): network.webRTCIPHandlingPolicy,
++//    websites.hyperlinkAuditingEnabled e websites.doNotTrackEnabled. Il motore le applica a tutte
++//    le schede (RendererPreferences/WebPreferences) con le funzioni di rt_privacy.h, chiamate da
++//    src/core/web_engine_settings.cpp ogni volta che Qt ricalcola le sue preferenze.
++//  - Tutte le altre: il valore vero di QtWebEngine (niente gestore delle password, niente
++//    autofill, niente Safe Browsing...) con levelOfControl "not_controllable"; set risponde con
++//    un errore, come in Chrome per un'impostazione bloccata da una policy.
++// I valori impostati dalle estensioni sono salvati nelle loro preferenze (chiave "rt_privacy") e
++// sopravvivono al riavvio; se più estensioni controllano la stessa impostazione vince l'ultima
++// che l'ha impostata. Le regole valgono anche per le schede anonime (niente scope incognito_*).
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_PRIVACY_PRIVACY_API_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_PRIVACY_PRIVACY_API_H_
++
++#include "base/memory/raw_ptr.h"
++#include "base/scoped_observation.h"
++#include "extensions/browser/browser_context_keyed_api_factory.h"
++#include "extensions/browser/extension_function.h"
++#include "extensions/browser/extension_registry.h"
++#include "extensions/browser/extension_registry_observer.h"
++#include "qtwebengine/browser/extensions/api/privacy/rt_privacy.h"
++
++namespace content {
++class BrowserContext;
++}
++
++namespace extensions {
++
++class PrivacyAPI : public BrowserContextKeyedAPI, public ExtensionRegistryObserver {
++public:
++    explicit PrivacyAPI(content::BrowserContext *context);
++    PrivacyAPI(const PrivacyAPI &) = delete;
++    PrivacyAPI &operator=(const PrivacyAPI &) = delete;
++    ~PrivacyAPI() override;
++
++    static BrowserContextKeyedAPIFactory<PrivacyAPI> *GetFactoryInstance();
++    static PrivacyAPI *Get(content::BrowserContext *context);
++
++    // Ricalcola i valori in vigore, li applica alle schede e manda onChange per quelli cambiati.
++    void Refresh();
++
++    // ExtensionRegistryObserver
++    void OnExtensionLoaded(content::BrowserContext *browser_context,
++                           const Extension *extension) override;
++    void OnExtensionUnloaded(content::BrowserContext *browser_context,
++                             const Extension *extension, UnloadedExtensionReason reason) override;
++
++    // BrowserContextKeyedAPI
++    void Shutdown() override;
++
++private:
++    friend class BrowserContextKeyedAPIFactory<PrivacyAPI>;
++    static const char *service_name() { return "PrivacyAPI"; }
++    static const bool kServiceIsNULLWhileTesting = true;
++    static const bool kServiceRedirectedInIncognito = true;
++
++    raw_ptr<content::BrowserContext> context_;
++    base::ScopedObservation<ExtensionRegistry, ExtensionRegistryObserver> registry_observation_{this};
++};
++
++template <>
++void BrowserContextKeyedAPIFactory<PrivacyAPI>::DeclareFactoryDependencies();
++
++class PrivacyGetSettingFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("types.ChromeSetting.get", TYPES_CHROMESETTING_GET)
++
++protected:
++    ~PrivacyGetSettingFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class PrivacySetSettingFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("types.ChromeSetting.set", TYPES_CHROMESETTING_SET)
++
++protected:
++    ~PrivacySetSettingFunction() override = default;
++    ResponseAction Run() override;
++};
++
++class PrivacyClearSettingFunction : public ExtensionFunction {
++public:
++    DECLARE_EXTENSION_FUNCTION("types.ChromeSetting.clear", TYPES_CHROMESETTING_CLEAR)
++
++protected:
++    ~PrivacyClearSettingFunction() override = default;
++    ResponseAction Run() override;
++};
++
++} // namespace extensions
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_PRIVACY_PRIVACY_API_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/rt_privacy.h
+@@ -0,0 +1,37 @@
++// Copyright (C) 2026 RooTitanium
++// SPDX-License-Identifier: LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
++
++// RooTitanium (patch 0325): le impostazioni di chrome.privacy che un'estensione può imporre
++// davvero, lette dal motore Qt (src/core/web_engine_settings.cpp e web_contents_adapter.cpp)
++// quando calcola le preferenze di una scheda. Senza estensioni che le controllano le
++// preferenze restano quelle di Qt.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_PRIVACY_RT_PRIVACY_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_PRIVACY_RT_PRIVACY_H_
++
++#include <optional>
++#include <string>
++
++namespace blink {
++struct RendererPreferences;
++namespace web_pref {
++struct WebPreferences;
++}
++} // namespace blink
++
++namespace extensions::rt_privacy {
++
++// network.webRTCIPHandlingPolicy imposta da un'estensione («default»,
++// «default_public_interface_only»...), nullopt se nessuna la controlla.
++std::optional<std::string> WebRtcIpHandlingPolicyOverride();
++
++// websites.doNotTrackEnabled (RendererPreferences::enable_do_not_track: intestazione DNT e
++// navigator.doNotTrack). Qt non la tocca mai: senza estensioni resta spenta. true = cambiata.
++bool ApplyToRendererPrefs(blink::RendererPreferences *prefs);
++
++// websites.hyperlinkAuditingEnabled (<a ping>), sopra il valore di QWebEngineSettings.
++void ApplyToWebPrefs(blink::web_pref::WebPreferences *prefs);
++
++} // namespace extensions::rt_privacy
++
++#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_PRIVACY_RT_PRIVACY_H_
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/cookies.json
+@@ -0,0 +1,258 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "cookies",
++    "description": "Use the <code>chrome.cookies</code> API to query and modify cookies, and to be notified when they change.",
++    "types": [
++      {
++        "id": "SameSiteStatus",
++        "type": "string",
++        "enum": ["no_restriction", "lax", "strict", "unspecified"],
++        "description": "A cookie's 'SameSite' state (https://tools.ietf.org/html/draft-west-first-party-cookies). 'no_restriction' corresponds to a cookie set with 'SameSite=None', 'lax' to 'SameSite=Lax', and 'strict' to 'SameSite=Strict'. 'unspecified' corresponds to a cookie set without the SameSite attribute."
++      },
++      {
++        "id": "CookiePartitionKey",
++        "type": "object",
++        "description": "Represents a partitioned cookie's partition key.",
++        "properties": {
++          "topLevelSite": {"type": "string", "optional": true, "description": "The top-level site the partitioned cookie is available in."},
++          "hasCrossSiteAncestor": {"type": "boolean", "optional": true, "description": "Indicates if the cookie was set in a cross-cross site context. This prevents a top-level site embedded in a cross-site context from accessing cookies set by the top-level site in a same-site context."}
++        }
++      },
++      {
++        "id": "Cookie",
++        "type": "object",
++        "description": "Represents information about an HTTP cookie.",
++        "properties": {
++          "name": {"type": "string", "description": "The name of the cookie."},
++          "value": {"type": "string", "description": "The value of the cookie."},
++          "domain": {"type": "string", "description": "The domain of the cookie (e.g. \"www.google.com\", \"example.com\")."},
++          "hostOnly": {"type": "boolean", "description": "True if the cookie is a host-only cookie (i.e. a request's host must exactly match the domain of the cookie)."},
++          "path": {"type": "string", "description": "The path of the cookie."},
++          "secure": {"type": "boolean", "description": "True if the cookie is marked as Secure (i.e. its scope is limited to secure channels, typically HTTPS)."},
++          "httpOnly": {"type": "boolean", "description": "True if the cookie is marked as HttpOnly (i.e. the cookie is inaccessible to client-side scripts)."},
++          "sameSite": {"$ref": "SameSiteStatus", "description": "The cookie's same-site status (i.e. whether the cookie is sent with cross-site requests)."},
++          "session": {"type": "boolean", "description": "True if the cookie is a session cookie, as opposed to a persistent cookie with an expiration date."},
++          "expirationDate": {"type": "number", "optional": true, "description": "The expiration date of the cookie as the number of seconds since the UNIX epoch. Not provided for session cookies."},
++          "storeId": {"type": "string", "description": "The ID of the cookie store containing this cookie, as provided in getAllCookieStores()."},
++          "partitionKey": {"$ref": "CookiePartitionKey", "optional": true, "description": "The partition key for reading or modifying cookies with the Partitioned attribute."}
++        }
++      },
++      {
++        "id": "CookieStore",
++        "type": "object",
++        "description": "Represents a cookie store in the browser. An incognito mode window, for instance, uses a separate cookie store from a non-incognito window.",
++        "properties": {
++          "id": {"type": "string", "description": "The unique identifier for the cookie store."},
++          "tabIds": {"type": "array", "items": {"type": "integer"}, "description": "Identifiers of all the browser tabs that share this cookie store."}
++        }
++      },
++      {
++        "id": "OnChangedCause",
++        "type": "string",
++        "enum": ["evicted", "expired", "explicit", "expired_overwrite", "overwrite"],
++        "description": "The underlying reason behind the cookie's change. If a cookie was inserted, or removed via an explicit call to \"chrome.cookies.remove\", \"cause\" will be \"explicit\". If a cookie was automatically removed due to expiry, \"cause\" will be \"expired\". If a cookie was removed due to being overwritten with an already-expired expiration date, \"cause\" will be set to \"expired_overwrite\".  If a cookie was automatically removed due to garbage collection, \"cause\" will be \"evicted\".  If a cookie was automatically removed due to a \"set\" call that overwrote it, \"cause\" will be \"overwrite\". Plan your response accordingly."
++      },
++      {
++        "id": "CookieDetails",
++        "type": "object",
++        "description": "Details to identify the cookie.",
++        "properties": {
++          "url": {"type": "string", "description": "The URL with which the cookie to access is associated. This argument may be a full URL, in which case any data following the URL path (e.g. the query string) is simply ignored. If host permissions for this URL are not specified in the manifest file, the API call will fail."},
++          "name": {"type": "string", "description": "The name of the cookie to access."},
++          "storeId": {"type": "string", "optional": true, "description": "The ID of the cookie store in which to look for the cookie. By default, the current execution context's cookie store will be used."},
++          "partitionKey": {"$ref": "CookiePartitionKey", "optional": true, "description": "The partition key for reading or modifying cookies with the Partitioned attribute."}
++        }
++      },
++      {
++        "id": "FrameDetails",
++        "type": "object",
++        "description": "Details to identify the frame.",
++        "properties": {
++          "tabId": {"type": "integer", "optional": true, "description": "The unique identifier for the tab containing the frame."},
++          "frameId": {"type": "integer", "optional": true, "description": "The unique identifier for the frame within the tab."},
++          "documentId": {"type": "string", "optional":true, "description": "The unique identifier for the document. If the frameId and/or tabId are provided they will be validated to match the document found by provided document ID."}
++        }
++      }
++    ],
++    "functions": [
++      {
++        "name": "get",
++        "type": "function",
++        "description": "Retrieves information about a single cookie. If more than one cookie of the same name exists for the given URL, the one with the longest path will be returned. For cookies with the same path length, the cookie with the earliest creation time will be returned.",
++        "parameters": [
++          {
++            "name": "details",
++            "$ref": "CookieDetails"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "cookie", "$ref": "Cookie", "optional": true, "description": "Contains details about the cookie. This parameter is null if no such cookie was found."
++            }
++          ]
++        }
++      },
++      {
++        "name": "getAll",
++        "type": "function",
++        "description": "Retrieves all cookies from a single cookie store that match the given information. The cookies returned will be sorted, with those with the longest path first. If multiple cookies have the same path length, those with the earliest creation time will be first. This method only retrieves cookies for domains that the extension has host permissions to.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "description": "Information to filter the cookies being retrieved.",
++            "properties": {
++              "url": {"type": "string", "optional": true, "description": "Restricts the retrieved cookies to those that would match the given URL."},
++              "name": {"type": "string", "optional": true, "description": "Filters the cookies by name."},
++              "domain": {"type": "string", "optional": true, "description": "Restricts the retrieved cookies to those whose domains match or are subdomains of this one."},
++              "path": {"type": "string", "optional": true, "description": "Restricts the retrieved cookies to those whose path exactly matches this string."},
++              "secure": {"type": "boolean", "optional": true, "description": "Filters the cookies by their Secure property."},
++              "session": {"type": "boolean", "optional": true, "description": "Filters out session vs. persistent cookies."},
++              "storeId": {"type": "string", "optional": true, "description": "The cookie store to retrieve cookies from. If omitted, the current execution context's cookie store will be used."},
++              "partitionKey": {"$ref": "CookiePartitionKey", "optional": true, "description": "The partition key for reading or modifying cookies with the Partitioned attribute."}
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "cookies", "type": "array", "items": {"$ref": "Cookie"}, "description": "All the existing, unexpired cookies that match the given cookie info."
++            }
++          ]
++        }
++      },
++      {
++        "name": "set",
++        "type": "function",
++        "description": "Sets a cookie with the given cookie data; may overwrite equivalent cookies if they exist.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "description": "Details about the cookie being set.",
++            "properties": {
++              "url": {"type": "string", "description": "The request-URI to associate with the setting of the cookie. This value can affect the default domain and path values of the created cookie. If host permissions for this URL are not specified in the manifest file, the API call will fail."},
++              "name": {"type": "string", "optional": true, "description": "The name of the cookie. Empty by default if omitted."},
++              "value": {"type": "string", "optional": true, "description": "The value of the cookie. Empty by default if omitted."},
++              "domain": {"type": "string", "optional": true, "description": "The domain of the cookie. If omitted, the cookie becomes a host-only cookie."},
++              "path": {"type": "string", "optional": true, "description": "The path of the cookie. Defaults to the path portion of the url parameter."},
++              "secure": {"type": "boolean", "optional": true, "description": "Whether the cookie should be marked as Secure. Defaults to false."},
++              "httpOnly": {"type": "boolean", "optional": true, "description": "Whether the cookie should be marked as HttpOnly. Defaults to false."},
++              "sameSite": {"$ref": "SameSiteStatus", "optional": true, "description": "The cookie's same-site status. Defaults to \"unspecified\", i.e., if omitted, the cookie is set without specifying a SameSite attribute."},
++              "expirationDate": {"type": "number", "optional": true, "description": "The expiration date of the cookie as the number of seconds since the UNIX epoch. If omitted, the cookie becomes a session cookie."},
++              "storeId": {"type": "string", "optional": true, "description": "The ID of the cookie store in which to set the cookie. By default, the cookie is set in the current execution context's cookie store."},
++              "partitionKey": {"$ref": "CookiePartitionKey", "optional": true, "description": "The partition key for reading or modifying cookies with the Partitioned attribute."}
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "min_version": "11.0.674.0",
++          "parameters": [
++            {
++              "name": "cookie", "$ref": "Cookie", "optional": true, "description": "Contains details about the cookie that's been set.  If setting failed for any reason, this will be \"null\", and $(ref:runtime.lastError) will be set."
++            }
++          ]
++        }
++      },
++      {
++        "name": "remove",
++        "type": "function",
++        "description": "Deletes a cookie by name.",
++        "parameters": [
++          {
++            "name": "details",
++            "$ref": "CookieDetails"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "min_version": "11.0.674.0",
++          "parameters": [
++            {
++              "name": "details",
++              "type": "object",
++              "description": "Contains details about the cookie that's been removed.  If removal failed for any reason, this will be \"null\", and $(ref:runtime.lastError) will be set.",
++              "optional": true,
++              "properties": {
++                "url": {"type": "string", "description": "The URL associated with the cookie that's been removed."},
++                "name": {"type": "string", "description": "The name of the cookie that's been removed."},
++                "storeId": {"type": "string", "description": "The ID of the cookie store from which the cookie was removed."},
++                "partitionKey": {"$ref": "CookiePartitionKey", "optional": true, "description": "The partition key for reading or modifying cookies with the Partitioned attribute."}
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "getAllCookieStores",
++        "type": "function",
++        "description": "Lists all existing cookie stores.",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "cookieStores", "type": "array", "items": {"$ref": "CookieStore"}, "description": "All the existing cookie stores."
++            }
++          ]
++        }
++      },
++      {
++        "name": "getPartitionKey",
++        "type": "function",
++        "description": "The partition key for the frame indicated.",
++        "parameters": [
++          {
++          "name": "details",
++            "$ref": "FrameDetails"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "details",
++              "type": "object",
++              "description": "Contains details about the partition key that's been retrieved.",
++              "properties": {
++                "partitionKey": {
++                  "$ref": "CookiePartitionKey",
++                  "description": "The partition key for reading or modifying cookies with the Partitioned attribute."
++                }
++              }
++            }
++          ]
++        }
++      }
++    ],
++    "events": [
++      {
++        "name": "onChanged",
++        "type": "function",
++        "description": "Fired when a cookie is set or removed. As a special case, note that updating a cookie's properties is implemented as a two step process: the cookie to be updated is first removed entirely, generating a notification with \"cause\" of \"overwrite\" .  Afterwards, a new cookie is written with the updated values, generating a second notification with \"cause\" \"explicit\".",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "changeInfo",
++            "properties": {
++              "removed": {"type": "boolean", "description": "True if a cookie was removed."},
++              "cookie": {"$ref": "Cookie", "description": "Information about the cookie that was set or removed."},
++              "cause": {"min_version": "12.0.707.0", "$ref": "OnChangedCause", "description": "The underlying reason behind the cookie's change."}
++            }
++          }
++        ]
++      }
++    ]
++  }
++]
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/dom.json
+@@ -0,0 +1,31 @@
++// Copyright 2020 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "dom",
++    "description": "Use the <code>chrome.dom</code> API to access special DOM APIs for Extensions",
++    "functions": [
++      {
++        "name": "openOrClosedShadowRoot",
++        "description": "Gets the open shadow root or the closed shadow root hosted by the specified element. If the element doesn't attach the shadow root, it will return null.",
++        "type": "function",
++        "parameters": [
++          {
++            "name": "element",
++            "type": "object",
++            "isInstanceOf": "HTMLElement",
++            "additionalProperties": { "type": "any" }
++          }
++        ],
++        "returns": {
++          "name": "shadowRoot",
++          "description": "See <a href='https://developer.mozilla.org/en-US/docs/Web/API/ShadowRoot'>https://developer.mozilla.org/en-US/docs/Web/API/ShadowRoot</a>",
++          "type": "object",
++          "additionalProperties": { "type": "any" }
++        }
++      }
++    ]
++  }
++]
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/privacy.json
+@@ -0,0 +1,148 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "privacy",
++    "description": "Use the <code>chrome.privacy</code> API to control usage of the features in Chrome that can affect a user's privacy. This API relies on the <a href='types#ChromeSetting'>ChromeSetting prototype of the type API</a> for getting and setting Chrome's configuration.",
++    "types": [
++      {
++        "id": "IPHandlingPolicy",
++        "type": "string",
++        "enum": ["default", "default_public_and_private_interfaces", "default_public_interface_only", "disable_non_proxied_udp"],
++        "description": "The IP handling policy of WebRTC."
++      }
++    ],
++    "properties": {
++      "network": {
++        "type": "object",
++        "value": {},
++        "description": "Settings that influence Chrome's handling of network connections in general.",
++        "properties": {
++          "networkPredictionEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["networkPredictionEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome attempts to speed up your web browsing experience by pre-resolving DNS entries and preemptively opening TCP and SSL connections to servers. This preference only affects actions taken by Chrome's internal prediction service. It does not affect webpage-initiated prefectches or preconnects. This preference's value is a boolean, defaulting to <code>true</code>."
++          },
++          "webRTCIPHandlingPolicy": {
++            "$ref": "types.ChromeSetting",
++            "value": ["webRTCIPHandlingPolicy", {"$ref":"IPHandlingPolicy"}],
++            "description": "Allow users to specify the media performance/privacy tradeoffs which impacts how WebRTC traffic will be routed and how much local address information is exposed. This preference's value is of type IPHandlingPolicy, defaulting to <code>default</code>."
++          }
++        }
++      },
++      "services": {
++        "type": "object",
++        "value": {},
++        "description": "Settings that enable or disable features that require third-party network services provided by Google and your default search provider.",
++        "properties": {
++          "alternateErrorPagesEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["alternateErrorPagesEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome uses a web service to help resolve navigation errors. This preference's value is a boolean, defaulting to <code>true</code>."
++          },
++          "autofillEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["autofillEnabled", {"type":"boolean"}],
++            "deprecated": "Please use privacy.services.autofillAddressEnabled and privacy.services.autofillCreditCardEnabled. This remains for backward compatibility in this release and will be removed in the future.",
++            "description": "If enabled, Chrome offers to automatically fill in forms. This preference's value is a boolean, defaulting to <code>true</code>."
++          },
++          "autofillAddressEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["autofillAddressEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome offers to automatically fill in addresses and other form data. This preference's value is a boolean, defaulting to <code>true</code>."
++          },
++          "autofillCreditCardEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["autofillCreditCardEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome offers to automatically fill in credit card forms. This preference's value is a boolean, defaulting to <code>true</code>."
++          },
++          "passwordSavingEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["passwordSavingEnabled", {"type":"boolean"}],
++            "description": "If enabled, the password manager will ask if you want to save passwords. This preference's value is a boolean, defaulting to <code>true</code>."
++          },
++          "safeBrowsingEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["safeBrowsingEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome does its best to protect you from phishing and malware. This preference's value is a boolean, defaulting to <code>true</code>."
++          },
++          "safeBrowsingExtendedReportingEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["safeBrowsingExtendedReportingEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome will send additional information to Google when SafeBrowsing blocks a page, such as the content of the blocked page. This preference's value is a boolean, defaulting to <code>false</code>."
++          },
++          "searchSuggestEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["searchSuggestEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome sends the text you type into the Omnibox to your default search engine, which provides predictions of websites and searches that are likely completions of what you've typed so far. This preference's value is a boolean, defaulting to <code>true</code>."
++          },
++          "spellingServiceEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["spellingServiceEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome uses a web service to help correct spelling errors. This preference's value is a boolean, defaulting to <code>false</code>."
++          },
++          "translationServiceEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["translationServiceEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome offers to translate pages that aren't in a language you read. This preference's value is a boolean, defaulting to <code>true</code>."
++          }
++        }
++      },
++      "websites": {
++        "type": "object",
++        "value": {},
++        "description": "Settings that determine what information Chrome makes available to websites.",
++        "properties": {
++          "thirdPartyCookiesAllowed": {
++            "$ref": "types.ChromeSetting",
++            "value": ["thirdPartyCookiesAllowed", {"type": "boolean"}],
++            "description": "If disabled, Chrome blocks third-party sites from setting cookies. The value of this preference is of type boolean, and the default value is <code>true</code>. Extensions may not enable this API in Incognito mode, where third-party cookies are blocked and can only be allowed at the site level. If you try setting this API to true in Incognito, it will throw an error.<br></br>Note: Individual sites may still be able to access third-party cookies when this API returns <code>false</code>, if they have a valid <a href='https://developers.google.com/privacy-sandbox/cookies/temporary-exceptions/preserving-critical-user-experiences'>exemption</a> or they use the <a href='https://developers.google.com/privacy-sandbox/cookies/storage-access-api'>Storage Access API</a> instead."
++          },
++          "topicsEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["topicsEnabled", {"type": "boolean"}],
++            "description": "If disabled, the <a href='https://developer.chrome.com/en/docs/privacy-sandbox/topics/'>Topics API</a> is deactivated. The value of this preference is of type boolean, and the default value is <code>true</code>. Extensions may only disable this API by setting the value to <code>false</code>. If you try setting this API to <code>true</code>, it will throw an error."
++          },
++            "fledgeEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["fledgeEnabled", {"type": "boolean"}],
++            "description": "If disabled, the <a href='https://developer.chrome.com/docs/privacy-sandbox/fledge/'>Fledge API</a> is deactivated. The value of this preference is of type boolean, and the default value is <code>true</code>. Extensions may only disable this API by setting the value to <code>false</code>. If you try setting this API to <code>true</code>, it will throw an error."
++          },
++          "adMeasurementEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["adMeasurementEnabled", {"type": "boolean"}],
++            "description": "If disabled, the <a href='https://developer.chrome.com/en/docs/privacy-sandbox/attribution-reporting/'>Attribution Reporting API</a> and <a href='https://developer.chrome.com/docs/privacy-sandbox/private-aggregation/'>Private Aggregation API</a> are deactivated. The value of this preference is of type boolean, and the default value is <code>true</code>. Extensions may only disable these APIs by setting the value to <code>false</code>. If you try setting these APIs to <code>true</code>, it will throw an error."
++          },
++          "hyperlinkAuditingEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["hyperlinkAuditingEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome sends auditing pings when requested by a website (<code>&lt;a ping&gt;</code>). The value of this preference is of type boolean, and the default value is <code>true</code>."
++          },
++          "referrersEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["referrersEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome sends <code>referer</code> headers with your requests. Yes, the name of this preference doesn't match the misspelled header. No, we're not going to change it. The value of this preference is of type boolean, and the default value is <code>true</code>."
++          },
++          "doNotTrackEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["doNotTrackEnabled", {"type":"boolean"}],
++            "description": "If enabled, Chrome sends 'Do Not Track' (<code>DNT: 1</code>) header with your requests. The value of this preference is of type boolean, and the default value is <code>false</code>."
++          },
++          "protectedContentEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["protectedContentEnabled", {"type":"boolean"}],
++            "description": "<strong>Available on Windows and ChromeOS only</strong>: If enabled, Chrome provides a unique ID to plugins in order to run protected content. The value of this preference is of type boolean, and the default value is <code>true</code>.",
++            "platforms": ["win", "chromeos"]
++          },
++          "relatedWebsiteSetsEnabled": {
++            "$ref": "types.ChromeSetting",
++            "value": ["relatedWebsiteSetsEnabled", {"type": "boolean"}],
++            "description": "If disabled, <a href='https://developer.chrome.com/docs/privacy-sandbox/related-website-sets/'>Related Website Sets</a> is deactivated. The value of this preference is of type boolean, and the default value is <code>true</code>. Extensions may only disable this API by setting the value to <code>false</code>. If you try setting this API to <code>true</code>, it will throw an error."
++          }
++        }
++      }
++    }
++  }
++]

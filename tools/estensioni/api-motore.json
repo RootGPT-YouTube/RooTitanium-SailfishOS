@@ -180,6 +180,91 @@
    "tipo": "property",
    "worker": false
   },
+  "browsingData": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "browsingData.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeAppcache": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeCache": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeCacheStorage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeCookies": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeDownloads": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeFileSystems": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeFormData": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeHistory": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeIndexedDB": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeLocalStorage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removePasswords": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removePluginData": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeServiceWorkers": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.removeWebSQL": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "browsingData.settings": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "clipboard": {
    "stato": "ok",
    "tipo": "namespace",
@@ -371,10 +456,213 @@
    "tipo": "function",
    "worker": true
   },
+  "cookies": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "cookies.OnChangedCause": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "cookies.OnChangedCause.EVICTED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.OnChangedCause.EXPIRED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.OnChangedCause.EXPIRED_OVERWRITE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.OnChangedCause.EXPLICIT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.OnChangedCause.OVERWRITE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.SameSiteStatus": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "cookies.SameSiteStatus.LAX": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.SameSiteStatus.NO_RESTRICTION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.SameSiteStatus.STRICT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.SameSiteStatus.UNSPECIFIED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "cookies.get": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "cookies.getAll": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "cookies.getAllCookieStores": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "cookies.getPartitionKey": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "cookies.onChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "cookies.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "cookies.set": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "csi": {
    "stato": "ok",
    "tipo": "function",
    "worker": false
+  },
+  "declarativeContent": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeContent.PageStateMatcher": {
+   "nota": "costruttore nel renderer (0324)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeContent.PageStateMatcherInstanceType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeContent.PageStateMatcherInstanceType.DECLARATIVE_CONTENT.PAGE_STATE_MATCHER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeContent.RequestContentScript": {
+   "nota": "costruttore nel renderer (0324)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeContent.RequestContentScriptInstanceType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeContent.RequestContentScriptInstanceType.DECLARATIVE_CONTENT.REQUEST_CONTENT_SCRIPT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeContent.SetIcon": {
+   "nota": "costruttore nel renderer (0324)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeContent.SetIconInstanceType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeContent.SetIconInstanceType.DECLARATIVE_CONTENT.SET_ICON": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeContent.ShowAction": {
+   "nota": "costruttore nel renderer (0324)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeContent.ShowActionInstanceType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeContent.ShowActionInstanceType.DECLARATIVE_CONTENT.SHOW_ACTION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeContent.ShowPageAction": {
+   "nota": "costruttore nel renderer (0324)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeContent.ShowPageActionInstanceType": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeContent.ShowPageActionInstanceType.DECLARATIVE_CONTENT.SHOW_PAGE_ACTION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "declarativeContent.onPageChanged": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "declarativeContent.onPageChanged.addRules": {
+   "nota": "events.addRules del registro di base (0324)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeContent.onPageChanged.getRules": {
+   "nota": "events.getRules del registro di base (0324)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "declarativeContent.onPageChanged.removeRules": {
+   "nota": "events.removeRules del registro di base (0324)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
   },
   "declarativeNetRequest": {
    "stato": "ok",
@@ -727,6 +1015,17 @@
    "worker": true
   },
   "declarativeNetRequest.updateStaticRules": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "dom": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "dom.openOrClosedShadowRoot": {
+   "nota": "nel renderer, DOMHooksDelegate (0325)",
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -1197,6 +1496,926 @@
    "tipo": "function",
    "worker": true
   },
+  "fontSettings": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "fontSettings.GenericFamily": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "fontSettings.GenericFamily.CURSIVE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.GenericFamily.FANTASY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.GenericFamily.FIXED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.GenericFamily.MATH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.GenericFamily.SANSSERIF": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.GenericFamily.SERIF": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.GenericFamily.STANDARD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.LevelOfControl": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "fontSettings.LevelOfControl.CONTROLLABLE_BY_THIS_EXTENSION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.LevelOfControl.CONTROLLED_BY_OTHER_EXTENSIONS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.LevelOfControl.CONTROLLED_BY_THIS_EXTENSION": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.LevelOfControl.NOT_CONTROLLABLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.AFAK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ARAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ARMI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ARMN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.AVST": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BALI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BAMU": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BASS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BATK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BENG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BLIS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BOPO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BRAH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BRAI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BUGI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.BUHD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CAKM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CANS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CARI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CHAM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CHER": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CIRT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.COPT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CPRT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CYRL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.CYRS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.DEVA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.DSRT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.DUPL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.EGYD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.EGYH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.EGYP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ELBA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ETHI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.GEOK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.GEOR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.GLAG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.GOTH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.GRAN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.GREK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.GUJR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.GURU": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HANG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HANI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HANO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HANS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HANT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HEBR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HLUW": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HMNG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.HUNG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.INDS": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ITAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.JAVA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.JPAN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.JURC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.KALI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.KHAR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.KHMR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.KHOJ": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.KNDA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.KPEL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.KTHI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LANA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LAOO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LATF": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LATG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LATN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LEPC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LIMB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LINA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LINB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LISU": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LOMA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LYCI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.LYDI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MAND": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MANI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MAYA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MEND": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MERC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MERO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MLYM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MONG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MOON": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MROO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MTEI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.MYMR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.NARB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.NBAT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.NKGB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.NKOO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.NSHU": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.OGAM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.OLCK": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ORKH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ORYA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.OSMA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PALM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PERM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PHAG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PHLI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PHLP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PHLV": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PHNX": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PLRD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.PRTI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.RJNG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.RORO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.RUNR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SAMR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SARA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SARB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SAUR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SGNW": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SHAW": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SHRD": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SIND": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SINH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SORA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SUND": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SYLO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SYRC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SYRE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SYRJ": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.SYRN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TAGB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TAKR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TALE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TALU": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TAML": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TANG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TAVT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TELU": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TENG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TFNG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TGLG": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.THAA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.THAI": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TIBT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.TIRH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.UGAR": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.VAII": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.VISP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.WARA": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.WOLE": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.XPEO": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.XSUX": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.YIII": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ZMTH": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ZSYM": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.ScriptCode.ZYYY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "fontSettings.clearDefaultFixedFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.clearDefaultFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.clearFont": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.clearMinimumFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.getDefaultFixedFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.getDefaultFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.getFont": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.getFontList": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.getMinimumFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.onDefaultFixedFontSizeChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "fontSettings.onDefaultFontSizeChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "fontSettings.onFontChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "fontSettings.onMinimumFontSizeChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "fontSettings.setDefaultFixedFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.setDefaultFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.setFont": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "fontSettings.setMinimumFontSize": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "i18n": {
    "stato": "ok",
    "tipo": "namespace",
@@ -1218,6 +2437,67 @@
    "worker": true
   },
   "i18n.getUILanguage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "identity": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "identity.AccountStatus": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "identity.AccountStatus.ANY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "identity.AccountStatus.SYNC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "identity.clearAllCachedAuthTokens": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "identity.getAccounts": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "identity.getAuthToken": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "identity.getProfileUserInfo": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "identity.getRedirectURL": {
+   "nota": "nel renderer, identity_custom_bindings.js di Chrome (0326)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "identity.launchWebAuthFlow": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "identity.onSignInChanged": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "identity.removeCachedAuthToken": {
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -1448,7 +2728,7 @@
    "worker": true
   },
   "management.uninstall": {
-   "stato": "senza-implementazione",
+   "stato": "ok",
    "tipo": "function",
    "worker": true
   },
@@ -1508,7 +2788,6 @@
    "worker": true
   },
   "notifications.create": {
-   "nota": "implementata dalla 0318 (verificata dal vivo)",
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -1851,6 +3130,611 @@
   "printerProvider.onPrintRequested": {
    "stato": "ok",
    "tipo": "event",
+   "worker": true
+  },
+  "privacy": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.IPHandlingPolicy": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.IPHandlingPolicy.DEFAULT": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "privacy.IPHandlingPolicy.DEFAULT_PUBLIC_AND_PRIVATE_INTERFACES": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "privacy.IPHandlingPolicy.DEFAULT_PUBLIC_INTERFACE_ONLY": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "privacy.IPHandlingPolicy.DISABLE_NON_PROXIED_UDP": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "privacy.network": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.network.networkPredictionEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.network.networkPredictionEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.network.networkPredictionEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.network.networkPredictionEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.network.networkPredictionEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.network.webRTCIPHandlingPolicy": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.network.webRTCIPHandlingPolicy.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.network.webRTCIPHandlingPolicy.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.network.webRTCIPHandlingPolicy.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.network.webRTCIPHandlingPolicy.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.alternateErrorPagesEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.alternateErrorPagesEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.alternateErrorPagesEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.alternateErrorPagesEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.alternateErrorPagesEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillAddressEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.autofillAddressEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillAddressEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillAddressEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.autofillAddressEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillCreditCardEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.autofillCreditCardEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillCreditCardEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillCreditCardEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.autofillCreditCardEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.autofillEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.autofillEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.autofillEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.passwordSavingEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.passwordSavingEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.passwordSavingEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.passwordSavingEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.passwordSavingEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingExtendedReportingEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingExtendedReportingEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingExtendedReportingEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingExtendedReportingEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.safeBrowsingExtendedReportingEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.searchSuggestEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.searchSuggestEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.searchSuggestEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.searchSuggestEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.searchSuggestEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.spellingServiceEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.spellingServiceEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.spellingServiceEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.spellingServiceEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.spellingServiceEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.translationServiceEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.services.translationServiceEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.translationServiceEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.services.translationServiceEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.services.translationServiceEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.adMeasurementEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.adMeasurementEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.adMeasurementEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.adMeasurementEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.websites.adMeasurementEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.doNotTrackEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.doNotTrackEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.doNotTrackEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.doNotTrackEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.websites.doNotTrackEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.fledgeEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.fledgeEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.fledgeEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.fledgeEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.websites.fledgeEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.hyperlinkAuditingEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.hyperlinkAuditingEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.hyperlinkAuditingEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.hyperlinkAuditingEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.websites.hyperlinkAuditingEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.referrersEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.referrersEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.referrersEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.referrersEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.websites.referrersEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.relatedWebsiteSetsEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.relatedWebsiteSetsEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.relatedWebsiteSetsEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.relatedWebsiteSetsEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.websites.relatedWebsiteSetsEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.thirdPartyCookiesAllowed": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.thirdPartyCookiesAllowed.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.thirdPartyCookiesAllowed.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.thirdPartyCookiesAllowed.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.websites.thirdPartyCookiesAllowed.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.topicsEnabled": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "privacy.websites.topicsEnabled.clear": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.topicsEnabled.get": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "privacy.websites.topicsEnabled.onChange": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "privacy.websites.topicsEnabled.set": {
+   "nota": "types.ChromeSetting, registrata a mano (0325)",
+   "stato": "ok",
+   "tipo": "function",
    "worker": true
   },
   "runtime": {
@@ -2646,7 +4530,7 @@
    "worker": true
   },
   "system.display.getInfo": {
-   "stato": "senza-implementazione",
+   "stato": "ok",
    "tipo": "function",
    "worker": true
   },
@@ -3026,7 +4910,7 @@
    "worker": true
   },
   "webNavigation.getFrame": {
-   "stato": "senza-implementazione",
+   "stato": "ok",
    "tipo": "function",
    "worker": true
   },
@@ -3549,6 +5433,7 @@
  "implementate_non_esposte": [
   "app.currentWindowInternal.clearAttention",
   "app.currentWindowInternal.drawAttention",
+  "app.currentWindowInternal.focus",
   "app.currentWindowInternal.fullscreen",
   "app.currentWindowInternal.hide",
   "app.currentWindowInternal.maximize",
@@ -3563,17 +5448,20 @@
   "app.currentWindowInternal.setVisibleOnAllWorkspaces",
   "app.currentWindowInternal.show",
   "app.window.create",
+  "audio.getDevices",
   "audio.getMute",
   "audio.setActiveDevices",
   "audio.setMute",
   "audio.setProperties",
   "dns.resolve",
   "enterprise.hardwarePlatform.getHardwarePlatformInfo",
+  "events.addRules",
   "events.getRules",
   "events.removeRules",
   "fileSystem.chooseEntry",
   "fileSystem.getDisplayPath",
   "fileSystem.getVolumeList",
+  "fileSystem.getWritableEntry",
   "fileSystem.isRestorable",
   "fileSystem.isWritableEntry",
   "fileSystem.requestFileSystem",
@@ -3582,6 +5470,7 @@
   "hid.connect",
   "hid.disconnect",
   "hid.getDevices",
+  "hid.receive",
   "hid.receiveFeatureReport",
   "hid.send",
   "hid.sendFeatureReport",
@@ -3593,6 +5482,7 @@
   "serial.flush",
   "serial.getConnections",
   "serial.getControlSignals",
+  "serial.getDevices",
   "serial.getInfo",
   "serial.send",
   "serial.setBreak",
@@ -3602,6 +5492,7 @@
   "socket.accept",
   "socket.bind",
   "socket.connect",
+  "socket.create",
   "socket.destroy",
   "socket.disconnect",
   "socket.getInfo",
@@ -3621,6 +5512,7 @@
   "socket.write",
   "sockets.tcp.close",
   "sockets.tcp.connect",
+  "sockets.tcp.create",
   "sockets.tcp.disconnect",
   "sockets.tcp.getInfo",
   "sockets.tcp.getSockets",
@@ -3631,6 +5523,7 @@
   "sockets.tcp.setPaused",
   "sockets.tcp.update",
   "sockets.tcpServer.close",
+  "sockets.tcpServer.create",
   "sockets.tcpServer.disconnect",
   "sockets.tcpServer.getInfo",
   "sockets.tcpServer.getSockets",
@@ -3639,6 +5532,7 @@
   "sockets.tcpServer.update",
   "sockets.udp.bind",
   "sockets.udp.close",
+  "sockets.udp.create",
   "sockets.udp.getInfo",
   "sockets.udp.getJoinedGroups",
   "sockets.udp.getSockets",
@@ -3651,6 +5545,7 @@
   "sockets.udp.setPaused",
   "sockets.udp.update",
   "storage.clear",
+  "storage.get",
   "storage.getBytesInUse",
   "storage.getKeys",
   "storage.remove",
@@ -3661,6 +5556,7 @@
   "test.getConfig",
   "test.log",
   "test.notifyFail",
+  "test.notifyPass",
   "test.openFileUrl",
   "test.sendMessage",
   "test.sendScriptResult",
@@ -3669,6 +5565,7 @@
   "usb.claimInterface",
   "usb.closeDevice",
   "usb.controlTransfer",
+  "usb.findDevices",
   "usb.getConfiguration",
   "usb.getConfigurations",
   "usb.getDevices",
@@ -3691,5 +5588,5 @@
   "userScripts.unregister",
   "userScripts.update"
  ],
- "n_implementate": 370
+ "n_implementate": 435
 }
