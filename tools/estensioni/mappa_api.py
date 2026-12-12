@@ -37,6 +37,7 @@ NOTE = {
     "runtime.sendNativeMessage": "risponde «host not found» come Chrome senza l'app (0321)",
     "dom.openOrClosedShadowRoot": "nel renderer, DOMHooksDelegate (0325)",
     "identity.getRedirectURL": "nel renderer, identity_custom_bindings.js di Chrome (0326)",
+    "i18n.detectLanguage": "nel renderer, I18nHooksDelegate con CLD3 (riacceso dalla 0327)",
     # declarativeContent (0324): le regole passano da events.addRules/getRules/removeRules,
     # registrate da extensions/browser e non dal registro generato di QtWebEngine
     "declarativeContent.onPageChanged.addRules": "events.addRules del registro di base (0324)",

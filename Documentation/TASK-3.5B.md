@@ -112,13 +112,25 @@ Gruppo B chiuso.** Collaudo sul POCO (solo aarch64, motore BuildID a9266bf4):
 
 ## C. Membri mancanti di API che ci sono
 
-10. **`tabs.captureVisibleTab`** (3: 1Password, Bitwarden, Ghostery) — screenshot della scheda
+✅ **12 dic: patch 0327 — n. 10, 12 e 13 chiusi.** Collaudo sul POCO (solo aarch64, motore BuildID
+7f00eb45) con un'estensione di prova:
+- `tabs.captureVisibleTab`: JPEG (predefinito, come Chrome) e PNG della scheda attiva, ~350 KB;
+  errori di Chrome per formato e finestra sbagliati.
+- `tabs.detectLanguage`: example.com → en, it.wikipedia → it, testo italiano senza `lang` → it (CLD3).
+- `i18n.detectLanguage`: era «esposta» ma QtWebEngine aveva spento CLD3 nel renderer, quindi
+  rispondeva sempre senza lingue; riacceso, italiano e tedesco riconosciuti al 100%.
+- Bitwarden, 1Password e Google Traduttore partono senza errori.
+- `RuleConditionKeys` (n. 13): NON si aggiunge. Privacy Badger la usa come controllo di funzionalità
+  (`DNR_HAS_TOPDOMAINS`): se esiste scrive regole con `topDomains`, che il parser di Chromium 140 non
+  conosce. Senza la costante usa la strada vecchia, che funziona.
+
+10. ✅ (0327) **`tabs.captureVisibleTab`** (3: 1Password, Bitwarden, Ghostery) — screenshot della scheda
     visibile (Bitwarden lo usa per i QR del TOTP).
 11. ✅ **`webNavigation.getFrame`** — c'è già dalla 0317: la mappa la dava per mancante per un
     errore di `mappa_api.py` (corretto il 12 dic).
-12. **`i18n.detectLanguage`** e **`tabs.detectLanguage`** (2: Google Translate, Grammarly) — il
+12. ✅ (0327) **`i18n.detectLanguage`** e **`tabs.detectLanguage`** (2: Google Translate, Grammarly) — il
     motore ha CLD3 (lo usa già «Traduci pagina»?): da verificare.
-13. **`declarativeNetRequest.RuleConditionKeys`** (Privacy Badger) — costante di Chrome più nuovo
+13. ⛔ (non si fa, vedi sopra) **`declarativeNetRequest.RuleConditionKeys`** (Privacy Badger) — costante di Chrome più nuovo
     del 140: forse basta l'enum.
 14. Minori, una estensione ciascuna o nessuna delle 17: `commands.update`,
     `permissions.addHostAccessRequest`/`removeHostAccessRequest` (1Password),

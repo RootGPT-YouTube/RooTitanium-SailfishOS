@@ -2422,7 +2422,8 @@
    "worker": true
   },
   "i18n.detectLanguage": {
-   "stato": "senza-implementazione",
+   "nota": "nel renderer, I18nHooksDelegate con CLD3 (riacceso dalla 0327)",
+   "stato": "ok",
    "tipo": "function",
    "worker": true
   },
@@ -4744,12 +4745,22 @@
    "tipo": "property",
    "worker": true
   },
+  "tabs.captureVisibleTab": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "tabs.connect": {
    "stato": "ok",
    "tipo": "function",
    "worker": true
   },
   "tabs.create": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.detectLanguage": {
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -5588,5 +5599,5 @@
   "userScripts.unregister",
   "userScripts.update"
  ],
- "n_implementate": 435
+ "n_implementate": 437
 }

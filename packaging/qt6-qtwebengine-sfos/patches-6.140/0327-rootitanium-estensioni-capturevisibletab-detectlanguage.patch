@@ -1,0 +1,418 @@
+--- a/src/3rdparty/chromium/extensions/renderer/BUILD.gn
++++ b/src/3rdparty/chromium/extensions/renderer/BUILD.gn
+@@ -272,10 +272,8 @@
+   ]
+ 
+   if (is_qtwebengine) {
+-    deps -= [
+-      "//chrome:resources",
+-      "//third_party/cld_3/src/src:cld_3",
+-    ]
++    # RooTitanium (patch 0327): cld_3 resta, serve a i18n.detectLanguage
++    deps -= [ "//chrome:resources" ]
+   }
+ 
+   # TODO(https://crbug.com/356905053): The following files don't compile
+--- a/src/3rdparty/chromium/extensions/renderer/api/i18n_hooks_delegate.cc
++++ b/src/3rdparty/chromium/extensions/renderer/api/i18n_hooks_delegate.cc
+@@ -26,9 +26,9 @@
+ #include "extensions/renderer/worker_thread_dispatcher.h"
+ #include "gin/converter.h"
+ #include "gin/data_object_builder.h"
+-#if !BUILDFLAG(IS_QTWEBENGINE)
++// RooTitanium (patch 0327): QtWebEngine spegneva CLD3 qui e i18n.detectLanguage rispondeva
++// sempre «nessuna lingua»; CLD3 è nel motore anche per tabs.detectLanguage.
+ #include "third_party/cld_3/src/src/nnet_language_identifier.h"
+-#endif // !BUILDFLAG(IS_QTWEBENGINE)
+ #include "v8/include/v8-container.h"
+ #include "v8/include/v8-context.h"
+ #include "v8/include/v8-exception.h"
+@@ -108,7 +108,6 @@
+       .Build();
+ }
+ 
+-#if !BUILDFLAG(IS_QTWEBENGINE)
+ void InitDetectedLanguages(
+     const std::vector<chrome_lang_id::NNetLanguageIdentifier::Result>&
+         lang_results,
+@@ -148,7 +147,6 @@
+   if (detected_languages->empty())
+     *is_reliable = false;
+ }
+-#endif  // !BUILDFLAG(IS_QTWEBENGINE)
+ 
+ // Returns the localized method for the given |message_name| and
+ // substitutions. This can result in a synchronous IPC being sent to the browser
+@@ -217,7 +215,6 @@
+ // Returns the detected language for the sample |text|.
+ v8::Local<v8::Value> DetectTextLanguage(v8::Local<v8::Context> context,
+                                         const std::string& text) {
+-#if !BUILDFLAG(IS_QTWEBENGINE)
+   chrome_lang_id::NNetLanguageIdentifier nnet_lang_id(/*min_num_bytes=*/0,
+                                                       /*max_num_bytes=*/512);
+   std::vector<chrome_lang_id::NNetLanguageIdentifier::Result> lang_results =
+@@ -229,15 +226,12 @@
+     for (auto& result : lang_results)
+       result.is_reliable = false;
+   }
+-#endif  // !BUILDFLAG(IS_QTWEBENGINE)
+ 
+   LanguageDetectionResult result;
+ 
+-#if !BUILDFLAG(IS_QTWEBENGINE)
+   // Populate LanguageDetectionResult with prediction reliability, languages,
+   // and the corresponding percentages.
+   InitDetectedLanguages(lang_results, &result);
+-#endif  // !BUILDFLAG(IS_QTWEBENGINE)
+   return result.ToV8(context);
+ }
+ 
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+@@ -105,6 +105,7 @@
+     "//extensions/common",
+     "//extensions/common:mojom",
+     "//extensions/common/api",
++    "//third_party/cld_3/src/src:cld_3",  # RooTitanium (patch 0327): tabs.detectLanguage
+   ]
+ }
+ 
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
+@@ -36,6 +36,16 @@
+ #include "content/public/browser/page_navigator.h"
+ #include "content/public/browser/visibility.h"
+ #include "ui/base/window_open_disposition.h"
++// RooTitanium (patch 0327): captureVisibleTab e detectLanguage
++#include "base/strings/string_util.h"
++#include "base/task/bind_post_task.h"
++#include "base/task/single_thread_task_runner.h"
++#include "base/task/thread_pool.h"
++#include "base/types/optional_util.h"
++#include "content/public/common/isolated_world_ids.h"
++#include "extensions/common/api/extension_types.h"
++#include "extensions/common/constants.h"
++#include "third_party/cld_3/src/src/nnet_language_identifier.h"
+ 
+ #include <optional>
+ #include <string>
+@@ -439,4 +449,183 @@
+   return RespondNow(NoArguments());
+ }
+ 
++// ---------------------------------------------------------------------------------------------
++// RooTitanium (patch 0327): tabs.captureVisibleTab
++
++ExtensionFunction::ResponseAction TabsCaptureVisibleTabFunction::Run() {
++  using api::extension_types::ImageDetails;
++
++  // Finestra unica: va bene «nessuna», la finestra corrente o la nostra.
++  if (!args().empty() && args()[0].is_int()) {
++    const int window_id = args()[0].GetInt();
++    if (window_id != extension_misc::kCurrentWindowId &&
++        window_id != tab_registry::kWindowId) {
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++          "No window with id: *.", base::NumberToString(window_id))));
++    }
++  }
++  std::optional<ImageDetails> image_details;
++  if (args().size() > 1 && args()[1].is_dict()) {
++    image_details = ImageDetails::FromValue(args()[1]);
++    if (!image_details)
++      return RespondNow(Error("Invalid image details: format must be \"jpeg\" or \"png\"."));
++  }
++
++  content::WebContents* contents = tab_registry::GetActiveTab(browser_context());
++  if (!contents)
++    return RespondNow(Error("No active web contents to capture"));
++
++  std::string error;
++  const bool allowed = extension()->permissions_data()->CanCaptureVisiblePage(
++      contents->GetLastCommittedURL(), tab_registry::GetTabId(contents), &error,
++      CaptureRequirement::kActiveTabOrAllUrls);
++  // activeTab: in Chrome lo concede un clic sull'estensione; qui un gesto dell'utente
++  // (es. un pulsante nel pannello dell'estensione).
++  const bool active_tab =
++      user_gesture() && extension()->permissions_data()->HasAPIPermission(
++                            mojom::APIPermissionID::kActiveTab);
++  if (!allowed && !active_tab)
++    return RespondNow(Error(std::move(error)));
++
++  // CaptureAsync può chiamare il callback da un altro thread: BindPostTask.
++  const CaptureResult result = CaptureAsync(
++      contents, base::OptionalToPtr(image_details),
++      base::BindPostTaskToCurrentDefault(base::BindOnce(
++          &TabsCaptureVisibleTabFunction::CopyFromSurfaceComplete, this)));
++  if (result == OK)
++    return did_respond() ? AlreadyResponded() : RespondLater();
++  return RespondNow(Error(CaptureResultToErrorMessage(result)));
++}
++
++WebContentsCaptureClient::ScreenshotAccess
++TabsCaptureVisibleTabFunction::GetScreenshotAccess(
++    content::WebContents* web_contents) const {
++  return ScreenshotAccess::kEnabled;
++}
++
++bool TabsCaptureVisibleTabFunction::ClientAllowsTransparency() {
++  return false;
++}
++
++void TabsCaptureVisibleTabFunction::OnCaptureSuccess(const SkBitmap& bitmap) {
++  // La codifica PNG/JPEG va fuori dal thread UI, come in Chrome.
++  base::ThreadPool::PostTaskAndReplyWithResult(
++      FROM_HERE, {base::TaskPriority::USER_VISIBLE},
++      base::BindOnce(
++          [](scoped_refptr<TabsCaptureVisibleTabFunction> self,
++             const SkBitmap& bitmap) { return self->EncodeBitmap(bitmap); },
++          scoped_refptr<TabsCaptureVisibleTabFunction>(this), bitmap),
++      base::BindOnce(&TabsCaptureVisibleTabFunction::OnBitmapEncoded, this));
++}
++
++void TabsCaptureVisibleTabFunction::OnBitmapEncoded(
++    std::optional<std::string> base64_result) {
++  if (!base64_result) {
++    OnCaptureFailure(FAILURE_REASON_ENCODING_FAILED);
++    return;
++  }
++  Respond(WithArguments(std::move(*base64_result)));
++}
++
++void TabsCaptureVisibleTabFunction::OnCaptureFailure(CaptureResult result) {
++  Respond(Error(CaptureResultToErrorMessage(result)));
++}
++
++// static
++std::string TabsCaptureVisibleTabFunction::CaptureResultToErrorMessage(
++    CaptureResult result) {
++  const char* reason = "internal error";
++  switch (result) {
++    case FAILURE_REASON_READBACK_FAILED:
++      reason = "image readback failed";
++      break;
++    case FAILURE_REASON_ENCODING_FAILED:
++      reason = "encoding failed";
++      break;
++    case FAILURE_REASON_VIEW_INVISIBLE:
++      reason = "view is invisible";
++      break;
++    case FAILURE_REASON_SCREEN_SHOTS_DISABLED:
++    case FAILURE_REASON_SCREEN_SHOTS_DISABLED_BY_DLP:
++      return "Taking screenshots has been disabled";
++    case OK:
++      break;
++  }
++  return ErrorUtils::FormatErrorMessage("Failed to capture tab: *", reason);
++}
++
++// ---------------------------------------------------------------------------------------------
++// RooTitanium (patch 0327): tabs.detectLanguage
++
++namespace {
++
++// Testo della pagina e attributo lang, letti senza toccare il mondo della pagina.
++constexpr char16_t kPageTextScript[] =
++    u"(() => ({ lang: (document.documentElement && document.documentElement.lang) || '',"
++    u" text: ((document.body && document.body.innerText) || '').slice(0, 65536) }))()";
++
++// Codici di CLD3 → codici che Chrome restituisce a tabs.detectLanguage.
++std::string ChromeLanguageCode(const std::string& cld) {
++  if (cld == "iw")
++    return "he";
++  if (cld == "zh")
++    return "zh-CN";
++  if (cld == "zh-Latn")
++    return "zh";
++  return cld;
++}
++
++}  // namespace
++
++ExtensionFunction::ResponseAction TabsDetectLanguageFunction::Run() {
++  content::WebContents* contents = nullptr;
++  if (!args().empty() && args()[0].is_int()) {
++    const int tab_id = args()[0].GetInt();
++    contents = tab_registry::GetWebContents(tab_id);
++    if (!contents || contents->GetBrowserContext() != browser_context()) {
++      return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++          "No tab with id: *.", base::NumberToString(tab_id))));
++    }
++  } else {
++    contents = tab_registry::GetActiveTab(browser_context());
++    if (!contents)
++      return RespondNow(Error("No active tab"));
++  }
++  content::RenderFrameHost* frame = contents->GetPrimaryMainFrame();
++  if (!frame || !frame->IsRenderFrameLive())
++    return RespondNow(WithArguments("und"));
++  frame->ExecuteJavaScriptInIsolatedWorld(
++      kPageTextScript,
++      base::BindOnce(&TabsDetectLanguageFunction::OnPageText, this),
++      content::ISOLATED_WORLD_ID_MAX);
++  return RespondLater();
++}
++
++void TabsDetectLanguageFunction::OnPageText(base::Value result) {
++  std::string text, lang;
++  if (result.is_dict()) {
++    if (const std::string* t = result.GetDict().FindString("text"))
++      text = *t;
++    if (const std::string* l = result.GetDict().FindString("lang"))
++      lang = *l;
++  }
++  // Come Chrome per l'attributo lang: solo la lingua principale, minuscola.
++  lang = base::ToLowerASCII(lang.substr(0, lang.find_first_of("-_")));
++
++  chrome_lang_id::NNetLanguageIdentifier identifier(/*min_num_bytes=*/0,
++                                                    /*max_num_bytes=*/65536);
++  const chrome_lang_id::NNetLanguageIdentifier::Result detected =
++      identifier.FindLanguage(text);
++  std::string language;
++  if (detected.is_reliable &&
++      detected.language != chrome_lang_id::NNetLanguageIdentifier::kUnknown) {
++    language = ChromeLanguageCode(detected.language);
++  } else if (!lang.empty()) {
++    language = lang;
++  } else {
++    language = "und";
++  }
++  Respond(WithArguments(std::move(language)));
++}
++
+ }  // namespace extensions
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
+@@ -9,6 +9,11 @@
+ #ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
+ #define QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
+ 
++#include <optional>
++#include <string>
++
++#include "base/values.h"
++#include "extensions/browser/api/web_contents_capture_client.h"
+ #include "extensions/browser/extension_function.h"
+ 
+ namespace extensions {
+@@ -82,6 +87,48 @@
+   DECLARE_EXTENSION_FUNCTION("tabs.remove", TABS_REMOVE)
+ };
+ 
++// RooTitanium (patch 0327): tabs.captureVisibleTab, da chrome/browser/extensions/api/tabs/.
++// Fotografa la scheda attiva (finestra unica) con WebContentsCaptureClient di extensions/browser,
++// cioè CopyFromSurface della vista Qt. Permesso come Chrome: <all_urls> (o host della pagina per i
++// siti normali, vedi PermissionsData::CanCaptureVisiblePage); activeTab vale solo se la chiamata
++// nasce da un gesto dell'utente (Qt non concede activeTab per scheda). Niente limite di chiamate.
++class TabsCaptureVisibleTabFunction : public WebContentsCaptureClient,
++                                      public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("tabs.captureVisibleTab", TABS_CAPTUREVISIBLETAB)
++
++ protected:
++  ~TabsCaptureVisibleTabFunction() override = default;
++  ResponseAction Run() override;
++
++ private:
++  // WebContentsCaptureClient
++  ScreenshotAccess GetScreenshotAccess(
++      content::WebContents* web_contents) const override;
++  bool ClientAllowsTransparency() override;
++  void OnCaptureSuccess(const SkBitmap& bitmap) override;
++  void OnCaptureFailure(CaptureResult result) override;
++
++  void OnBitmapEncoded(std::optional<std::string> base64_result);
++  static std::string CaptureResultToErrorMessage(CaptureResult result);
++};
++
++// RooTitanium (patch 0327): tabs.detectLanguage. Chrome usa la lingua già rilevata dal traduttore;
++// qui il testo della pagina (letto in un mondo isolato, max 64 KB) passa da CLD3, lo stesso
++// rilevatore di i18n.detectLanguage; se CLD3 non è sicuro vale l'attributo lang della pagina,
++// altrimenti «und».
++class TabsDetectLanguageFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("tabs.detectLanguage", TABS_DETECTLANGUAGE)
++
++ protected:
++  ~TabsDetectLanguageFunction() override = default;
++  ResponseAction Run() override;
++
++ private:
++  void OnPageText(base::Value result);
++};
++
+ }  // namespace extensions
+ 
+ #endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+@@ -140,6 +140,70 @@
+       }
+     },
+     "functions": [
++      // RooTitanium (patch 0327): captureVisibleTab e detectLanguage, da
++      // chrome/common/extensions/api/tabs.json
++      {
++        "name": "captureVisibleTab",
++        "type": "function",
++        "description": "Captures the visible area of the currently active tab in the specified window. In order to call this method, the extension must have either the <a href='develop/concepts/declare-permissions'>&lt;all_urls&gt;</a> permission or the <a href='develop/concepts/activeTab'>activeTab</a> permission. In addition to sites that extensions can normally access, this method allows extensions to capture sensitive sites that are otherwise restricted, including chrome:-scheme pages, other extensions' pages, and data: URLs. These sensitive sites can only be captured with the activeTab permission. File URLs may be captured only if the extension has been granted file access.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "windowId",
++            "minimum": -2,
++            "optional": true,
++            "description": "The target window. Defaults to the <a href='windows#current-window'>current window</a>."
++          },
++          {
++            // RooTitanium (0327): extensionTypes.ImageDetails scritto qui per intero: col $ref il
++            // generatore mette solo una forward declaration e GCC non compila std::optional di un
++            // tipo incompleto (Chrome compila con clang)
++            "type": "object",
++            "properties": {
++              // "jpeg" o "png": il generatore non ammette enum in linea, il controllo lo fa la
++              // funzione (ImageDetails::FromValue)
++              "format": {"type": "string", "optional": true},
++              "quality": {"type": "integer", "minimum": 0, "maximum": 100, "optional": true}
++            },
++            "name": "options",
++            "optional": true
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "type": "string",
++              "name": "dataUrl",
++              "description": "A data URL that encodes an image of the visible area of the captured tab. May be assigned to the 'src' property of an HTML <code>img</code> element for display."
++            }
++          ]
++        }
++      },
++      {
++        "name": "detectLanguage",
++        "type": "function",
++        "description": "Detects the primary language of the content in a tab.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0,
++            "optional": true,
++            "description": "Defaults to the active tab of the <a href='windows#current-window'>current window</a>."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "type": "string",
++              "name": "language",
++              "description": "An ISO language code such as <code>en</code> or <code>fr</code>. For a complete list of languages supported by this method, see <a href='http://src.chromium.org/viewvc/chrome/trunk/src/third_party/cld/languages/internal/languages.cc'>kLanguageInfoTable</a>. The second to fourth columns are checked and the first non-NULL value is returned, except for Simplified Chinese for which <code>zh-CN</code> is returned. For an unknown/undefined language, <code>und</code> is returned."
++            }
++          ]
++        }
++      },
+       // RooTitanium (patch 0321): getCurrent e remove, schema di Chrome
+       {
+         "name": "getCurrent",
