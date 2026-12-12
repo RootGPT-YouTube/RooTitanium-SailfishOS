@@ -1,0 +1,1032 @@
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+@@ -29,6 +29,8 @@
+   ]
+ 
+   deps = [
++    ":tabs",  # RooTitanium (patch 0328): richieste di accesso agli host
++    "//base",
+     "//content/public/browser",
+     "//extensions/browser",
+     "//extensions/common",
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
+@@ -6,7 +6,17 @@
+ #include <string>
+ #include <vector>
+ 
++#include <set>
++#include <utility>
++
++#include "base/no_destructor.h"
++#include "base/strings/string_number_conversions.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/web_contents.h"
++#include "extensions/browser/extension_api_frame_id_map.h"
++#include "extensions/common/error_utils.h"
+ #include "extensions/common/extension.h"
++#include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
+ #include "extensions/common/permissions/permission_set.h"
+ #include "extensions/common/permissions/permissions_data.h"
+ #include "extensions/common/permissions/permissions_info.h"
+@@ -103,4 +113,87 @@
+   return RespondNow(ArgumentList(perms::Remove::Results::Create(false)));
+ }
+ 
++// ---------------------------------------------------------------------------------------------
++// RooTitanium (patch 0328): addHostAccessRequest / removeHostAccessRequest
++
++namespace {
++
++// Messaggi di chrome/browser/extensions/api/permissions/permissions_api.cc
++constexpr char kMustSpecifyDocumentIdOrTabIdError[] =
++    "Must specify either 'documentId' or 'tabId'.";
++constexpr char kTabNotFoundError[] = "No tab with ID '*'.";
++constexpr char kInvalidDocumentIdError[] = "No document with ID '*'.";
++constexpr char kExtensionHasSiteAccessError[] =
++    "Extension cannot add a host access request for a host it already has "
++    "access to.";
++constexpr char kExtensionRequestCannotBeRemovedError[] =
++    "Extension cannot remove a host access request that doesn't exist.";
++
++// Richieste aperte (estensione, scheda): nessuna interfaccia le mostra, servono solo a
++// rispondere a remove come Chrome.
++std::set<std::pair<ExtensionId, int>>& Requests() {
++  static base::NoDestructor<std::set<std::pair<ExtensionId, int>>> requests;
++  return *requests;
++}
++
++// Scheda della richiesta, da tabId o documentId (uno dei due, come Chrome).
++content::WebContents* RequestTab(content::BrowserContext* context,
++                                 const std::optional<std::string>& document_id,
++                                 const std::optional<double>& tab_id,
++                                 std::string* error) {
++  if (document_id.has_value() == tab_id.has_value()) {
++    *error = kMustSpecifyDocumentIdOrTabIdError;
++    return nullptr;
++  }
++  content::WebContents* contents = nullptr;
++  if (tab_id) {
++    contents = tab_registry::GetWebContents(static_cast<int>(*tab_id));
++    if (!contents || contents->GetBrowserContext() != context) {
++      *error = ErrorUtils::FormatErrorMessage(
++          kTabNotFoundError, base::NumberToString(static_cast<int>(*tab_id)));
++      return nullptr;
++    }
++    return contents;
++  }
++  content::RenderFrameHost* frame =
++      ExtensionApiFrameIdMap::Get()->GetRenderFrameHostByDocumentId(
++          ExtensionApiFrameIdMap::DocumentIdFromString(*document_id));
++  if (frame && !frame->GetParent())
++    contents = content::WebContents::FromRenderFrameHost(frame);
++  if (!contents || contents->GetBrowserContext() != context) {
++    *error = ErrorUtils::FormatErrorMessage(kInvalidDocumentIdError, *document_id);
++    return nullptr;
++  }
++  return contents;
++}
++
++}  // namespace
++
++ExtensionFunction::ResponseAction PermissionsAddHostAccessRequestFunction::Run() {
++  auto params = perms::AddHostAccessRequest::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  std::string error;
++  content::WebContents* contents = RequestTab(
++      browser_context(), params->request.document_id, params->request.tab_id, &error);
++  if (!contents)
++    return RespondNow(Error(std::move(error)));
++  if (extension()->permissions_data()->HasHostPermission(contents->GetLastCommittedURL()))
++    return RespondNow(Error(kExtensionHasSiteAccessError));
++  Requests().insert({extension_id(), tab_registry::GetTabId(contents)});
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction PermissionsRemoveHostAccessRequestFunction::Run() {
++  auto params = perms::RemoveHostAccessRequest::Params::Create(args());
++  EXTENSION_FUNCTION_VALIDATE(params);
++  std::string error;
++  content::WebContents* contents = RequestTab(
++      browser_context(), params->request.document_id, params->request.tab_id, &error);
++  if (!contents)
++    return RespondNow(Error(std::move(error)));
++  if (!Requests().erase({extension_id(), tab_registry::GetTabId(contents)}))
++    return RespondNow(Error(kExtensionRequestCannotBeRemovedError));
++  return RespondNow(NoArguments());
++}
++
+ }  // namespace extensions
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h
+@@ -37,6 +37,29 @@
+   ResponseAction Run() override;
+ };
+ 
++// RooTitanium (patch 0328): permissions.addHostAccessRequest/removeHostAccessRequest. In Chrome
++// mettono una richiesta di accesso al sito nella barra degli strumenti; RooTitanium non ha quel
++// pulsante: la richiesta viene controllata (scheda o documento validi) e accettata senza effetto.
++class PermissionsAddHostAccessRequestFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("permissions.addHostAccessRequest",
++                             PERMISSIONS_ADDHOSTACCESSREQUEST)
++
++ protected:
++  ~PermissionsAddHostAccessRequestFunction() override = default;
++  ResponseAction Run() override;
++};
++
++class PermissionsRemoveHostAccessRequestFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("permissions.removeHostAccessRequest",
++                             PERMISSIONS_REMOVEHOSTACCESSREQUEST)
++
++ protected:
++  ~PermissionsRemoveHostAccessRequestFunction() override = default;
++  ResponseAction Run() override;
++};
++
+ class PermissionsRemoveFunction : public ExtensionFunction {
+  public:
+   DECLARE_EXTENSION_FUNCTION("permissions.remove", PERMISSIONS_REMOVE)
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
+@@ -294,6 +294,21 @@
+             return args;
+           },
+           tab_id));
++  // RooTitanium (0328): in Chrome cambiare la scheda attiva cambia anche quella evidenziata
++  DispatchToListeners(
++      web_contents->GetBrowserContext(), events::TABS_ON_HIGHLIGHTED, "tabs.onHighlighted",
++      base::BindRepeating(
++          [](int id, const Extension*) {
++            base::Value::List ids;
++            ids.Append(id);
++            base::Value::Dict info;
++            info.Set("windowId", kWindowId);
++            info.Set("tabIds", std::move(ids));
++            base::Value::List args;
++            args.Append(std::move(info));
++            return args;
++          },
++          tab_id));
+ }
+ 
+ void NotifyRemoved(int tab_id, content::BrowserContext* context) {
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
+@@ -46,7 +46,14 @@
+ #include "extensions/common/api/extension_types.h"
+ #include "extensions/common/constants.h"
+ #include "third_party/cld_3/src/src/nnet_language_identifier.h"
++// RooTitanium (patch 0328): funzioni minori
++#include "base/no_destructor.h"
++#include "content/public/browser/browser_context.h"
++#include "content/public/browser/host_zoom_map.h"
++#include "extensions/browser/event_router.h"
++#include "third_party/blink/public/common/page/page_zoom.h"
+ 
++#include <map>
+ #include <optional>
+ #include <string>
+ #include <utility>
+@@ -628,4 +635,260 @@
+   Respond(WithArguments(std::move(language)));
+ }
+ 
++// ---------------------------------------------------------------------------------------------
++// RooTitanium (patch 0328): funzioni minori di chrome.tabs
++
++namespace {
++
++constexpr char kNotFoundNextPageError[] = "Cannot find a next page in history.";
++constexpr char kZoomOutOfRangeError[] = "Zoom value is out of range.";
++
++// Scheda indicata dal primo argomento (se è un intero) o quella attiva.
++content::WebContents* TabFromArgs(ExtensionFunction* function,
++                                  const base::Value::List& args,
++                                  std::string* error) {
++  if (!args.empty() && args[0].is_int()) {
++    const int tab_id = args[0].GetInt();
++    content::WebContents* contents = tab_registry::GetWebContents(tab_id);
++    if (!contents || contents->GetBrowserContext() != function->browser_context()) {
++      *error = ErrorUtils::FormatErrorMessage("No tab with id: *.",
++                                              base::NumberToString(tab_id));
++      return nullptr;
++    }
++    return contents;
++  }
++  content::WebContents* contents = tab_registry::GetActiveTab(function->browser_context());
++  if (!contents)
++    *error = "No active tab";
++  return contents;
++}
++
++double AbsoluteZoom(content::WebContents* contents) {
++  return blink::ZoomLevelToZoomFactor(content::HostZoomMap::GetZoomLevel(contents));
++}
++
++// RooTitanium imposta già uno zoom di base adatto allo schermo del telefono (es. 2,62): per le
++// estensioni lo zoom è relativo a quello, quindi 1 = la pagina come la mostra l'app. Si ricorda
++// la base di una scheda quando un'estensione cambia lo zoom per la prima volta.
++std::map<int, double>& ZoomBases() {
++  static base::NoDestructor<std::map<int, double>> bases;
++  return *bases;
++}
++
++double ZoomBase(content::WebContents* contents) {
++  auto it = ZoomBases().find(tab_registry::GetTabId(contents));
++  return it != ZoomBases().end() ? it->second : AbsoluteZoom(contents);
++}
++
++double ZoomFactor(content::WebContents* contents) {
++  return AbsoluteZoom(contents) / ZoomBase(contents);
++}
++
++base::Value::Dict ZoomSettingsValue() {
++  // Lo zoom di Qt è temporaneo e vale per la sola scheda (SetTemporaryZoomLevel); 1 = lo zoom
++  // con cui l'app mostra la pagina.
++  base::Value::Dict settings;
++  settings.Set("mode", "automatic");
++  settings.Set("scope", "per-tab");
++  settings.Set("defaultZoomFactor", 1.0);
++  return settings;
++}
++
++}  // namespace
++
++ExtensionFunction::ResponseAction TabsGoBackFunction::Run() {
++  std::string error;
++  content::WebContents* contents = TabFromArgs(this, args(), &error);
++  if (!contents)
++    return RespondNow(Error(std::move(error)));
++  if (!contents->GetController().CanGoBack())
++    return RespondNow(Error(kNotFoundNextPageError));
++  contents->GetController().GoBack();
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction TabsGoForwardFunction::Run() {
++  std::string error;
++  content::WebContents* contents = TabFromArgs(this, args(), &error);
++  if (!contents)
++    return RespondNow(Error(std::move(error)));
++  if (!contents->GetController().CanGoForward())
++    return RespondNow(Error(kNotFoundNextPageError));
++  contents->GetController().GoForward();
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction TabsGetZoomFunction::Run() {
++  std::string error;
++  content::WebContents* contents = TabFromArgs(this, args(), &error);
++  if (!contents)
++    return RespondNow(Error(std::move(error)));
++  return RespondNow(WithArguments(ZoomFactor(contents)));
++}
++
++ExtensionFunction::ResponseAction TabsSetZoomFunction::Run() {
++  // setZoom([tabId], zoomFactor): il fattore è l'ultimo argomento numerico.
++  std::string error;
++  content::WebContents* contents = nullptr;
++  double factor = 0;
++  // (un numero intero da JS, es. 2, arriva come int: GetDouble li accetta entrambi)
++  if (args().size() >= 2 && args()[0].is_int() &&
++      (args()[1].is_double() || args()[1].is_int())) {
++    contents = TabFromArgs(this, args(), &error);
++    factor = args()[1].GetDouble();
++  } else {
++    EXTENSION_FUNCTION_VALIDATE(!args().empty());
++    const base::Value& last = args().size() >= 2 ? args()[1] : args()[0];
++    EXTENSION_FUNCTION_VALIDATE(last.is_double() || last.is_int());
++    factor = last.GetDouble();
++    contents = tab_registry::GetActiveTab(browser_context());
++    if (!contents)
++      error = "No active tab";
++  }
++  if (!contents)
++    return RespondNow(Error(std::move(error)));
++  if (factor == 0)
++    factor = 1.0;  // come Chrome: 0 = torna allo zoom predefinito (qui: quello dell'app)
++
++  const double old_factor = ZoomFactor(contents);
++  const double base = ZoomBase(contents);
++  const double absolute = base * factor;
++  if (absolute < blink::kMinimumBrowserZoomFactor || absolute > blink::kMaximumBrowserZoomFactor)
++    return RespondNow(Error(kZoomOutOfRangeError));
++  ZoomBases()[tab_registry::GetTabId(contents)] = base;
++  // Stessa strada di WebContentsAdapter::setZoomFactor (zoom temporaneo del frame principale).
++  if (content::HostZoomMap* map = content::HostZoomMap::GetForWebContents(contents)) {
++    map->SetTemporaryZoomLevel(contents->GetPrimaryMainFrame()->GetGlobalId(),
++                               blink::ZoomFactorToZoomLevel(absolute));
++  }
++  if (factor == 1.0)
++    ZoomBases().erase(tab_registry::GetTabId(contents));  // di nuovo come la mostra l'app
++
++  // tabs.onZoomChange (solo per i cambi chiesti dalle estensioni: quelli dell'app, col pizzico,
++  // passano da Qt e non arrivano qui).
++  if (EventRouter* router = EventRouter::Get(browser_context())) {
++    base::Value::Dict info;
++    info.Set("tabId", tab_registry::GetTabId(contents));
++    info.Set("oldZoomFactor", old_factor);
++    info.Set("newZoomFactor", ZoomFactor(contents));
++    info.Set("zoomSettings", ZoomSettingsValue());
++    base::Value::List event_args;
++    event_args.Append(std::move(info));
++    router->BroadcastEvent(std::make_unique<Event>(events::TABS_ON_ZOOM_CHANGE,
++                                                   "tabs.onZoomChange",
++                                                   std::move(event_args),
++                                                   browser_context()));
++  }
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction TabsGetZoomSettingsFunction::Run() {
++  std::string error;
++  if (!TabFromArgs(this, args(), &error))
++    return RespondNow(Error(std::move(error)));
++  return RespondNow(WithArguments(ZoomSettingsValue()));
++}
++
++ExtensionFunction::ResponseAction TabsSetZoomSettingsFunction::Run() {
++  std::string error;
++  if (!TabFromArgs(this, args(), &error))
++    return RespondNow(Error(std::move(error)));
++  const base::Value& last = args().back();
++  if (last.is_dict()) {
++    const std::string* mode = last.GetDict().FindString("mode");
++    const std::string* scope = last.GetDict().FindString("scope");
++    if ((mode && *mode != "automatic") || (scope && *scope != "per-tab"))
++      return RespondNow(Error(
++          "RooTitanium supports only the \"automatic\" zoom mode with \"per-tab\" scope."));
++  }
++  return RespondNow(NoArguments());
++}
++
++ExtensionFunction::ResponseAction TabsDiscardFunction::Run() {
++  std::string error;
++  content::WebContents* contents = TabFromArgs(this, args(), &error);
++  if (!contents)
++    return RespondNow(Error(std::move(error)));
++  // Le schede in secondo piano le congela e le scarta RooTitanium stesso.
++  return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++      "Cannot discard tab with id: *.",
++      base::NumberToString(tab_registry::GetTabId(contents)))));
++}
++
++ExtensionFunction::ResponseAction TabsMoveFunction::Run() {
++  return RespondNow(Error("Tabs cannot be moved in RooTitanium."));
++}
++
++ExtensionFunction::ResponseAction TabsHighlightFunction::Run() {
++  // highlight({windowId?, tabs: indice | [indici]}): va bene solo la scheda già attiva.
++  EXTENSION_FUNCTION_VALIDATE(!args().empty() && args()[0].is_dict());
++  const base::Value::Dict& info = args()[0].GetDict();
++  const base::Value* tabs = info.Find("tabs");
++  EXTENSION_FUNCTION_VALIDATE(tabs && (tabs->is_int() || tabs->is_list()));
++  std::vector<int> indices;
++  if (tabs->is_int()) {
++    indices.push_back(tabs->GetInt());
++  } else {
++    for (const base::Value& v : tabs->GetList()) {
++      EXTENSION_FUNCTION_VALIDATE(v.is_int());
++      indices.push_back(v.GetInt());
++    }
++  }
++  content::WebContents* active = tab_registry::GetActiveTab(browser_context());
++  const int active_index = active ? tab_registry::GetIndex(active) : -1;
++  if (indices.size() != 1 || indices[0] != active_index)
++    return RespondNow(Error("Only the active tab can be highlighted in RooTitanium."));
++
++  base::Value::Dict window;
++  window.Set("id", tab_registry::kWindowId);
++  window.Set("focused", true);
++  window.Set("incognito", browser_context()->IsOffTheRecord());
++  window.Set("alwaysOnTop", false);
++  window.Set("type", "normal");
++  window.Set("state", "fullscreen");
++  return RespondNow(WithArguments(std::move(window)));
++}
++
++ExtensionFunction::ResponseAction TabsDuplicateFunction::Run() {
++  EXTENSION_FUNCTION_VALIDATE(!args().empty() && args()[0].is_int());
++  std::string error;
++  content::WebContents* contents = TabFromArgs(this, args(), &error);
++  if (!contents)
++    return RespondNow(Error(std::move(error)));
++  std::vector<int> before;
++  for (content::WebContents* tab : tab_registry::GetAllTabs())
++    before.push_back(tab_registry::GetTabId(tab));
++  // Stessa strada di tabs.create: la scheda la apre l'app, spesso dopo.
++  if (content::WebContents* created = tab_registry::OpenInNewTab(
++          browser_context(), contents->GetLastCommittedURL(), /*active=*/true)) {
++    return RespondNow(WithArguments(ScrubbedTab(extension(), created)));
++  }
++  WaitForNewTab(std::move(before), 30);
++  return RespondLater();
++}
++
++void TabsDuplicateFunction::WaitForNewTab(std::vector<int> before, int attempts) {
++  if (!browser_context())
++    return;
++  content::WebContents* found = nullptr;
++  for (content::WebContents* contents : tab_registry::GetAllTabs()) {
++    if (!base::Contains(before, tab_registry::GetTabId(contents)) &&
++        contents->GetBrowserContext() == browser_context())
++      found = contents;
++  }
++  if (found) {
++    Respond(WithArguments(ScrubbedTab(extension(), found)));
++    return;
++  }
++  if (attempts <= 0) {
++    Respond(NoArguments());
++    return;
++  }
++  base::SequencedTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(&TabsDuplicateFunction::WaitForNewTab, this, std::move(before),
++                     attempts - 1),
++      base::Milliseconds(100));
++}
++
+ }  // namespace extensions
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
+@@ -11,6 +11,7 @@
+ 
+ #include <optional>
+ #include <string>
++#include <vector>
+ 
+ #include "base/values.h"
+ #include "extensions/browser/api/web_contents_capture_client.h"
+@@ -129,6 +130,48 @@
+   void OnPageText(base::Value result);
+ };
+ 
++// RooTitanium (patch 0328): funzioni minori di chrome.tabs.
++// goBack/goForward e lo zoom (per scheda, temporaneo, come quello di Qt, relativo a quello con
++// cui l'app mostra la pagina: 1 = normale) funzionano; duplicate apre
++// lo stesso URL in una scheda nuova (senza la cronologia); le schede le gestisce l'app, quindi
++// discard (lo scarto lo decide RooTitanium), move e highlight di una scheda diversa da quella
++// attiva rispondono con un errore.
++#define RT_TABS_FUNCTION(Class, js_name, histogram) \
++  class Class : public ExtensionFunction {          \
++   public:                                          \
++    DECLARE_EXTENSION_FUNCTION(js_name, histogram)  \
++                                                    \
++   protected:                                       \
++    ~Class() override = default;                    \
++    ResponseAction Run() override;                  \
++  };
++
++RT_TABS_FUNCTION(TabsGoBackFunction, "tabs.goBack", TABS_GOBACK)
++RT_TABS_FUNCTION(TabsGoForwardFunction, "tabs.goForward", TABS_GOFORWARD)
++RT_TABS_FUNCTION(TabsGetZoomFunction, "tabs.getZoom", TABS_GETZOOM)
++RT_TABS_FUNCTION(TabsSetZoomFunction, "tabs.setZoom", TABS_SETZOOM)
++RT_TABS_FUNCTION(TabsGetZoomSettingsFunction, "tabs.getZoomSettings",
++                 TABS_GETZOOMSETTINGS)
++RT_TABS_FUNCTION(TabsSetZoomSettingsFunction, "tabs.setZoomSettings",
++                 TABS_SETZOOMSETTINGS)
++RT_TABS_FUNCTION(TabsDiscardFunction, "tabs.discard", TABS_DISCARD)
++RT_TABS_FUNCTION(TabsMoveFunction, "tabs.move", TABS_MOVE)
++RT_TABS_FUNCTION(TabsHighlightFunction, "tabs.highlight", TABS_HIGHLIGHT)
++
++#undef RT_TABS_FUNCTION
++
++class TabsDuplicateFunction : public ExtensionFunction {
++ public:
++  DECLARE_EXTENSION_FUNCTION("tabs.duplicate", TABS_DUPLICATE)
++
++ protected:
++  ~TabsDuplicateFunction() override = default;
++  ResponseAction Run() override;
++
++ private:
++  void WaitForNewTab(std::vector<int> before, int attempts);
++};
++
+ }  // namespace extensions
+ 
+ #endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json
+@@ -60,6 +60,73 @@
+       }
+     ],
+     "functions": [
++      // RooTitanium (patch 0328): richieste di accesso agli host, da chrome/common/extensions/api/permissions.json
++      {
++        "name": "addHostAccessRequest",
++        "type": "function",
++        "description": "Adds a host access request. Request will only be signaled to the user if extension can be granted access to the host in the request. Request will be reset on cross-origin navigation. When accepted, grants persistent access to the site’s top origin",
++        "parameters": [
++          {
++            "name": "request",
++            "type": "object",
++            "properties": {
++              "documentId": {
++                "type": "string",
++                "optional": true,
++                "description": "The id of a document where host access requests can be shown. Must be the top-level document within a tab. If provided, the request is shown on the tab of the specified document and is removed when the document navigates to a new origin. Adding a new request will override any existent request for `tabId`. This or `tabId` must be specified."
++              },
++              "tabId": {
++                "type": "number",
++                "optional": true,
++                "description": "The id of the tab where host access requests can be shown. If provided, the request is shown on the specified tab and is removed when the tab navigates to a new origin. Adding a new request will override an existent request for `documentId`. This or `documentId` must be specified."
++              },
++              "pattern": {
++                "type": "string",
++                "optional": true,
++                "description": "The URL pattern where host access requests can be shown. If provided, host access requests will only be shown on URLs that match this pattern."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "removeHostAccessRequest",
++        "type": "function",
++        "description": "Removes a host access request, if existent.",
++        "parameters": [
++          {
++            "name": "request",
++            "type": "object",
++            "properties": {
++              "documentId": {
++                "type": "string",
++                "optional": true,
++                "description": "The id of a document where host access request will be removed. Must be the top-level document within a tab. This or `tabId` must be specified."
++              },
++              "tabId": {
++                "type": "number",
++                "optional": true,
++                "description": "The id of the tab where host access request will be removed. This or `documentId` must be specified."
++              },
++              "pattern": {
++                "type": "string",
++                "optional": true,
++                "description": "The URL pattern where host access request will be removed. If provided, this must exactly match the pattern of an existing host access request."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
+       {
+         "name": "getAll",
+         "type": "function",
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+@@ -9,6 +9,63 @@
+     "namespace": "tabs",
+     "description": "Use the <code>chrome.tabs</code> API to interact with the browser's tab system. You can use this API to create, modify, and rearrange tabs in the browser.",
+     "types": [
++      // RooTitanium (patch 0328): tipi dello zoom, da chrome/common/extensions/api/tabs.json
++      {
++        "id": "ZoomSettingsMode",
++        "type": "string",
++        "description": "Defines how zoom changes are handled, i.e., which entity is responsible for the actual scaling of the page; defaults to <code>automatic</code>.",
++        "enum": [
++          {
++            "name": "automatic",
++            "description": "Zoom changes are handled automatically by the browser."
++          },
++          {
++            "name": "manual",
++            "description": "Overrides the automatic handling of zoom changes. The <code>onZoomChange</code> event will still be dispatched, and it is the extension's responsibility to listen for this event and manually scale the page. This mode does not support <code>per-origin</code> zooming, and thus ignores the <code>scope</code> zoom setting and assumes <code>per-tab</code>."
++          },
++          {
++            "name": "disabled",
++            "description": "Disables all zooming in the tab. The tab reverts to the default zoom level, and all attempted zoom changes are ignored."
++          }
++        ]
++      },
++      {
++        "id": "ZoomSettingsScope",
++        "type": "string",
++        "description": "Defines whether zoom changes persist for the page's origin, or only take effect in this tab; defaults to <code>per-origin</code> when in <code>automatic</code> mode, and <code>per-tab</code> otherwise.",
++        "enum": [
++          {
++            "name": "per-origin",
++            "description": "Zoom changes persist in the zoomed page's origin, i.e., all other tabs navigated to that same origin are zoomed as well. Moreover, <code>per-origin</code> zoom changes are saved with the origin, meaning that when navigating to other pages in the same origin, they are all zoomed to the same zoom factor. The <code>per-origin</code> scope is only available in the <code>automatic</code> mode."
++          },
++          {
++            "name": "per-tab",
++            "description": "Zoom changes only take effect in this tab, and zoom changes in other tabs do not affect the zooming of this tab. Also, <code>per-tab</code> zoom changes are reset on navigation; navigating a tab always loads pages with their <code>per-origin</code> zoom factors."
++          }
++        ]
++      },
++      {
++        "id": "ZoomSettings",
++        "type": "object",
++        "description": "Defines how zoom changes in a tab are handled and at what scope.",
++        "properties": {
++          "mode": {
++            "$ref": "ZoomSettingsMode",
++            "description": "Defines how zoom changes are handled, i.e., which entity is responsible for the actual scaling of the page; defaults to <code>automatic</code>.",
++            "optional": true
++          },
++          "scope": {
++            "$ref": "ZoomSettingsScope",
++            "description": "Defines whether zoom changes persist for the page's origin, or only take effect in this tab; defaults to <code>per-origin</code> when in <code>automatic</code> mode, and <code>per-tab</code> otherwise.",
++            "optional": true
++          },
++          "defaultZoomFactor": {
++            "type": "number",
++            "optional": true,
++            "description": "Used to return the default zoom level for the current tab in calls to tabs.getZoomSettings."
++          }
++        }
++      },
+       {
+         "id": "TabStatus",
+         "type": "string",
+@@ -140,6 +197,282 @@
+       }
+     },
+     "functions": [
++      // RooTitanium (patch 0328): funzioni minori, da chrome/common/extensions/api/tabs.json
++      {
++        "name": "discard",
++        "type": "function",
++        "description": "Discards a tab from memory. Discarded tabs are still visible on the tab strip and are reloaded when activated.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "optional": true,
++            "minimum": 0,
++            "description": "The ID of the tab to be discarded. If specified, the tab is discarded unless it is active or already discarded. If omitted, the browser discards the least important tab. This can fail if no discardable tabs exist."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "description": "Called after the operation is completed.",
++          "parameters": [
++            {
++              "name": "tab",
++              "$ref": "Tab",
++              "optional": true,
++              "description": "The discarded tab, if it was successfully discarded; undefined otherwise."
++            }
++          ]
++        }
++      },
++      {
++        "name": "duplicate",
++        "type": "function",
++        "description": "Duplicates a tab.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0,
++            "description": "The ID of the tab to duplicate."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "tab",
++              "optional": true,
++              "description": "Details about the duplicated tab. The <code>url</code>, <code>pendingUrl</code>, <code>title</code> and <code>favIconUrl</code> properties are only included on the $(ref:tabs.Tab) object if the extension has the <code>\"tabs\"</code> permission or has host permissions for the page.",
++              "$ref": "Tab"
++            }
++          ]
++        }
++      },
++      {
++        "name": "goBack",
++        "type": "function",
++        "description": "Go back to the previous page, if one is available.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "optional": true,
++            "minimum": 0,
++            "description": "The ID of the tab to navigate back; defaults to the selected tab of the current window."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "goForward",
++        "type": "function",
++        "description": "Go foward to the next page, if one is available.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "optional": true,
++            "minimum": 0,
++            "description": "The ID of the tab to navigate forward; defaults to the selected tab of the current window."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": []
++        }
++      },
++      {
++        "name": "getZoom",
++        "type": "function",
++        "description": "Gets the current zoom factor of a specified tab.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0,
++            "optional": true,
++            "description": "The ID of the tab to get the current zoom factor from; defaults to the active tab of the current window."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called with the tab's current zoom factor after it has been fetched.",
++          "parameters": [
++            {
++              "type": "number",
++              "name": "zoomFactor",
++              "description": "The tab's current zoom factor."
++            }
++          ]
++        }
++      },
++      {
++        "name": "setZoom",
++        "type": "function",
++        "description": "Zooms a specified tab.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "minimum": 0,
++            "optional": true,
++            "description": "The ID of the tab to zoom; defaults to the active tab of the current window."
++          },
++          {
++            "type": "number",
++            "name": "zoomFactor",
++            "description": "The new zoom factor. A value of <code>0</code> sets the tab to its current default zoom factor. Values greater than <code>0</code> specify a (possibly non-default) zoom factor for the tab."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "description": "Called after the zoom factor has been changed.",
++          "parameters": []
++        }
++      },
++      {
++        "name": "getZoomSettings",
++        "type": "function",
++        "description": "Gets the current zoom settings of a specified tab.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "optional": true,
++            "minimum": 0,
++            "description": "The ID of the tab to get the current zoom settings from; defaults to the active tab of the current window."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "description": "Called with the tab's current zoom settings.",
++          "parameters": [
++            {
++              "$ref": "ZoomSettings",
++              "name": "zoomSettings",
++              "description": "The tab's current zoom settings."
++            }
++          ]
++        }
++      },
++      {
++        "name": "setZoomSettings",
++        "type": "function",
++        "description": "Sets the zoom settings for a specified tab, which define how zoom changes are handled. These settings are reset to defaults upon navigating the tab.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "tabId",
++            "optional": true,
++            "minimum": 0,
++            "description": "The ID of the tab to change the zoom settings for; defaults to the active tab of the current window."
++          },
++          {
++            "$ref": "ZoomSettings",
++            "name": "zoomSettings",
++            "description": "Defines how zoom changes are handled and at what scope."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "description": "Called after the zoom settings are changed.",
++          "parameters": []
++        }
++      },
++      {
++        "name": "move",
++        "type": "function",
++        "description": "Moves one or more tabs to a new position within its window, or to a new window. Note that tabs can only be moved to and from normal (window.type === \"normal\") windows.",
++        "parameters": [
++          {
++            "name": "tabIds",
++            "description": "The tab ID or list of tab IDs to move.",
++            "choices": [
++              {"type": "integer", "minimum": 0},
++              {"type": "array", "items": {"type": "integer", "minimum": 0}}
++            ]
++          },
++          {
++            "type": "object",
++            "name": "moveProperties",
++            "properties": {
++              "windowId": {
++                "type": "integer",
++                "minimum": -2,
++                "optional": true,
++                "description": "Defaults to the window the tab is currently in."
++              },
++              "index": {
++                "type": "integer",
++                "minimum": -1,
++                "description": "The position to move the window to. Use <code>-1</code> to place the tab at the end of the window."
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "tabs",
++              "description": "Details about the moved tabs.",
++              "choices": [
++                {"$ref": "Tab"},
++                {"type": "array", "items": {"$ref": "Tab"}}
++              ]
++            }
++          ]
++        }
++      },
++      {
++        "name": "highlight",
++        "type": "function",
++        "description": "Highlights the given tabs and focuses on the first of group. Will appear to do nothing if the specified tab is currently active.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "highlightInfo",
++            "properties": {
++              "windowId": {
++                "type": "integer",
++                "optional": true,
++                "description": "The window that contains the tabs.",
++                "minimum": -2
++              },
++              "tabs": {
++                "description": "One or more tab indices to highlight.",
++                "choices": [
++                  {"type": "array", "items": {"type": "integer", "minimum": 0}},
++                  {"type": "integer"}
++                ]
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [
++            {
++              "name": "window",
++              // RooTitanium (0328): windows.Window come oggetto generico: col $ref tabs.h e windows.h
++                  // si includerebbero a vicenda
++                  "type": "object", "additionalProperties": {"type": "any"},
++              "description": "Contains details about the window whose tabs were highlighted."
++            }
++          ]
++        }
++      },
+       // RooTitanium (patch 0327): captureVisibleTab e detectLanguage, da
+       // chrome/common/extensions/api/tabs.json
+       {
+@@ -647,6 +980,63 @@
+       }
+     ],
+     "events": [
++      // RooTitanium (patch 0328): eventi, da chrome/common/extensions/api/tabs.json
++      {
++        "name": "onZoomChange",
++        "type": "function",
++        "description": "Fired when a tab is zoomed.",
++        "parameters": [{
++          "type": "object",
++          "name": "ZoomChangeInfo",
++          "properties": {
++            "tabId": {"type": "integer", "minimum": 0},
++            "oldZoomFactor": {"type": "number"},
++            "newZoomFactor": {"type": "number"},
++            "zoomSettings": {"$ref": "ZoomSettings"}
++          }
++        }]
++      },
++      {
++        "name": "onMoved",
++        "type": "function",
++        "description": "Fired when a tab is moved within a window. Only one move event is fired, representing the tab the user directly moved. Move events are not fired for the other tabs that must move in response to the manually-moved tab. This event is not fired when a tab is moved between windows; for details, see $(ref:tabs.onDetached).",
++        "parameters": [
++          {"type": "integer", "name": "tabId", "minimum": 0},
++          {
++            "type": "object",
++            "name": "moveInfo",
++            "properties": {
++              "windowId": {"type": "integer", "minimum": 0},
++              "fromIndex": {"type": "integer", "minimum": 0},
++              "toIndex": {"type": "integer", "minimum": 0}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onHighlighted",
++        "type": "function",
++        "description": "Fired when the highlighted or selected tabs in a window changes.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "highlightInfo",
++            "properties": {
++              "windowId": {
++                "type": "integer",
++                "minimum": 0,
++                "description": "The window whose tabs changed."
++              },
++              "tabIds": {
++                "type": "array",
++                "name": "tabIds",
++                "items": {"type": "integer", "minimum": 0},
++                "description": "All highlighted tabs in the window."
++              }
++            }
++          }
++        ]
++      },
+       // RooTitanium (patch 0317): mai inviato (lo scarto di una scheda tiene il suo ID),
+       // ma deve esistere: Privacy Badger e Malwarebytes lo registrano all'avvio
+       {
+--- a/src/core/extensions/api/management_api_delegate_qt.cpp
++++ b/src/core/extensions/api/management_api_delegate_qt.cpp
+@@ -7,6 +7,10 @@
+ #include "extensions/extension_manager.h"
+ #include "extensions/extension_system_qt.h"
+ 
++#include "base/functional/bind.h"
++#include "base/task/single_thread_task_runner.h"
++#include "extensions/browser/api/management/management_api.h"
++
+ namespace extensions {
+ 
+ ManagementAPIDelegateQt::ManagementAPIDelegateQt() { }
+@@ -42,6 +46,17 @@
+                                                    const Extension *target_extension,
+                                                    bool show_programmatic_uninstall_ui) const
+ {
++    // RooTitanium (0328): Chromium aspetta che il dialogo di conferma chiami
++    // OnExtensionUninstallDialogClosed; il dialogo vuoto di Qt non lo faceva mai e
++    // management.uninstall (e uninstallSelf con conferma) restava senza risposta. RooTitanium
++    // non ha un dialogo di conferma: la richiesta si chiude come annullata dall'utente (dopo,
++    // non qui: Uninstall() risponde RespondLater solo dopo aver creato il delegato).
++    // Le estensioni si tolgono dal foglio Estensioni dell'app.
++    base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
++            FROM_HERE,
++            base::BindOnce(&ManagementUninstallFunctionBase::OnExtensionUninstallDialogClosed,
++                           scoped_refptr<ManagementUninstallFunctionBase>(function),
++                           /*did_start_uninstall=*/false, std::u16string()));
+     return std::make_unique<UninstallDialogDelegate>();
+ }
+ 

@@ -33,6 +33,11 @@ Altre cause, più rare:
 3. `sonda_dump.py api-esposte.json`
 4. `mappa_api.py <build>/src/core/Release/aarch64/gen <sorgenti chromium> api-esposte.json > api-motore.json`
 
+## Stato al 12 dicembre 2026, notte (motore con patch fino alla 0328)
+
+1095 voci esposte, 449 implementate (gruppo C chiuso). Restano «senza implementazione» solo
+`clipboard.setImageData` (ChromeOS) e `extension.getBackgroundPage` (MV2).
+
 ## Stato al 12 dicembre 2026, notte (motore con patch fino alla 0327)
 
 1073 voci esposte, 437 implementate; «senza implementazione» solo `clipboard.setImageData` (ChromeOS)

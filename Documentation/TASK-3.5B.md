@@ -132,12 +132,19 @@ Gruppo B chiuso.** Collaudo sul POCO (solo aarch64, motore BuildID a9266bf4):
     motore ha CLD3 (lo usa già «Traduci pagina»?): da verificare.
 13. ⛔ (non si fa, vedi sopra) **`declarativeNetRequest.RuleConditionKeys`** (Privacy Badger) — costante di Chrome più nuovo
     del 140: forse basta l'enum.
-14. Minori, una estensione ciascuna o nessuna delle 17: `commands.update`,
+14. ✅ (0328, 12 dic) Minori — collaudati sul POCO (motore BuildID 27a17bb9), goBack/goForward,
+    zoom e uninstallSelf anche con gesti veri via CDP. `commands.update` NON esiste in Chrome (solo
+    Firefox: 1Password la usa nel ramo Firefox) e non si fa. `system.display.getInfo` era già
+    registrata. `management.uninstall` restava senza risposta: ora «uninstall canceled by user»
+    (niente dialogo di conferma; le estensioni si tolgono dal foglio Estensioni). Testo originale:
+    Minori, una estensione ciascuna o nessuna delle 17: `commands.update`,
     `permissions.addHostAccessRequest`/`removeHostAccessRequest` (1Password),
     `management.uninstall` (registrata nel motore, comportamento da verificare: dovrebbe chiedere
     conferma all'utente), `tabs.discard`,
     `tabs.duplicate`, `tabs.goBack`/`goForward`, `tabs.getZoom`/`setZoom` (+ onZoomChange),
     `tabs.move`/`highlight` (+ eventi), `system.display.getInfo`.
+
+**Gruppo C chiuso il 12 dic (0327 + 0328).**
 
 ## D. API che nessuna delle 17 usa ma che altre estensioni diffuse usano
 

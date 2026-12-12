@@ -3023,6 +3023,11 @@
    "tipo": "namespace",
    "worker": true
   },
+  "permissions.addHostAccessRequest": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "permissions.contains": {
    "stato": "ok",
    "tipo": "function",
@@ -3044,6 +3049,11 @@
    "worker": true
   },
   "permissions.remove": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "permissions.removeHostAccessRequest": {
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -4745,6 +4755,41 @@
    "tipo": "property",
    "worker": true
   },
+  "tabs.ZoomSettingsMode": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "tabs.ZoomSettingsMode.AUTOMATIC": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.ZoomSettingsMode.DISABLED": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.ZoomSettingsMode.MANUAL": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.ZoomSettingsScope": {
+   "stato": "ok",
+   "tipo": "namespace",
+   "worker": true
+  },
+  "tabs.ZoomSettingsScope.PER_ORIGIN": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
+  "tabs.ZoomSettingsScope.PER_TAB": {
+   "stato": "ok",
+   "tipo": "property",
+   "worker": true
+  },
   "tabs.captureVisibleTab": {
    "stato": "ok",
    "tipo": "function",
@@ -4765,6 +4810,16 @@
    "tipo": "function",
    "worker": true
   },
+  "tabs.discard": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.duplicate": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "tabs.get": {
    "stato": "ok",
    "tipo": "function",
@@ -4775,12 +4830,52 @@
    "tipo": "function",
    "worker": true
   },
+  "tabs.getZoom": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.getZoomSettings": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.goBack": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.goForward": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.highlight": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.move": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
   "tabs.onActivated": {
    "stato": "ok",
    "tipo": "event",
    "worker": true
   },
   "tabs.onCreated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs.onHighlighted": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs.onMoved": {
    "stato": "ok",
    "tipo": "event",
    "worker": true
@@ -4796,6 +4891,11 @@
    "worker": true
   },
   "tabs.onUpdated": {
+   "stato": "ok",
+   "tipo": "event",
+   "worker": true
+  },
+  "tabs.onZoomChange": {
    "stato": "ok",
    "tipo": "event",
    "worker": true
@@ -4816,6 +4916,16 @@
    "worker": true
   },
   "tabs.sendMessage": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.setZoom": {
+   "stato": "ok",
+   "tipo": "function",
+   "worker": true
+  },
+  "tabs.setZoomSettings": {
    "stato": "ok",
    "tipo": "function",
    "worker": true
@@ -5599,5 +5709,5 @@
   "userScripts.unregister",
   "userScripts.update"
  ],
- "n_implementate": 437
+ "n_implementate": 449
 }
