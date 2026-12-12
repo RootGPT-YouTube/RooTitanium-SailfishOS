@@ -169,7 +169,7 @@ Window {
 
     // versione mostrata nella pagina «Informazioni». ⚠️ Tenere allineata al campo
     // Version dello spec RPM (packaging/harbour-rootitanium/harbour-rootitanium.spec).
-    readonly property string appVersion: "3.5"
+    readonly property string appVersion: "3.6"
 
     // --- Accept-Language dei profili: derivato dal locale reale ---
     // Era fisso su italiano: siccome pilota anche navigator.languages, i siti
@@ -258,7 +258,56 @@ Window {
     // diagnosi 11 lug: fullscreen+rotazione OK con <video> normali (probe);
     // il nero era solo su YouTube → auto-rotate riabilitato
     property bool autoRotateFS: true
-    readonly property int orient: ((videoFS && autoRotateFS) || manualLandscape) ? 90 : 0
+    // 3.6: il video a tutto schermo ruota in orizzontale solo se è orizzontale.
+    // All'ingresso si misurano le dimensioni del video (fsMeasureJs) e finché non c'è
+    // la risposta non si ruota: un video verticale non fa avanti e indietro.
+    // Senza un video misurabile (canvas, giochi, metadati che non arrivano)
+    // resta il comportamento di prima: orizzontale.
+    property bool fsDecided: false
+    property bool fsPortrait: false
+    property int fsTries: 0
+    readonly property int orient: ((videoFS && autoRotateFS && fsDecided && !fsPortrait) || manualLandscape) ? 90 : 0
+    // video più probabile: dentro l'elemento a tutto schermo (che all'inizio può non
+    // esserci ancora), con le dimensioni note, prima quello in riproduzione e poi il
+    // più grande. Si aggancia al suo evento resize: se a tutto schermo cambia formato
+    // (video successivo, Shorts) lo dice al QML con una riga di console.
+    readonly property string fsMeasureJs:
+        "(function(){var fe=document.fullscreenElement||document.webkitFullscreenElement;" +
+        "var l=fe?(fe.tagName==='VIDEO'?[fe]:fe.querySelectorAll('video')):document.querySelectorAll('video');" +
+        "var b=null,bs=-1;for(var i=0;i<l.length;i++){var v=l[i];if(!v.videoWidth||!v.videoHeight)continue;" +
+        "var r=v.getBoundingClientRect(),sc=(v.paused?0:1e9)+r.width*r.height;if(sc>bs){bs=sc;b=v}}" +
+        "if(!b)return '';" +
+        "if(!b.__rtFsDim){b.__rtFsDim=1;b.addEventListener('resize',function(){" +
+        "var e=document.fullscreenElement||document.webkitFullscreenElement;" +
+        "if(e&&(e===this||e.contains(this))&&this.videoWidth&&this.videoHeight)" +
+        "console.log('__rtfsdim:'+this.videoWidth+'x'+this.videoHeight)})}" +
+        "return b.videoWidth+'x'+b.videoHeight})()"
+    function fsSetDims(wh) {
+        var m = /^(\d+)x(\d+)$/.exec("" + wh)
+        if (!m) return false
+        fsPortrait = parseInt(m[2]) >= parseInt(m[1])   // quadrato: in verticale è più grande
+        fsDecided = true
+        // YouTube chiede lock('landscape') da solo: lo spoof della pagina va riallineato
+        // all'orientamento vero anche quando `orient` non cambia
+        pushOrientation()
+        return true
+    }
+    function fsMeasure() {
+        var view = currentView
+        if (!videoFS || fsDecided || !view) return
+        view.runJavaScript(fsMeasureJs, WebEngineScript.ApplicationWorld, function(res) {
+            if (!win.videoFS || win.fsDecided) return
+            if (win.fsSetDims(res)) return
+            if (++win.fsTries < 6) fsMeasureTimer.restart()
+            else { win.fsPortrait = false; win.fsDecided = true }   // nessun video: come prima
+        })
+    }
+    Timer { id: fsMeasureTimer; interval: 150; onTriggered: win.fsMeasure() }
+    onVideoFSChanged: {
+        fsMeasureTimer.stop()
+        fsDecided = false; fsPortrait = false; fsTries = 0
+        if (videoFS) fsMeasure()
+    }
 
     // ===================== task #3: display sempre acceso durante i video =====================
     // Tre segnali, perché nessuno basta da solo:
@@ -5406,6 +5455,9 @@ ${histCss}
                         if (message === "__rtsel:open") { win.openSelectMenu(this); return }
                         if (message.indexOf("__rtswipe:") === 0) { win.onSwipeMsg(this, message.substring(10)); return }
                         if (message.indexOf("__rtah:") === 0) { win.onAntiHijackMsg(this, message.substring(7)); return }
+                        if (message.indexOf("__rtfsdim:") === 0) {
+                            if (win.videoFS && this === win.currentView) win.fsSetDims(message.substring(10))
+                            return }
                         if (message.indexOf("__rtext:") === 0
                             && /^https:\/\/chromewebstore\.google\.com\//.test("" + this.url)) {
                             win.extFromStore(message.substring(8)); return }
@@ -6195,6 +6247,7 @@ ${histCss}
                     Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1
                         color: win.pal.line; opacity: 0.5 }
                     Column {
+                        id: extInfoCol
                         anchors.left: parent.left; anchors.leftMargin: 24*win.u
                         anchors.right: extSwitch.left; anchors.rightMargin: 12*win.u
                         anchors.verticalCenter: extSwitch.verticalCenter
@@ -6234,10 +6287,44 @@ ${histCss}
                         MouseArea { anchors.fill: parent; anchors.margins: -10*win.u
                             onClicked: win.extToggle(modelData) }
                     }
+                    // freccia dal nome dell'estensione (sotto la prima lettera) che scende e gira a destra
+                    // verso «Consenti script utente», così si vede che l'opzione è di quell'estensione
+                    Canvas {
+                        id: extUsArrow
+                        visible: modelData.us >= 0
+                        readonly property color tint: win.pal.muted
+                        readonly property real tipY: rowBase*win.u + 22*win.u   // centro della riga opzione
+                        x: 24*win.u
+                        y: extInfoCol.y + extInfoCol.height + 4*win.u
+                        width: 34*win.u
+                        height: Math.max(tipY - y + 6*win.u, 12*win.u)
+                        onTintChanged: requestPaint()
+                        onHeightChanged: requestPaint()
+                        onPaint: {
+                            var c = getContext("2d"), u = win.u
+                            c.reset()
+                            var lx = 7*u                 // sotto il centro della prima lettera
+                            var ty = height - 6*u        // altezza della punta
+                            var r = 6*u                  // raggio della curva a 90°
+                            c.strokeStyle = tint; c.fillStyle = tint
+                            c.lineWidth = Math.max(1.5, 2*u); c.lineCap = "round"
+                            c.beginPath()
+                            c.moveTo(lx, 0)
+                            c.lineTo(lx, ty - r)
+                            c.arcTo(lx, ty, lx + r, ty, r)
+                            c.lineTo(width - 7*u, ty)
+                            c.stroke()
+                            c.beginPath()                // punta
+                            c.moveTo(width, ty)
+                            c.lineTo(width - 9*u, ty - 5*u)
+                            c.lineTo(width - 9*u, ty + 5*u)
+                            c.closePath(); c.fill()
+                        }
+                    }
                     // «Consenti script utente» (patch 0322): solo per chi usa chrome.userScripts
                     Item {
                         visible: modelData.us >= 0
-                        anchors.left: parent.left; anchors.leftMargin: 24*win.u
+                        anchors.left: parent.left; anchors.leftMargin: 64*win.u
                         anchors.right: parent.right; anchors.rightMargin: 20*win.u
                         y: rowBase*win.u; height: 44*win.u
                         Text { anchors.left: parent.left; anchors.right: extUsSwitch.left; anchors.rightMargin: 12*win.u

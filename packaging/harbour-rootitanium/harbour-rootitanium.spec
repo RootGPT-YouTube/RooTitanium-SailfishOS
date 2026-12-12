@@ -17,8 +17,8 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.5
-Release:    4
+Version:    3.6
+Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,17 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sat Dec 12 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.6-1
+- Fullscreen video now follows the video: landscape videos rotate the
+  screen, portrait videos stay upright. If the video changes shape while in
+  fullscreen, the screen follows
+- Extensions: extension pages (panels, options, tabs) now receive browser
+  events (storage.onChanged, alarms, tabs...). Before, only the background
+  worker got them. Fixed: Bitwarden kept showing bitwarden.com after saving
+  a self-hosted (Vaultwarden) server address
+- Extensions sheet: the "Allow user scripts" switch is indented under its
+  extension, with an arrow from the extension name
+
 * Sat Dec 12 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.5-4
 - Settings: new "Secure DNS" (DNS over HTTPS) section. Off, On (falls back
   to the phone's DNS if the service does not answer) or On with no
