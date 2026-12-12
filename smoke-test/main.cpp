@@ -4,6 +4,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QtWebEngineQuick/qtwebenginequickglobal.h>
+#include <QtWebEngineCore/qwebengineglobalsettings.h>
 #include <QUrl>
 #include <QFileInfo>
 #include <QFile>
@@ -1781,6 +1782,31 @@ public:
     // stato in QUESTO processo: "" | "on:<path>" | "missing:<path>" | "space:<path>"
     Q_INVOKABLE QString widevineStatus() const { return g_widevineStatus; }
     static inline QString g_widevineStatus;
+
+    // DNS sicuro (DNS over HTTPS), 12 dic 2026. mode: "off" = DNS del sistema, "auto" = DoH con
+    // ripiego sul DNS del sistema se il servizio non risponde, "strict" = solo DoH. server =
+    // indirizzo DoH (https://…/dns-query). Il motore lo applica subito, senza riavvio; il QML lo
+    // richiama a ogni avvio. false = indirizzo non valido (la scelta precedente resta).
+    Q_INVOKABLE bool setSecureDns(const QString &mode, const QString &server)
+    {
+        QWebEngineGlobalSettings::DnsMode dns;
+        if (mode == QLatin1String("auto"))
+            dns.secureMode = QWebEngineGlobalSettings::SecureDnsMode::SecureWithFallback;
+        else if (mode == QLatin1String("strict"))
+            dns.secureMode = QWebEngineGlobalSettings::SecureDnsMode::SecureOnly;
+        else
+            dns.secureMode = QWebEngineGlobalSettings::SecureDnsMode::SystemOnly;
+        if (dns.secureMode != QWebEngineGlobalSettings::SecureDnsMode::SystemOnly) {
+            const QString s = server.trimmed();
+            if (!s.startsWith(QLatin1String("https://")))
+                return false;
+            dns.serverTemplates << s;
+        }
+        const bool ok = QWebEngineGlobalSettings::setDnsMode(dns);
+        qInfo("[rt] DNS sicuro: %s %s → %s", qPrintable(mode), qPrintable(server.trimmed()),
+              ok ? "applicato" : "rifiutato");
+        return ok;
+    }
 
     Q_INVOKABLE void setPrivacyFlags(bool dnt, bool noReferrer, bool block3pCookies)
     {

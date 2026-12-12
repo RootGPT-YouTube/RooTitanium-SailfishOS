@@ -18,7 +18,7 @@
 
 Name:       harbour-rootitanium
 Version:    3.5
-Release:    3
+Release:    4
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
 # Codice app (GPL-3.0-or-later) + Qt6/QtWebEngine bundled (LGPLv3) + Chromium (BSD).
@@ -138,6 +138,25 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sat Dec 12 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.5-4
+- Settings: new "Secure DNS" (DNS over HTTPS) section. Off, On (falls back
+  to the phone's DNS if the service does not answer) or On with no
+  exceptions; services: Cloudflare, Quad9, Mullvad, AdGuard DNS or a custom
+  address. Takes effect immediately
+- Extensions: chrome.privacy; WebRTC IP policy, hyperlink auditing and Do Not
+  Track set by an extension apply to the pages, other settings report the
+  real browser values
+- Extensions: chrome.cookies, chrome.dom and chrome.browsingData (cookies,
+  cache and site data, also per site)
+- Extensions: chrome.identity sign-in flows open in a tab and close by
+  themselves when done; chrome.fontSettings lists the system fonts
+- Extensions: tabs.captureVisibleTab, tabs.detectLanguage and
+  i18n.detectLanguage (it always answered "no language" before)
+- Extensions: tabs.goBack, goForward, zoom and duplicate; host access
+  requests; management.uninstall no longer hangs
+- Fixed: extensions with the "privacy" or "cookies" permission (Privacy
+  Badger, AdGuard, Ghostery, password managers...) can now use them
+
 * Fri Dec 11 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.5-3
 - Extensions: chrome.userScripts, with a new "Allow user scripts" switch in
   the Extensions sheet (off by default); userscript managers such as

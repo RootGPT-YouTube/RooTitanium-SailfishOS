@@ -731,6 +731,26 @@ Window {
     function barShow() { barAutoHidden = false; barLastScrollY = 0 }
     property string cfgDlDir: "downloads"   // destinazione download (token in dlDirs)
     property string cfgTrLang: ""           // «Traduci pagina»: lingua di arrivo ("" = di sistema)
+    // DNS sicuro (DNS over HTTPS), 12 dic 2026: "off" = DNS del telefono, "auto" = cifrato con
+    // ripiego sul DNS del telefono, "strict" = solo cifrato. Servizio scelto e indirizzo
+    // personalizzato. Applicato dal motore subito (rtNative.setSecureDns) e a ogni avvio.
+    property string cfgDnsMode: "off"
+    property string cfgDnsSrv: "cloudflare"
+    property string cfgDnsCustom: ""
+    readonly property var dnsServerOrder: ["cloudflare", "quad9", "mullvad", "adguard"]
+    readonly property var dnsServers: ({
+        cloudflare: { n: "Cloudflare (1.1.1.1)", u: "https://cloudflare-dns.com/dns-query",
+                      it: "Di solito il più veloce. Nessun filtro.", en: "Usually the fastest. No filtering." },
+        quad9:      { n: "Quad9", u: "https://dns.quad9.net/dns-query",
+                      it: "Blocca i siti truffa e quelli con virus. Fondazione senza scopo di lucro, in Svizzera.",
+                      en: "Blocks scam and malware sites. Non-profit foundation based in Switzerland." },
+        mullvad:    { n: "Mullvad", u: "https://dns.mullvad.net/dns-query",
+                      it: "Nessun filtro, non tiene un registro delle richieste. Svezia.",
+                      en: "No filtering, keeps no log of requests. Sweden." },
+        adguard:    { n: "AdGuard DNS", u: "https://dns.adguard-dns.com/dns-query",
+                      it: "Blocca anche pubblicità e tracciatori su tutti i siti.",
+                      en: "Also blocks ads and trackers on every site." }
+    })
     // cartelle standard SFOS (inglesi anche con lingua italiana, verificato sul
     // device); scelta chiusa: niente path liberi = niente dir inesistenti
     readonly property var dlDirs: ({
@@ -836,6 +856,13 @@ Window {
         if (!engineFor(cfgSearch)) cfgSearch = "duckduckgo"
         cfgDlDir        = kvGet("set_dldir", "downloads")
         cfgTrLang       = kvGet("set_trlang", "")
+        cfgDnsMode      = kvGet("set_dnsmode", "off")
+        if (["off", "auto", "strict"].indexOf(cfgDnsMode) < 0) cfgDnsMode = "off"
+        cfgDnsCustom    = kvGet("set_dnscustom", "")
+        cfgDnsSrv       = kvGet("set_dnssrv", "cloudflare")
+        if (cfgDnsSrv !== "custom" && !dnsServers[cfgDnsSrv]) cfgDnsSrv = "cloudflare"
+        if (cfgDnsSrv === "custom" && !cfgDnsCustom.length) cfgDnsSrv = "cloudflare"
+        if (typeof rtNative !== "undefined") rtNative.setSecureDns(cfgDnsMode, dnsServerUrl())
         cfgUaCustom     = cleanUA(kvGet("set_uacustom", ""))
         cfgUaMode       = kvGet("set_uamode", "android")
         if (cfgUaMode !== "sailfish" && cfgUaMode !== "custom") cfgUaMode = "android"
@@ -856,7 +883,34 @@ Window {
         // interruttore Notifiche: spento = tacciono anche i siti gia' autorizzati
         try { rtNative.setNotificationsEnabled(cfgPermNotif) } catch(e) {}
     }
+    // DNS sicuro: indirizzo e nome del servizio scelto
+    function dnsServerUrl() { return cfgDnsSrv === "custom" ? cfgDnsCustom : dnsServers[cfgDnsSrv].u }
+    function dnsServerName() { return cfgDnsSrv === "custom" ? t("il servizio personalizzato", "the custom service") : dnsServers[cfgDnsSrv].n }
+    // Cambia modo/servizio/indirizzo e li applica al motore; se il motore rifiuta (indirizzo non
+    // valido) torna alla scelta di prima, così la pagina mostra sempre quella in uso.
+    function setDns(mode, srv, custom) {
+        var prima = [cfgDnsMode, cfgDnsSrv, cfgDnsCustom]
+        cfgDnsMode = mode; cfgDnsSrv = srv; cfgDnsCustom = custom
+        var ok = (typeof rtNative === "undefined") || rtNative.setSecureDns(cfgDnsMode, dnsServerUrl())
+        if (!ok) {
+            cfgDnsMode = prima[0]; cfgDnsSrv = prima[1]; cfgDnsCustom = prima[2]
+            if (typeof rtNative !== "undefined") rtNative.setSecureDns(cfgDnsMode, dnsServerUrl())
+            toast.show(srv === "custom" && !custom.length
+                ? t("Scrivi prima l'indirizzo del servizio personalizzato, qui sotto", "Enter the custom service address below first")
+                : t("Indirizzo non valido: deve iniziare con https:// (es. https://dns.esempio.it/dns-query)", "Invalid address: it must start with https:// (e.g. https://dns.example.com/dns-query)"))
+            return false
+        }
+        kvSet("set_dnsmode", cfgDnsMode); kvSet("set_dnssrv", cfgDnsSrv); kvSet("set_dnscustom", cfgDnsCustom)
+        toast.show(cfgDnsMode === "off"
+            ? t("DNS sicuro spento: si usa il DNS del telefono", "Secure DNS off: the phone's DNS is used")
+            : cfgDnsMode === "auto"
+            ? t("DNS sicuro acceso con ", "Secure DNS on with ") + dnsServerName()
+            : t("DNS sicuro acceso senza eccezioni con ", "Secure DNS on, no exceptions, with ") + dnsServerName())
+        return true
+    }
     function applySetting(k, v) {
+        if (k === "dns")           { setDns(v, cfgDnsSrv, cfgDnsCustom); return }
+        if (k === "dnssrv")        { setDns(cfgDnsMode, v, cfgDnsCustom); return }
         if (k === "homepage") {
             v = v.trim()
             // senza schema: completa a https:// (come la barra indirizzi)
@@ -1744,6 +1798,7 @@ Window {
             // User agent personalizzato e percorso di Widevine (5 dic 2026)
             var mSUa   = u.match(/^https:\/\/settings\.local\/setua\?u=(.*)$/)
             var mSWv   = u.match(/^https:\/\/settings\.local\/setwv\?p=(.*)$/)
+            var mSDns  = u.match(/^https:\/\/settings\.local\/setdns\?u=(.*)$/)   // DNS sicuro personalizzato
             var formDec = function(x) { try { return decodeURIComponent(x.replace(/\+/g, "%20")) } catch(e) { return "" } }
             win.settingsClearArm = (u === "https://settings.local/cleardata")
             if (mSet) {
@@ -1758,6 +1813,15 @@ Window {
                 toast.show(win.cfgHome.length ? "Pagina iniziale salvata" : "Pagina iniziale: HOME di RooTitanium")
             }
             else if (mAddS) win.addCustomEngine(formDec(mAddS[1]), formDec(mAddS[2]))
+            else if (mSDns) {
+                // indirizzo scritto = lo si vuole usare: se il DNS sicuro era spento lo accende
+                // («Acceso», con ripiego); vuoto = toglie il personalizzato
+                var dnsU = formDec(mSDns[1]).trim()
+                if (dnsU.length)
+                    win.setDns(win.cfgDnsMode === "off" ? "auto" : win.cfgDnsMode, "custom", dnsU)
+                else
+                    win.setDns(win.cfgDnsMode, win.cfgDnsSrv === "custom" ? "cloudflare" : win.cfgDnsSrv, "")
+            }
             else if (mSUa) {
                 var ua = win.cleanUA(formDec(mSUa[1]))
                 win.setUaMode(ua.length ? "custom" : "android", ua)
@@ -3256,7 +3320,9 @@ ${body}
     // (task 1.4). Ritorna "" per le chiavi che devono comunque ricaricare
     // (uitheme ricolora tutta la pagina; cleardata/sethome cambiano struttura).
     function settingsLiveJs(k, v) {
-        if (k === "search" || k === "dldir" || k === "trlang" || k === "ua") {   // radio: sposta il pallino nel gruppo
+        // DNS sicuro: se la scelta è stata rifiutata la pagina si ricarica e mostra quella in uso
+        if ((k === "dns" && cfgDnsMode !== v) || (k === "dnssrv" && cfgDnsSrv !== v)) return ""
+        if (k === "search" || k === "dldir" || k === "trlang" || k === "ua" || k === "dns" || k === "dnssrv") {   // radio: sposta il pallino nel gruppo
             return "(function(){var g=document.querySelectorAll('.rg_" + k + "');"
                  + "for(var i=0;i<g.length;i++)g[i].classList.remove('on');"
                  + "var a=document.getElementById('rad_" + k + "_" + v + "');"
@@ -3321,6 +3387,31 @@ ${body}
         var uaRows = uaRow("android", win.t("Predefinito (Android)", "Default (Android)"), uaMobile)
                    + uaRow("sailfish", "Sailfish OS", uaSailfish)
                    + (cfgUaCustom.length ? uaRow("custom", win.t("Personalizzato", "Custom"), cfgUaCustom) : "")
+        // DNS sicuro: tre modi spiegati a parole + il servizio
+        var dnsRow = function(v, title, desc) {
+            return '<a class="srow" id="rad_dns_' + v + '" href="https://settings.local/set?k=dns&v=' + v + '">'
+                 + '<span class="rad rg_dns' + (cfgDnsMode === v ? ' on' : '') + '"></span>'
+                 + '<span class="sbody"><span class="st">' + title + '</span>'
+                 + '<span class="sd">' + desc + '</span></span></a>'
+        }
+        var dnsRows = dnsRow("off", win.t("Spento", "Off"),
+                             win.t("Si usa il DNS del telefono, come le altre app.",
+                                   "The phone's DNS is used, like other apps."))
+                    + dnsRow("auto", win.t("Acceso (consigliato)", "On (recommended)"),
+                             win.t("Le richieste viaggiano cifrate verso il servizio scelto qui sotto. Se il servizio non risponde, per quella volta si usa il DNS del telefono: i siti si aprono sempre.",
+                                   "Requests travel encrypted to the service chosen below. If the service doesn't answer, the phone's DNS is used that time: sites always open."))
+                    + dnsRow("strict", win.t("Acceso, senza eccezioni", "On, no exceptions"),
+                             win.t("Solo richieste cifrate, mai il DNS del telefono. Più privato, ma se il servizio non risponde i siti non si aprono: in quel caso torna su «Acceso».",
+                                   "Encrypted requests only, never the phone's DNS. More private, but if the service doesn't answer, sites won't open: if that happens, switch back to “On”."))
+        var dnsSrvRow = function(k, name, desc) {
+            return '<a class="srow" id="rad_dnssrv_' + k + '" href="https://settings.local/set?k=dnssrv&v=' + k + '">'
+                 + '<span class="rad rg_dnssrv' + (cfgDnsSrv === k ? ' on' : '') + '"></span>'
+                 + '<span class="sbody"><span class="st">' + name + '</span>'
+                 + '<span class="sd"' + (k === "custom" ? ' style="word-break:break-all"' : '') + '>' + desc + '</span></span></a>'
+        }
+        var dnsSrvRows = dnsServerOrder.map(function(k) {
+            return dnsSrvRow(k, dnsServers[k].n, win.t(dnsServers[k].it, dnsServers[k].en))
+        }).join("") + (cfgDnsCustom.length ? dnsSrvRow("custom", win.t("Personalizzato", "Custom"), htmlEsc(cfgDnsCustom)) : "")
         // Widevine: stato in QUESTO processo + percorso salvato per il prossimo avvio
         var wvNow = (typeof rtNative !== "undefined") ? "" + rtNative.widevineStatus() : ""
         var wvSaved = (typeof rtNative !== "undefined") ? "" + rtNative.startupWidevinePath() : ""
@@ -3392,6 +3483,16 @@ ${sToggle("storage3p", cfg3pStorage, win.t("Isola lo storage di terze parti", "I
 <a class="srow" href="https://permissions.local/"><span class="sbody"><span class="st">${win.t("Permessi siti", "Site Permissions")}</span><span class="sd">${win.t("Decisioni per singolo sito su fotocamera, microfono, posizione, notifiche", "Per-site choices for camera, microphone, location, notifications")}</span></span><span class="chev">›</span></a>
 ${(typeof rtNative !== "undefined" && rtNative.sfbAvailable()) ? '<a class="srow" href="https://import.local/"><span class="sbody"><span class="st">' + win.t("Importa da Sailfish Browser", "Import from Sailfish Browser") + '</span><span class="sd">' + win.t("Scegli cosa portare qui: segnalibri, cronologia, cookie, permessi dei siti", "Choose what to bring over: bookmarks, history, cookies, site permissions") + '</span></span><span class="chev">›</span></a>' : ''}
 ${clearRow}
+<h2>${win.t("DNS sicuro", "Secure DNS")}</h2>
+<div class="sd" style="padding:4px 2px 6px">${win.t("Per aprire un sito, il telefono chiede prima il suo indirizzo a un servizio chiamato DNS. Di solito la domanda viaggia in chiaro e chi gestisce la rete (il wifi, l'operatore) può vedere quali siti visiti. Con il DNS sicuro (DNS over HTTPS) la domanda è cifrata. Vale da subito.", "To open a site, the phone first asks a service called DNS for its address. Usually the question travels unencrypted, so whoever runs the network (the Wi-Fi, your carrier) can see which sites you visit. With Secure DNS (DNS over HTTPS) the question is encrypted. Takes effect immediately.")}</div>
+${dnsRows}
+<div class="sd" style="padding:14px 2px 2px;font-weight:600">${win.t("Servizio", "Service")}</div>
+${dnsSrvRows}
+<form action="https://settings.local/setdns" method="get">
+<input name="u" value="${htmlEsc(cfgDnsCustom)}" placeholder="${win.t("Altro servizio: https://…/dns-query", "Other service: https://…/dns-query")}" inputmode="url" autocapitalize="off" autocorrect="off">
+<button>${win.t("Usa", "Use")}</button>
+</form>
+<div class="sd" style="padding:8px 2px 0">${win.t("Per esempio l'indirizzo personale di NextDNS. Vuoto + Usa = toglie il servizio personalizzato.", "For example your personal NextDNS address. Empty + Use = removes the custom service.")}</div>
 <h2>${win.t("Notifiche push dei siti", "Site push notifications")}</h2>
 ${sToggle("pushsites", cfgPushSites, win.t("Notifiche push dei siti (BETA)", "Site push notifications (BETA)"), pushStatusText())}
 <a class="srow" href="https://pushhelp.local/"><span class="sbody"><span class="st">${win.t("Istruzioni", "Instructions")}</span><span class="sd">${win.t("Cosa serve (Foghorn), come attivarle e come provarle", "What you need (Foghorn), how to turn them on and test them")}</span></span><span class="chev">›</span></a>
