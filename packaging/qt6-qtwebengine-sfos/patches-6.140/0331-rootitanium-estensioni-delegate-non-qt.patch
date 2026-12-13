@@ -1,0 +1,147 @@
+--- a/src/core/client_hints.cpp
++++ b/src/core/client_hints.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include "profile_qt.h"
+ #include "web_contents_delegate_qt.h"
++#include "web_contents_view_qt.h"
++#include "content/browser/web_contents/web_contents_impl.h"
+ #include "web_engine_settings.h"
+ 
+ #include "components/embedder_support/user_agent_utils.h"
+@@ -146,6 +148,15 @@
+         webContents = guest_view::GuestViewBase::GetTopLevelWebContents(webContents);
+ #endif
+ 
++    // RooTitanium (patch 0331): le WebContents create dalle estensioni (documenti offscreen,
++    // pagine di sfondo) hanno come delegate un extensions::ExtensionHost, non un
++    // WebContentsDelegateQt: il static_cast cieco chiamava una vtable sbagliata (SIGBUS
++    // «PC Alignment exception» appena un documento offscreen caricava un iframe https).
++    // Come in ContentBrowserClientQt::OverrideWebPreferences: senza client Qt, niente cast.
++    if (webContents
++        && !WebContentsViewQt::from(static_cast<content::WebContentsImpl *>(webContents)->GetView())->client())
++        return true;
++
+     if (webContents) {
+         WebContentsDelegateQt* delegate =
+                 static_cast<WebContentsDelegateQt*>(webContents->GetDelegate());
+--- a/src/core/content_browser_client_qt.cpp
++++ b/src/core/content_browser_client_qt.cpp
+@@ -654,6 +654,11 @@
+     content::WebContents* webContents = content::WebContents::FromRenderFrameHost(opener);
+ 
+     WebEngineSettings *settings = nullptr;
++    // RooTitanium (patch 0331): una finestra aperta da un documento offscreen o da una pagina
++    // di sfondo di un'estensione ha un delegate extensions::ExtensionHost: niente cast
++    if (webContents
++        && !WebContentsViewQt::from(static_cast<content::WebContentsImpl *>(webContents)->GetView())->client())
++        webContents = nullptr;
+     if (webContents) {
+         WebContentsDelegateQt* delegate =
+                 static_cast<WebContentsDelegateQt*>(webContents->GetDelegate());
+@@ -988,6 +993,11 @@
+ 
+ bool ContentBrowserClientQt::HasErrorPage(int httpStatusCode, content::WebContents *contents)
+ {
++    // RooTitanium (patch 0331): pagine d'errore dentro i documenti delle estensioni
++    // (delegate extensions::ExtensionHost): niente cast
++    if (contents
++        && !WebContentsViewQt::from(static_cast<content::WebContentsImpl *>(contents)->GetView())->client())
++        contents = nullptr;
+     if (contents) {
+         WebEngineSettings *settings = nullptr;
+         WebContentsDelegateQt *delegate =
+--- a/src/core/render_widget_host_view_qt.cpp
++++ b/src/core/render_widget_host_view_qt.cpp
+@@ -344,14 +344,17 @@
+ // Set focus to the associated View component.
+ void RenderWidgetHostViewQt::Focus()
+ {
+-    if (!isPopup())
++    if (!isPopup() && m_delegate) // RooTitanium (patch 0331)
+         m_delegate->setKeyboardFocus();
+     host()->Focus();
+ }
+ 
+ bool RenderWidgetHostViewQt::HasFocus()
+ {
+-    return m_delegate->hasKeyboardFocus();
++    // RooTitanium (patch 0331): i documenti offscreen delle estensioni (es. il «doublefetch»
++    // di Ghostery, che carica pagine https in un iframe) non hanno un delegate Qt: SIGSEGV
++    // nel commit della navigazione (RenderFrameHostManager::CommitPending → HasFocus)
++    return m_delegate && m_delegate->hasKeyboardFocus();
+ }
+ 
+ bool RenderWidgetHostViewQt::IsPointerLocked()
+@@ -430,6 +433,8 @@
+     if (request_unadjusted_movement)
+         return blink::mojom::PointerLockResult::kUnsupportedOptions;
+ 
++    if (!m_delegate) // RooTitanium (patch 0331)
++        return blink::mojom::PointerLockResult::kWrongDocument;
+     delegateClient()->resetPreviousMousePosition();
+     m_delegate->lockMouse();
+     m_isMouseLocked = true;
+@@ -446,7 +451,8 @@
+ 
+ void RenderWidgetHostViewQt::UnlockPointer()
+ {
+-    m_delegate->unlockMouse();
++    if (m_delegate) // RooTitanium (patch 0331)
++        m_delegate->unlockMouse();
+     qApp->restoreOverrideCursor();
+     m_isMouseLocked = false;
+     host()->LostPointerLock();
+@@ -500,6 +506,8 @@
+     hotY *= imageDpr;
+ #endif
+ 
++    if (!m_delegate) // RooTitanium (patch 0331)
++        return false;
+     m_delegate->updateCursor(QCursor(QPixmap::fromImage(std::move(imageQt)), qRound(hotX), qRound(hotY)));
+     return true;
+ }
+@@ -616,12 +624,14 @@
+     case ui::mojom::CursorType::kCustom:
+         if (cursorInfo.custom_bitmap().colorType() == SkColorType::kN32_SkColorType) {
+             QImage cursor = toQImage(cursorInfo.custom_bitmap(), QImage::Format_ARGB32);
++            if (m_delegate) // RooTitanium (patch 0331)
+             m_delegate->updateCursor(QCursor(QPixmap::fromImage(cursor), cursorInfo.custom_hotspot().x(), cursorInfo.custom_hotspot().y()));
+             return;
+         }
+         break;
+     }
+-    m_delegate->updateCursor(QCursor(shape));
++    if (m_delegate) // RooTitanium (patch 0331)
++        m_delegate->updateCursor(QCursor(shape));
+ }
+ 
+ input::CursorManager *RenderWidgetHostViewQt::GetCursorManager()
+@@ -695,6 +705,8 @@
+         // this would hide the virtual keyboard if a child of the focused node is removed.
+         return;
+     }
++    if (!m_delegate) // RooTitanium (patch 0331)
++        return;
+ 
+     m_delegate->setInputMethodHints(inputMethodHints());
+ 
+@@ -965,7 +977,8 @@
+ 
+ bool RenderWidgetHostViewQt::updateScreenInfo()
+ {
+-
++    if (!m_delegate) // RooTitanium (patch 0331)
++        return false;
+     QWindow *window = m_delegate->Window();
+     if (!window)
+         return false;
+@@ -1069,7 +1082,7 @@
+ void RenderWidgetHostViewQt::FocusedNodeChanged(bool is_editable_node, const gfx::Rect& node_bounds_in_screen)
+ {
+     Q_UNUSED(node_bounds_in_screen);
+-    if (!is_editable_node) {
++    if (!is_editable_node && m_delegate) { // RooTitanium (patch 0331)
+         m_delegate->inputMethodStateChanged(false /*editorVisible*/, false /*passwordInput*/);
+         m_delegate->setInputMethodHints(Qt::ImhNone);
+     }

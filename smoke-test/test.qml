@@ -504,12 +504,18 @@ Window {
     // morto: Chromium non sa più creare renderer) si avvisa e ci si ferma.
     // Le schede in secondo piano si curano quando tornano davanti.
     onCurrentViewChanged: if (currentView && currentView.renderDead) Qt.callLater(renderRecover, currentView)
-    function onRenderDead(view, status) {
-        console.warn("[rt] renderer terminato, stato " + status + (view === currentView ? " (scheda attiva)" : ""))
+    function onRenderDead(view, status, code) {
+        console.warn("[rt] renderer terminato, stato " + status + " codice " + code
+                     + (view === currentView ? " (scheda attiva)" : ""))
         view.renderDead = true
         // Crashed = errore del motore (es. SIGSEGV su consent.yahoo.com, 1/12):
         // dire «mancanza di memoria» mandava l'utente a cercare un guasto che non c'era
         view.renderCrashed = (status === WebEngineView.CrashedTerminationStatus)
+        // Abnormal = il renderer è uscito da sé con un codice d'errore: non è il killer
+        // di memoria (segnalazione XA2 13/12 su portablemarkdown, 4 GB liberi e avviso
+        // «memoria»). Restano «memoria» solo Killed (SIGKILL/SIGTERM, OOM) e Normal
+        // (a zygote morto Chromium non legge l'uscita e la dichiara normale)
+        view.renderOther = (status === WebEngineView.AbnormalTerminationStatus)
         if (view === currentView) Qt.callLater(renderRecover, view)
     }
     function renderRecover(view) {
@@ -519,6 +525,9 @@ Window {
             if (view.renderCrashed)
                 toast.show(win.t("La pagina si è bloccata di nuovo per un errore del motore del browser. Prova a disattivare le estensioni per questo sito.",
                                  "The page crashed again due to a browser engine error. Try disabling extensions for this site."))
+            else if (view.renderOther)
+                toast.show(win.t("La pagina si è chiusa di nuovo in modo inatteso.",
+                                 "The page closed unexpectedly again."))
             else
                 toast.show(win.t("La pagina si è chiusa di nuovo per mancanza di memoria. Chiudi altre app (es. Android) o riavvia RooTitanium.",
                                  "The page closed again due to low memory. Close other apps (e.g. Android) or restart RooTitanium."))
@@ -529,6 +538,9 @@ Window {
         if (view.renderCrashed)
             toast.show(win.t("Pagina ricaricata dopo un errore del motore del browser",
                              "Page reloaded after a browser engine error"))
+        else if (view.renderOther)
+            toast.show(win.t("Pagina ricaricata dopo una chiusura inattesa",
+                             "Page reloaded after an unexpected close"))
         else
             toast.show(win.t("Pagina ricaricata: il sistema l'aveva chiusa per liberare memoria",
                              "Page reloaded: the system had closed it to free memory"))
@@ -5229,12 +5241,13 @@ ${histCss}
                     property real renderRecoverAt: 0
                     // true = il renderer è andato in crash (SIGSEGV…), non ucciso per memoria
                     property bool renderCrashed: false
+                    property bool renderOther: false
                     onRenderProcessTerminated: function(status, code) {
                         // anche lo stato «normale»: a zygote morto Chromium non sa
                         // leggere l'uscita e la dichiara normale (misurato 7/11)
                         // scheda scartata dal lifecycle: Qt la ricarica da sé al ritorno
                         if (lifecycleState === WebEngineView.LifecycleState.Discarded) return
-                        win.onRenderDead(this, status)
+                        win.onRenderDead(this, status, code)
                     }
                     onScrollPositionChanged: if (index === win.currentTab) win.barOnScroll(scrollPosition.y)
                     profile: priv ? incognitoProfile : normalProfile

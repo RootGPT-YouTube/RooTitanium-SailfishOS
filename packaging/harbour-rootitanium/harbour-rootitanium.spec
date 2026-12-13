@@ -150,6 +150,12 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - Fullscreen video: players that lock the screen to landscape (Shaka Player,
   used by some Invidious instances) no longer leave fullscreen right away
   with portrait videos
+- Extensions: fixed a crash of the whole app when an extension page that
+  runs in the background (offscreen document, used for example by Ghostery)
+  loaded a web page in a frame
+- When a page closes twice in a row, the warning now says "closed
+  unexpectedly" when it was not the system that closed it, instead of
+  always blaming low memory; the log also records the exit code
 
 * Sat Dec 12 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.6-1
 - Fullscreen video now follows the video: landscape videos rotate the
