@@ -156,6 +156,10 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 - When a page closes twice in a row, the warning now says "closed
   unexpectedly" when it was not the system that closed it, instead of
   always blaming low memory; the log also records the exit code
+- armv7hl only: WebAssembly now always uses the baseline compiler. The
+  optimizing compiler crashed the page on 32-bit ARM on some sites (for
+  example portablemarkdown.com). WebAssembly is slower there, but the
+  page keeps working
 
 * Sat Dec 12 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.6-1
 - Fullscreen video now follows the video: landscape videos rotate the

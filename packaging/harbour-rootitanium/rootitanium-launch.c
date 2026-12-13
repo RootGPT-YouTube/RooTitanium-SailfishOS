@@ -180,7 +180,18 @@ int main(int argc, char **argv) {
            /* WebRTC non deve rivelare gli IP locali (LAN) ai siti */
            "--force-webrtc-ip-handling-policy=default_public_interface_only "
            /* una pagina pubblica non puo' sondare la rete locale */
-           "--enable-features=BlockInsecurePrivateNetworkRequests";
+           "--enable-features=BlockInsecurePrivateNetworkRequests"
+#if defined(__arm__) && !defined(__aarch64__)
+           /* Solo armv7hl: il compilatore ottimizzante di V8 (Turboshaft) va in
+            * SIGSEGV sui 32 bit ARM ottimizzando il WebAssembly (segnalazione XA2
+            * del 13/12/2026, portablemarkdown.com: crash in AddPredecessor e nel
+            * GraphVisitor di DeadCodeEliminationReducer, thread ThreadPoolForeground;
+            * verificato che con questo flag la pagina funziona). Il WebAssembly resta
+            * sul compilatore di base Liftoff: più lento, ma la pagina non muore.
+            * Un --js-flags dell'utente, accodato dopo, prende il posto di questo. */
+           " --js-flags=--liftoff-only"
+#endif
+           ;
     {
         const char *user = getenv("QTWEBENGINE_CHROMIUM_FLAGS");
         if (user && *user) {
