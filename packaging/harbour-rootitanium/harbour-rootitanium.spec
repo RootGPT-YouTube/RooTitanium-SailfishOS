@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.6
+Version:    3.6.1
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,19 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sun Dec 13 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.6.1-1
+- Extensions: chrome.runtime.reload() now really reloads the extension.
+  Before, the extension was switched off and stayed off until the app was
+  restarted, and its panel was left on a dead page
+- Extensions: the extension panel now counts as the extension popup for
+  chrome.runtime.getContexts(). Fixed: Bitwarden with a self-hosted
+  (Vaultwarden) server went back to the email prompt after the second
+  factor, because it reloaded itself while its panel was still open
+- Extension panel: window.close() from the panel now closes it, as in Chrome
+- Fullscreen video: players that lock the screen to landscape (Shaka Player,
+  used by some Invidious instances) no longer leave fullscreen right away
+  with portrait videos
+
 * Sat Dec 12 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.6-1
 - Fullscreen video now follows the video: landscape videos rotate the
   screen, portrait videos stay upright. If the video changes shape while in

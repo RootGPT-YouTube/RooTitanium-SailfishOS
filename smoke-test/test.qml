@@ -169,7 +169,7 @@ Window {
 
     // versione mostrata nella pagina «Informazioni». ⚠️ Tenere allineata al campo
     // Version dello spec RPM (packaging/harbour-rootitanium/harbour-rootitanium.spec).
-    readonly property string appVersion: "3.6"
+    readonly property string appVersion: "3.6.1"
 
     // --- Accept-Language dei profili: derivato dal locale reale ---
     // Era fisso su italiano: siccome pilota anche navigator.languages, i siti
@@ -2403,6 +2403,11 @@ Window {
         em.loadFinished.connect(function(e) {
             if (e.error) console.log("[ext] caricamento fallito: " + e.path + " → " + e.error)
             if (e.isLoaded && !e.isEnabled && extOn.indexOf(e.id) >= 0) em.setExtensionEnabled(e, true)
+            // 3.6.1: estensione ricaricata (chrome.runtime.reload, patch 0330) col suo pannello
+            // aperto: la pagina ha perso il contesto (Extension context invalidated) e in
+            // Chrome il popup si chiude. Lo stesso qui
+            if (extPopupBox.open && e.id && ("" + extPopupBox.url).indexOf("chrome-extension://" + e.id + "/") === 0)
+                extPopupBox.open = false
             extRefresh()
         })
         em.installFinished.connect(function(e) {
@@ -4548,7 +4553,7 @@ ${histCss}
         try {
             ScreenOrientation.prototype.lock = function(o){
                 var L = ('' + o).indexOf('landscape') === 0;
-                window.__rtSetLandscape(L);
+                window.__rtSetLandscape(L, true);
                 return Promise.resolve();
             };
             ScreenOrientation.prototype.unlock = function(){};
@@ -4564,15 +4569,25 @@ ${histCss}
         // via CDP: exit a +23ms dall'evento, con fullscreenElement ancora null.
         // Con gli eventi a transizione assestata il layout nasce già coi valori
         // nuovi e l'orientationchange tardivo è solo una conferma innocua.
-        var pend = null;
-        window.__rtSetLandscape = function(v){
+        // 3.6.1: l'evento parte solo se lo stato finale è diverso dall'ultimo
+        // annunciato. Shaka Player (Invidious) in modalità mobile chiede
+        // lock('landscape') entrando a tutto schermo; col video verticale il QML
+        // riporta poi lo spoof in verticale e prima partiva comunque un change con
+        // 'portrait-primary': Shaka (enableFullscreenOnRotation) lo prende per una
+        // rotazione dell'utente ed esce dal tutto schermo (misurato via CDP).
+        // Il cambio chiesto da lock() aspetta di più (1200 ms): copre la misura del
+        // video nel QML (fino a 6 × 150 ms), così un'andata e ritorno non si vede.
+        var pend = null, sent = false;
+        window.__rtSetLandscape = function(v, fromLock){
             v = !!v; if (v === land) return; land = v;
             if (pend) clearTimeout(pend);
             pend = setTimeout(function(){
                 pend = null;
+                if (land === sent) return;
+                sent = land;
                 try { screen.orientation.dispatchEvent(new Event('change')); } catch(e){}
                 try { window.dispatchEvent(new Event('orientationchange')); } catch(e){}
-            }, 600);
+            }, fromLock ? 1200 : 600);
         };
     })();`
 
@@ -6586,6 +6601,18 @@ ${histCss}
                             + "header:has(> div > .pass-searchbar) > div{flex-wrap:wrap!important;row-gap:8px}"
                             + ".pass-searchbar{order:10;flex:1 0 100%!important;min-height:44px}';"
                             + "(document.head||document.documentElement).appendChild(s)})()")
+                        // 3.6.1: come il popup di Chrome, il pannello può chiudersi da sé. Qui
+                        // Chromium rifiuta window.close() («Scripts may close only the windows
+                        // that were opened by them»: la vista non l'ha aperta uno script), e
+                        // Bitwarden dopo «Esci» restava su una pagina morta. Il canale è la console.
+                        runJavaScript("window.close=function(){console.log('__rtpanelclose')}")
+                    }
+                    onJavaScriptConsoleMessage: function(level, message, lineNumber, sourceID) {
+                        if (message === "__rtpanelclose") { extPopupBox.open = false; return }
+                        // connettendo il segnale il logging JS di serie si spegne: warning ed
+                        // errori li ristampiamo noi, come per le schede
+                        if (rtDiag || level >= WebEngineView.WarningMessageLevel)
+                            console.warn("[js] " + sourceID + ":" + lineNumber + " " + message)
                     }
                     // window.close() del pannello (es. dopo una scelta) lo chiude
                     onWindowCloseRequested: extPopupBox.open = false

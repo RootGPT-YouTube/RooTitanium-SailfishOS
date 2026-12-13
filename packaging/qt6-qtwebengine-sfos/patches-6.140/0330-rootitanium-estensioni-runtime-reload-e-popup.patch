@@ -1,0 +1,158 @@
+--- a/src/core/extensions/extension_loader.h
++++ b/src/core/extensions/extension_loader.h
+@@ -61,6 +61,7 @@
+ 
+ private:
+     void loadExtensionFinished(const LoadingInfo &loadingInfo);
++    void reloadExtensionFinished(const LoadingInfo &loadingInfo);  // RooTitanium (0330)
+ 
+     // ExtensionRegistrar::Delegate:
+     void PreAddExtension(const extensions::Extension *extension,
+@@ -70,10 +71,12 @@
+     void PreUninstallExtension(scoped_refptr<const extensions::Extension> extension) override { }
+     void PostUninstallExtension(scoped_refptr<const extensions::Extension> extension, base::OnceClosure done_callback) override
+     { std::move(done_callback).Run(); }
++    // RooTitanium (patch 0330): chrome.runtime.reload() disattiva l'estensione e chiede qui
++    // di ricaricarla; prima i corpi erano vuoti e l'estensione restava spenta per sempre
+     void LoadExtensionForReload(const extensions::ExtensionId &extension_id,
+-                                const base::FilePath &path) override { }
++                                const base::FilePath &path) override;
+     void LoadExtensionForReloadWithQuietFailure(const extensions::ExtensionId &extension_id,
+-                                                const base::FilePath &path) override { }
++                                                const base::FilePath &path) override;
+     void ShowExtensionDisabledError(const extensions::Extension *extension, bool is_remote_install) override { }
+     bool CanEnableExtension(const extensions::Extension *extension) override { return true; }
+     bool CanDisableExtension(const extensions::Extension *extension) override { return true; }
+--- a/src/core/extensions/extension_loader.cpp
++++ b/src/core/extensions/extension_loader.cpp
+@@ -105,6 +105,43 @@
+     m_extensionRegistrar->ReloadExtensionWithQuietFailure(id);
+ }
+ 
++// RooTitanium (patch 0330): ricarica chiesta da chrome.runtime.reload() (Bitwarden la fa a
++// ogni blocco o uscita dalla cassaforte). ExtensionRegistrar::DoReloadExtension ha già
++// disattivato l'estensione con DISABLE_RELOAD; qui la si rilegge dal disco e la si ripassa
++// al registrar, che la riconosce come «in ricarica» (ReplaceReloadedExtension) e la
++// riaccende. Senza, restava spenta e nemmeno l'interruttore poteva riaccenderla
++// (EnableExtension ignora le estensioni in ricarica) fino al riavvio dell'app.
++void ExtensionLoader::LoadExtensionForReload(const extensions::ExtensionId &extension_id,
++                                             const base::FilePath &path)
++{
++    LoadExtensionForReloadWithQuietFailure(extension_id, path);
++}
++
++void ExtensionLoader::LoadExtensionForReloadWithQuietFailure(const extensions::ExtensionId &extension_id,
++                                                             const base::FilePath &path)
++{
++    if (path.empty())
++        return;
++    GetExtensionFileTaskRunner()->PostTaskAndReplyWithResult(
++            FROM_HERE, base::BindOnce(&loadExtensionOnFileThread, path),
++            base::BindOnce(&ExtensionLoader::reloadExtensionFinished, m_weakFactory.GetWeakPtr()));
++}
++
++void ExtensionLoader::reloadExtensionFinished(const LoadingInfo &loadingInfo)
++{
++    if (!loadingInfo.error.empty()) {
++        m_manager->onExtensionLoadError(toQt(loadingInfo.path), loadingInfo.error);
++        return;
++    }
++    scoped_refptr<const Extension> extension = loadingInfo.extension;
++    ExtensionPrefs::Get(m_browserContext)->UpdateExtensionPref(
++            extension->id(), ExtensionPrefs::kDNRStaticRulesetPref,
++            loadingInfo.rulesetPrefs.empty() ? std::nullopt
++                                             : std::optional<base::Value>(base::Value(loadingInfo.rulesetPrefs.Clone())));
++    m_extensionRegistrar->AddExtension(extension);
++    m_manager->onExtensionLoaded(extension.get());
++}
++
+ void ExtensionLoader::loadExtensionFinished(const LoadingInfo &loadingInfo)
+ {
+     if (!loadingInfo.error.empty()) {
+--- a/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc
++++ b/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc
+@@ -43,6 +43,7 @@
+ #include "extensions/common/manifest_handlers/background_info.h"
+ #include "extensions/common/manifest_handlers/shared_module_info.h"
+ #include "extensions/common/mojom/view_type.mojom.h"
++#include "extensions/common/api/extension_action/action_info.h"  // RooTitanium (0330)
+ #include "storage/browser/file_system/isolated_context.h"
+ #include "url/gurl.h"
+ 
+@@ -949,7 +950,75 @@
+ 
+   return results;
+ #else
+-  return {};
++  // RooTitanium (patch 0330): prima qui c'era solo «return {}»: nessuna pagina di
++  // un'estensione contava mai come POPUP o TAB. Bitwarden prima di chrome.runtime.reload()
++  // aspetta che il suo popup sia chiuso (getContexts → "POPUP"); senza contesti ricaricava
++  // a pannello aperto, anche in mezzo al login col secondo fattore. Le viste di Qt non
++  // hanno un tipo (kInvalid): il pannello delle estensioni dell'app è quella che mostra
++  // esattamente il default_popup del manifest (senza query: il «popout» di Bitwarden,
++  // ?uilocation=popout, è una scheda); le altre pagine dell'estensione sono schede.
++  ProcessManager* const process_manager =
++      ProcessManager::Get(browser_context());
++  CHECK(process_manager);
++
++  GURL popup_url;
++  if (const ActionInfo* action = ActionInfo::GetExtensionActionInfo(extension())) {
++    popup_url = action->default_popup_url;
++  }
++
++  ProcessManager::FrameSet frames =
++      process_manager->GetRenderFrameHostsForExtension(extension()->id());
++  std::vector<api::runtime::ExtensionContext> results;
++
++  for (content::RenderFrameHost* host : frames) {
++    content::WebContents* web_contents =
++        content::WebContents::FromRenderFrameHost(host);
++    if (!web_contents) {
++      continue;
++    }
++
++    api::runtime::ContextType context_type = api::runtime::ContextType::kNone;
++    switch (GetViewType(web_contents)) {
++      case mojom::ViewType::kInvalid:
++      case mojom::ViewType::kTabContents: {
++        const GURL url = host->GetLastCommittedURL();
++        const bool is_popup = popup_url.is_valid() && !url.has_query() &&
++                              url.GetWithoutRef() == popup_url.GetWithoutRef() &&
++                              host->IsInPrimaryMainFrame();
++        context_type = is_popup ? api::runtime::ContextType::kPopup
++                                : api::runtime::ContextType::kTab;
++        break;
++      }
++      case mojom::ViewType::kOffscreenDocument:
++        context_type = api::runtime::ContextType::kOffscreenDocument;
++        break;
++      case mojom::ViewType::kExtensionSidePanel:
++        context_type = api::runtime::ContextType::kSidePanel;
++        break;
++      default:
++        break;
++    }
++    if (context_type == api::runtime::ContextType::kNone) {
++      continue;
++    }
++
++    api::runtime::ExtensionContext context;
++    context.context_type = context_type;
++    context.context_id =
++        ExtensionApiFrameIdMap::GetContextId(host).AsLowercaseString();
++    context.tab_id = extension_misc::kUnknownTabId;
++    context.frame_id = GetFrameId(*host);
++    context.window_id = extension_misc::kUnknownWindowId;
++    context.document_id =
++        ExtensionApiFrameIdMap::GetDocumentId(host).ToString();
++    context.document_url = host->GetLastCommittedURL().spec();
++    context.document_origin = host->GetLastCommittedOrigin().Serialize();
++    context.incognito = host->GetBrowserContext()->IsOffTheRecord();
++
++    results.push_back(std::move(context));
++  }
++
++  return results;
+ #endif  // !BUILDFLAG(IS_QTWEBENGINE)
+ }
+ 
