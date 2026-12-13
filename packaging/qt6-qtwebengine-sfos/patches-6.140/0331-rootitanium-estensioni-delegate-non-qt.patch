@@ -1,3 +1,17 @@
+--- a/src/core/authenticator_request_dialog_controller.cpp
++++ b/src/core/authenticator_request_dialog_controller.cpp
+@@ -53,9 +53,8 @@
+         return;
+ 
+     WebContentsAdapterClient *adapterClient = nullptr;
+-    if (webContent)
+-        adapterClient =
+-                static_cast<WebContentsDelegateQt *>(webContent->GetDelegate())->adapterClient();
++    if (WebContentsDelegateQt *delegate = WebContentsDelegateQt::fromWebContents(webContent)) // RooTitanium (patch 0331)
++        adapterClient = delegate->adapterClient();
+ 
+     if (adapterClient) {
+ 
 --- a/src/core/client_hints.cpp
 +++ b/src/core/client_hints.cpp
 @@ -6,6 +6,8 @@
@@ -27,7 +41,43 @@
                  static_cast<WebContentsDelegateQt*>(webContents->GetDelegate());
 --- a/src/core/content_browser_client_qt.cpp
 +++ b/src/core/content_browser_client_qt.cpp
-@@ -654,6 +654,11 @@
+@@ -312,7 +312,11 @@
+                                                    bool strict_enforcement,
+                                                    base::OnceCallback<void(content::CertificateRequestResultType)> callback)
+ {
+-    WebContentsDelegateQt* contentsDelegate = static_cast<WebContentsDelegateQt*>(webContents->GetDelegate());
++    WebContentsDelegateQt* contentsDelegate = WebContentsDelegateQt::fromWebContents(webContents);
++    if (!contentsDelegate) { // RooTitanium (patch 0331): niente vista Qt a cui chiedere
++        std::move(callback).Run(content::CERTIFICATE_REQUEST_RESULT_TYPE_DENY);
++        return;
++    }
+ 
+     QSharedPointer<CertificateErrorController> errorController(new CertificateErrorController(
+             cert_error, ssl_info, request_url, is_main_frame_request, strict_enforcement, std::move(callback)));
+@@ -328,8 +332,8 @@
+                                                                   std::unique_ptr<content::ClientCertificateDelegate> delegate)
+ {
+     Q_UNUSED(browser_context);
+-    if (!clientCerts.empty()) {
+-        WebContentsDelegateQt *contentsDelegate = static_cast<WebContentsDelegateQt*>(webContents->GetDelegate());
++    WebContentsDelegateQt *contentsDelegate = WebContentsDelegateQt::fromWebContents(webContents); // RooTitanium (patch 0331)
++    if (!clientCerts.empty() && contentsDelegate) {
+ 
+         QSharedPointer<ClientCertSelectController> certSelectController(
+                 new ClientCertSelectController(certRequestInfo, std::move(clientCerts), std::move(delegate)));
+@@ -544,7 +548,10 @@
+                     [](content::RenderFrameHost *render_frame_host,
+                        mojo::PendingAssociatedReceiver<qtwebchannel::mojom::WebChannelTransportHost> receiver) {
+                         auto *web_contents = content::WebContents::FromRenderFrameHost(render_frame_host);
+-                        auto *adapter = static_cast<WebContentsDelegateQt *>(web_contents->GetDelegate())->webContentsAdapter();
++                        auto *qtDelegate = WebContentsDelegateQt::fromWebContents(web_contents); // RooTitanium (patch 0331)
++                        if (!qtDelegate)
++                            return;
++                        auto *adapter = qtDelegate->webContentsAdapter();
+                         adapter->webChannelTransport()->BindReceiver(std::move(receiver), render_frame_host);
+                     }, &rfh));
+ #endif
+@@ -654,6 +661,11 @@
      content::WebContents* webContents = content::WebContents::FromRenderFrameHost(opener);
  
      WebEngineSettings *settings = nullptr;
@@ -39,7 +89,18 @@
      if (webContents) {
          WebContentsDelegateQt* delegate =
                  static_cast<WebContentsDelegateQt*>(webContents->GetDelegate());
-@@ -988,6 +993,11 @@
+@@ -790,7 +802,9 @@
+         }
+     }
+ 
+-    WebContentsDelegateQt *contentsDelegate = static_cast<WebContentsDelegateQt*>(webContents->GetDelegate());
++    WebContentsDelegateQt *contentsDelegate = WebContentsDelegateQt::fromWebContents(webContents);
++    if (!contentsDelegate) // RooTitanium (patch 0331)
++        return;
+     contentsDelegate->launchExternalURL(toQt(url), page_transition, is_main_frame, has_user_gesture);
+ }
+ 
+@@ -988,6 +1002,11 @@
  
  bool ContentBrowserClientQt::HasErrorPage(int httpStatusCode, content::WebContents *contents)
  {
@@ -51,6 +112,249 @@
      if (contents) {
          WebEngineSettings *settings = nullptr;
          WebContentsDelegateQt *delegate =
+--- a/src/core/download_manager_delegate_qt.cpp
++++ b/src/core/download_manager_delegate_qt.cpp
+@@ -142,8 +142,8 @@
+     QString suggestedFilename;
+     bool isSavePageDownload = false;
+     WebContentsAdapterClient *adapterClient = nullptr;
+-    if (content::WebContents *webContents = content::DownloadItemUtils::GetWebContents(item)) {
+-        WebContentsDelegateQt *contentsDelegate = static_cast<WebContentsDelegateQt *>(webContents->GetDelegate());
++    // RooTitanium (patch 0331): solo download nati in una vista Qt
++    if (WebContentsDelegateQt *contentsDelegate = WebContentsDelegateQt::fromWebContents(content::DownloadItemUtils::GetWebContents(item))) {
+         adapterClient = contentsDelegate->adapterClient();
+         if (SavePageInfo *spi = contentsDelegate->savePageInfo()) {
+             // We end up here when saving non text-based files (MHTML, PDF or images)
+@@ -279,9 +279,8 @@
+     bool acceptedByDefault = false;
+     QString suggestedFilePath;
+     ProfileAdapterClient::SavePageFormat suggestedSaveFormat = ProfileAdapterClient::UnknownSavePageFormat;
+-    WebContentsDelegateQt *contentsDelegate = static_cast<WebContentsDelegateQt *>(
+-            web_contents->GetDelegate());
+-    if (SavePageInfo *spi = contentsDelegate->savePageInfo()) {
++    WebContentsDelegateQt *contentsDelegate = WebContentsDelegateQt::fromWebContents(web_contents); // RooTitanium (patch 0331)
++    if (SavePageInfo *spi = contentsDelegate ? contentsDelegate->savePageInfo() : nullptr) {
+         suggestedFilePath = spi->requestedFilePath;
+         suggestedSaveFormat = static_cast<ProfileAdapterClient::SavePageFormat>(spi->requestedFormat);
+         // Clear the delegate's SavePageInfo. It's only valid for the page currently being saved.
+@@ -303,8 +302,8 @@
+         suggestedSaveFormat = ProfileAdapterClient::MimeHtmlSaveFormat;
+ 
+     WebContentsAdapterClient *adapterClient = nullptr;
+-    if (web_contents)
+-        adapterClient = static_cast<WebContentsDelegateQt *>(web_contents->GetDelegate())->adapterClient();
++    if (WebContentsDelegateQt *d = WebContentsDelegateQt::fromWebContents(web_contents)) // RooTitanium (patch 0331)
++        adapterClient = d->adapterClient();
+ 
+     ProfileAdapterClient::DownloadItemInfo info = {};
+     // Chromium doesn't increase download ID when saving page.
+@@ -364,8 +363,8 @@
+     if (!clients.isEmpty()) {
+         WebContentsAdapterClient *adapterClient = nullptr;
+         content::WebContents *webContents = content::DownloadItemUtils::GetWebContents(download);
+-        if (webContents)
+-            adapterClient = static_cast<WebContentsDelegateQt *>(webContents->GetDelegate())->adapterClient();
++        if (WebContentsDelegateQt *d = WebContentsDelegateQt::fromWebContents(webContents)) // RooTitanium (patch 0331)
++            adapterClient = d->adapterClient();
+ 
+         ProfileAdapterClient::DownloadItemInfo info = {};
+         // Chromium doesn't increase download ID when saving page.
+--- a/src/core/extensions/extension_host_delegate_qt.cpp
++++ b/src/core/extensions/extension_host_delegate_qt.cpp
+@@ -42,7 +42,9 @@
+     Q_UNUSED(features);
+     Q_UNUSED(user_gesture);
+ 
+-    Q_UNREACHABLE();
++    // RooTitanium (patch 0331): era Q_UNREACHABLE(), cioè comportamento indefinito in
++    // release, ma ci si arriva con un window.open() da una pagina di sfondo o da un
++    // documento offscreen di un'estensione. La nuova WebContents viene scartata.
+ }
+ 
+ static void processMediaAccessRequest(content::WebContents *webContents,
+@@ -60,6 +62,14 @@
+                                                         const Extension *extension)
+ {
+     Q_UNUSED(extension);
++    // RooTitanium (patch 0331): le pagine delle estensioni (documenti offscreen, sfondo)
++    // non hanno una vista Qt a cui chiedere: SIGSEGV con getUserMedia() in un loro iframe
++    if (!WebContentsViewQt::from(static_cast<content::WebContentsImpl *>(web_contents)->GetView())->client()) {
++        std::move(callback).Run(blink::mojom::StreamDevicesSet(),
++                                blink::mojom::MediaStreamRequestResult::NOT_SUPPORTED,
++                                std::unique_ptr<content::MediaStreamUI>());
++        return;
++    }
+     base::OnceCallback<void(content::DesktopMediaID)> cb = base::BindOnce(
+             &processMediaAccessRequest, web_contents, std::move(request), std::move(callback));
+ 
+@@ -69,7 +79,10 @@
+     QObject::connect(controller, &DesktopMediaController::mediaListsInitialized, [controller, webContents]() {
+         if (webContents) {
+             auto *client = WebContentsViewQt::from(static_cast<content::WebContentsImpl *>(webContents.get())->GetView())->client();
+-            client->desktopMediaRequested(controller);
++            if (client) // RooTitanium (patch 0331)
++                client->desktopMediaRequested(controller);
++            else
++                controller->deleteLater();
+         } else {
+             controller->deleteLater();
+         }
+@@ -85,19 +98,25 @@
+     Q_UNUSED(type);
+     Q_UNUSED(extension);
+ 
+-    Q_UNREACHABLE_RETURN(false);
++    // RooTitanium (patch 0331): era Q_UNREACHABLE_RETURN(false): in release
++    // __builtin_unreachable(), e il programma proseguiva in codice a caso (SIGSEGV in
++    // memcpy, crash sul thread IO). Chromium ci arriva da solo (enumerateDevices e
++    // simili) quando una pagina dentro un documento offscreen di un'estensione elenca i
++    // dispositivi multimediali. Le pagine delle estensioni non hanno accesso ai media.
++    return false;
+ }
+ 
+ content::PictureInPictureResult ExtensionHostDelegateQt::EnterPictureInPicture(content::WebContents *web_contents)
+ {
+     Q_UNUSED(web_contents);
+ 
+-    Q_UNREACHABLE_RETURN(content::PictureInPictureResult::kNotSupported);
++    // RooTitanium (patch 0331): era Q_UNREACHABLE_RETURN (comportamento indefinito)
++    return content::PictureInPictureResult::kNotSupported;
+ }
+ 
+ void ExtensionHostDelegateQt::ExitPictureInPicture()
+ {
+-    Q_UNREACHABLE();
++    // RooTitanium (patch 0331): era Q_UNREACHABLE() (comportamento indefinito); niente da fare
+ }
+ 
+ } // namespace extensions
+--- a/src/core/extensions/plugin_service_filter_qt.cpp
++++ b/src/core/extensions/plugin_service_filter_qt.cpp
+@@ -39,7 +39,7 @@
+     if (web_contents->IsInnerWebContentsForGuest())
+         web_contents = web_contents->GetOuterWebContents();
+ 
+-    if (auto *delegate = static_cast<WebContentsDelegateQt *>(web_contents->GetDelegate())) {
++    if (auto *delegate = WebContentsDelegateQt::fromWebContents(web_contents)) { // RooTitanium (patch 0331)
+         const WebEngineSettings *settings = delegate->webEngineSettings();
+         if (!settings->testAttribute(QWebEngineSettings::PdfViewerEnabled)
+             || !settings->testAttribute(QWebEngineSettings::PluginsEnabled))
+--- a/src/core/login_delegate_qt.cpp
++++ b/src/core/login_delegate_qt.cpp
+@@ -80,6 +80,10 @@
+     if (!webContents)
+         return;
+     WebContentsAdapterClient *client = WebContentsViewQt::from(webContents->GetView())->client();
++    // RooTitanium (patch 0331): richiesta di autenticazione da un documento di un'estensione
++    // (es. iframe del documento offscreen di Ghostery): niente vista Qt, si rinuncia
++    if (!client)
++        return sendAuthToRequester(false, QString(), QString());
+ 
+     AuthenticationDialogControllerPrivate *dialogControllerData = new AuthenticationDialogControllerPrivate(m_weakFactory.GetWeakPtr());
+     dialogControllerData->url = url();
+--- a/src/core/media_capture_devices_dispatcher.cpp
++++ b/src/core/media_capture_devices_dispatcher.cpp
+@@ -298,7 +298,9 @@
+ {
+ public:
+     MediaStreamUIQt(content::WebContents *webContents, const blink::mojom::StreamDevices &devices)
+-        : m_delegate(static_cast<WebContentsDelegateQt *>(webContents->GetDelegate())->AsWeakPtr())
++        : m_delegate(WebContentsDelegateQt::fromWebContents(webContents) // RooTitanium (patch 0331)
++                     ? WebContentsDelegateQt::fromWebContents(webContents)->AsWeakPtr()
++                     : base::WeakPtr<WebContentsDelegateQt>())
+         , m_devices(devices)
+     {
+         DCHECK(m_devices.audio_device.has_value() ||
+@@ -478,7 +480,11 @@
+     }
+ 
+     bool hasDeviceId = MediaCaptureDevicesDispatcher::hasDeviceId(request);
+-    WebContentsDelegateQt *delegate = static_cast<WebContentsDelegateQt *>(webContents->GetDelegate());
++    WebContentsDelegateQt *delegate = WebContentsDelegateQt::fromWebContents(webContents);
++    if (!delegate) { // RooTitanium (patch 0331): niente vista Qt (documenti delle estensioni)
++        std::move(callback).Run(blink::mojom::StreamDevicesSet(), MediaStreamRequestResult::NOT_SUPPORTED, std::unique_ptr<content::MediaStreamUI>());
++        return;
++    }
+     WebContentsAdapterClient *adapterClient = delegate->adapterClient();
+ 
+     if (flags.testFlag(WebContentsAdapterClient::MediaDesktopVideoCapture)) {
+--- a/src/core/net/custom_url_loader_factory.cpp
++++ b/src/core/net/custom_url_loader_factory.cpp
+@@ -356,11 +356,9 @@
+     }
+     void notifySuccess() override
+     {
+-        if (m_webContents) {
+-            WebContentsDelegateQt *delegate =
+-                    static_cast<WebContentsDelegateQt *>(m_webContents->GetDelegate());
++        // RooTitanium (patch 0331): solo se la WebContents è di Qt
++        if (WebContentsDelegateQt *delegate = WebContentsDelegateQt::fromWebContents(m_webContents))
+             delegate->emitLoadSucceeded(toQt(m_request.url));
+-        }
+     }
+     void notifyReadyRead() override
+     {
+--- a/src/core/net/plugin_response_interceptor_url_loader_throttle.cpp
++++ b/src/core/net/plugin_response_interceptor_url_loader_throttle.cpp
+@@ -107,7 +107,7 @@
+     if (extension_id.empty())
+         return;
+ 
+-    WebContentsDelegateQt *contentsDelegate = static_cast<WebContentsDelegateQt *>(web_contents->GetDelegate());
++    WebContentsDelegateQt *contentsDelegate = WebContentsDelegateQt::fromWebContents(web_contents); // RooTitanium (patch 0331)
+     if (!contentsDelegate)
+         return;
+ 
+--- a/src/core/permission_manager_qt.cpp
++++ b/src/core/permission_manager_qt.cpp
+@@ -615,9 +615,15 @@
+     }
+ 
+     const auto frameToken = frameHost->GetGlobalFrameToken();
+-    WebContentsDelegateQt *contentsDelegate = static_cast<WebContentsDelegateQt *>(
+-        content::WebContents::FromRenderFrameHost(frameHost)->GetDelegate());
+-    Q_ASSERT(contentsDelegate);
++    WebContentsDelegateQt *contentsDelegate = WebContentsDelegateQt::fromWebContents(
++        content::WebContents::FromRenderFrameHost(frameHost));
++    if (!contentsDelegate) {
++        // RooTitanium (patch 0331): pagina dentro un documento di un'estensione (es. iframe
++        // del documento offscreen di Ghostery): nessuna vista Qt a cui chiedere, si nega
++        std::move(callback).Run(std::vector<content::PermissionStatus>(requestDescription.permissions.size(),
++            blink::mojom::PermissionStatus::DENIED));
++        return;
++    }
+ 
+     bool answerable = true;
+     std::vector<content::PermissionStatus> result;
+@@ -738,9 +744,10 @@
+ 
+     if (permissionTypeBlink == blink::PermissionType::CLIPBOARD_READ_WRITE ||
+         permissionTypeBlink == blink::PermissionType::CLIPBOARD_SANITIZED_WRITE) {
+-        WebContentsDelegateQt *delegate = static_cast<WebContentsDelegateQt *>(
+-                content::WebContents::FromRenderFrameHost(render_frame_host)->GetDelegate());
+-        Q_ASSERT(delegate);
++        WebContentsDelegateQt *delegate = WebContentsDelegateQt::fromWebContents(
++                content::WebContents::FromRenderFrameHost(render_frame_host)); // RooTitanium (patch 0331)
++        if (!delegate)
++            return blink::mojom::PermissionStatus::DENIED;
+         auto status = getStatusFromSettings(permissionTypeBlink, delegate->webEngineSettings());
+         if (status != blink::mojom::PermissionStatus::ASK)
+             return status;
+--- a/src/core/profile_adapter.cpp
++++ b/src/core/profile_adapter.cpp
+@@ -671,9 +671,9 @@
+ 
+     // Check if the frame token is valid, and defer to WebContentsAdapter if so
+     auto *rfh = content::RenderFrameHost::FromFrameToken(token);
+-    if (rfh) {
+-        static_cast<WebContentsDelegateQt *>(content::WebContents::FromRenderFrameHost(rfh)->GetDelegate())
+-            ->webContentsAdapter()
++    // RooTitanium (patch 0331): solo se il frame è in una vista Qt
++    if (WebContentsDelegateQt *delegate = rfh ? WebContentsDelegateQt::fromWebContents(content::WebContents::FromRenderFrameHost(rfh)) : nullptr) {
++        delegate->webContentsAdapter()
+                 ->setPermission(origin, permissionType, state, childId, serializedToken);
+         return;
+     }
 --- a/src/core/render_widget_host_view_qt.cpp
 +++ b/src/core/render_widget_host_view_qt.cpp
 @@ -344,14 +344,17 @@
@@ -145,3 +449,70 @@
          m_delegate->inputMethodStateChanged(false /*editorVisible*/, false /*passwordInput*/);
          m_delegate->setInputMethodHints(Qt::ImhNone);
      }
+--- a/src/core/web_contents_delegate_qt.cpp
++++ b/src/core/web_contents_delegate_qt.cpp
+@@ -8,6 +8,9 @@
+ 
+ #include "web_contents_delegate_qt.h"
+ 
++#include "base/no_destructor.h" // RooTitanium (patch 0331)
++#include <set>
++
+ #include "certificate_error_controller.h"
+ #include "color_chooser_controller.h"
+ #include "color_chooser_qt.h"
+@@ -77,12 +80,31 @@
+     }
+ }
+ 
++// RooTitanium (patch 0331): registro dei delegate Qt vivi (solo thread UI), per
++// riconoscere con certezza le WebContents di Qt in fromWebContents()
++static std::set<const content::WebContentsDelegate *> &qtDelegates()
++{
++    static base::NoDestructor<std::set<const content::WebContentsDelegate *>> set;
++    return *set;
++}
++
++WebContentsDelegateQt *WebContentsDelegateQt::fromWebContents(content::WebContents *webContents)
++{
++    if (!webContents)
++        return nullptr;
++    content::WebContentsDelegate *delegate = webContents->GetDelegate();
++    if (!delegate || !qtDelegates().count(delegate))
++        return nullptr;
++    return static_cast<WebContentsDelegateQt *>(delegate);
++}
++
+ WebContentsDelegateQt::WebContentsDelegateQt(content::WebContents *webContents, WebContentsAdapterClient *adapterClient)
+     : m_viewClient(adapterClient)
+     , m_findTextHelper(new FindTextHelper(webContents, adapterClient))
+     , m_loadingState(determineLoadingState(webContents))
+     , m_frameFocusedObserver(adapterClient)
+ {
++    qtDelegates().insert(this); // RooTitanium (patch 0331)
+     webContents->SetDelegate(this);
+     Observe(webContents);
+ }
+@@ -93,6 +115,7 @@
+     // WebContents destruction since WebContentsAdapterClient
+     // might be already deleted.
+ 
++    qtDelegates().erase(this); // RooTitanium (patch 0331)
+     GetJavaScriptDialogManager(web_contents())->CancelDialogs(web_contents(), false);
+ }
+ 
+--- a/src/core/web_contents_delegate_qt.h
++++ b/src/core/web_contents_delegate_qt.h
+@@ -77,6 +77,12 @@
+     WebContentsDelegateQt(content::WebContents*, WebContentsAdapterClient *adapterClient);
+     ~WebContentsDelegateQt();
+ 
++    // RooTitanium (patch 0331): il delegate Qt di una WebContents, oppure nullptr se la
++    // WebContents non è di Qt (documenti offscreen e pagine di sfondo delle estensioni hanno
++    // un extensions::ExtensionHost, i guest un GuestViewBase). Il static_cast cieco di
++    // GetDelegate() chiamava vtable sbagliate (SIGBUS «PC Alignment exception»).
++    static WebContentsDelegateQt *fromWebContents(content::WebContents *webContents);
++
+     QUrl url(content::WebContents *source) const;
+     QString title() const { return m_title; }
+ 
