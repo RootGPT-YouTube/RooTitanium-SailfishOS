@@ -505,17 +505,29 @@ Window {
     // Le schede in secondo piano si curano quando tornano davanti.
     onCurrentViewChanged: if (currentView && currentView.renderDead) Qt.callLater(renderRecover, currentView)
     function onRenderDead(view, status, code) {
+        // La causa si legge dal CODICE, non dallo stato: QtWebEngine converte lo stato di
+        // Chromium due volte (WebContentsDelegateQt e poi QQuickWebEngineViewPrivate), e in
+        // QML Crashed e Killed arrivano SCAMBIATI (XA2 13/12: «stato 3» = Killed, ma il log di
+        // Chromium diceva ProcessGone 3 (139) = SIGSEGV; sul POCO chrome://kill = SIGTERM
+        // arrivava come Crashed). Il codice è lo stato grezzo di waitpid: segnale nei 7 bit
+        // bassi (139 = SIGSEGV + core, 15 = SIGTERM, 9 = SIGKILL), codice d'uscita in quelli alti.
+        var sig = code & 0x7f
+        var cause
+        if (code > 0 && sig !== 0 && sig !== 0x7f)
+            cause = (sig === 9 || sig === 15 || sig === 2) ? "killed" : "crash"
+        else if (code > 0)
+            cause = "other"      // uscito da sé con un codice d'errore
+        else
+            cause = "killed"     // codice 0: a zygote morto Chromium non legge l'uscita
         console.warn("[rt] renderer terminato, stato " + status + " codice " + code
+                     + " (segnale " + (cause === "other" ? 0 : sig) + ", " + cause + ")"
                      + (view === currentView ? " (scheda attiva)" : ""))
         view.renderDead = true
-        // Crashed = errore del motore (es. SIGSEGV su consent.yahoo.com, 1/12):
-        // dire «mancanza di memoria» mandava l'utente a cercare un guasto che non c'era
-        view.renderCrashed = (status === WebEngineView.CrashedTerminationStatus)
-        // Abnormal = il renderer è uscito da sé con un codice d'errore: non è il killer
-        // di memoria (segnalazione XA2 13/12 su portablemarkdown, 4 GB liberi e avviso
-        // «memoria»). Restano «memoria» solo Killed (SIGKILL/SIGTERM, OOM) e Normal
-        // (a zygote morto Chromium non legge l'uscita e la dichiara normale)
-        view.renderOther = (status === WebEngineView.AbnormalTerminationStatus)
+        // crash = errore del motore (es. SIGSEGV su consent.yahoo.com, 1/12): dire
+        // «mancanza di memoria» mandava l'utente a cercare un guasto che non c'era.
+        // «memoria» resta solo per i processi uccisi (SIGKILL/SIGTERM) e per il codice 0
+        view.renderCrashed = (cause === "crash")
+        view.renderOther = (cause === "other")
         if (view === currentView) Qt.callLater(renderRecover, view)
     }
     function renderRecover(view) {
@@ -563,6 +575,9 @@ Window {
         interval: 6000
         onTriggered: {
             if (!view || view.renderProcessPid !== 0) return
+            // pagina morta di nuovo dopo la ricarica: l'avviso «di nuovo» l'ha già dato
+            // renderRecover, questo diceva a torto «memoria, riavvia» (XA2 13/12, SIGSEGV)
+            if (view.renderDead) return
             console.warn("[rt] nessun renderer dopo la ricarica: motore da riavviare")
             toast.show(win.t("Il sistema ha chiuso una parte del browser per mancanza di memoria: riavvia RooTitanium per vedere di nuovo le pagine.",
                              "The system closed part of the browser due to low memory: restart RooTitanium to see pages again."))
