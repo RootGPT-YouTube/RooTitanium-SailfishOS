@@ -47,3 +47,37 @@ esistono in 140. Il sorgente del decoder va adattato a mano:
 `DecoderBuffer::data_size()` → `size()`, `VideoFrame::kYPlane/kUPlane/kVPlane`
 → `kY/kU/kV`, `VideoFrame::stride()` ora restituisce `size_t`.
 `VideoDecoder` (interfaccia) è identica a 122.
+
+## Riallineamento al ramo 6.140.1 (14 dic 2026, task 3.7)
+
+Albero nuovo `scratch/qtwebengine-6.140.1`: repo esterno sul ramo `6.140.1`
+(278f27ce, 8 dic) e `src/3rdparty` a `06cf2ce691`. Il file `CHROMIUM_VERSION`
+dichiara «Patched with security patches up to Chromium version
+158.0.8127.89»: sono 400 backport CVE in più rispetto all'albero della 3.6.1
+(3rdparty `1e645e7e` del 2 ott), più i 3 CVE FileSystem del repo esterno.
+L'albero 6.140.0 della 3.6.1 resta intatto in `scratch/qtwebengine-6.140`.
+
+Metodo: tutte le modifiche del vecchio albero (Rinigus + 0300-0331 + droidmedia +
+file nuovi, copie `.orig*` escluse) prese come un'unica diff per repo e riportate
+con `git apply -3`. 5 conflitti, risolti a mano (originali di Qt in `*.orig-140-NNNN`):
+
+| File | Risoluzione |
+|---|---|
+| `src/core/render_widget_host_view_qt.cpp` | `Hide()` con delegate nullo: **corretta a monte** (643c718c, «Don't crash hiding a view that has no delegate»), tenuta la versione di Qt; le protezioni 0331 degli altri metodi restano |
+| `src/core/content_browser_client_qt.cpp` | **a monte** `RendererHost` per il processo (= nostra 0314), `EventRouter`+`RendererHost` per i frame (= nostra **0329, ora interamente assorbita**) e per i service worker (= nostra 0314): tolti i nostri doppioni; resta il nostro `LocalFrameHost` |
+| `src/core/CMakeLists.txt` | a monte tolto `resource_request_policy_qt` (c7d6bf8d); restano i nostri hooks delegate (0314/0318) |
+| `src/core/web_engine_context.cpp` | tenuti entrambi: blocco Windows di Qt (`isCpuDevice`) e `#elif` Linux/Ozone → EGL (Rinigus, egl-validating-command-decoder) |
+| `chromium/qtwebengine/browser/extensions/api/BUILD.gn` | deps di `tabs`: unione di quelle di Qt (9b61d62a, dipendenze mancanti) e nostre (`//base`, `//ui/base`, `//url`, CLD3 della 0327), in ordine alfabetico |
+
+Interazione da ricordare: **CVE-2026-130909** (UAF in Extensions) cambia
+`GetOrCreateGlobalObjectProperty`: `window.chrome` si legge dal descrittore,
+senza eseguire getter. La 0319 (Proxy di Proton Pass) resta valida, perché
+`Proxy::GetTarget` non esegue codice della pagina. Il suo log d'errore però non
+chiama più `GetOwnPropertyDescriptor` su un Proxy, perché farebbe scattare la
+trap della pagina. Se un'estensione definisse `chrome` con un getter, ora resterebbe
+senza API: è il comportamento voluto da Chromium. Va collaudato con Proton Pass.
+
+Le singole `03xx.patch` di questa cartella descrivono ancora la base 6.140.0
+(0307, 0314, 0318 e 0327 non applicano più una per una sul 6.140.1). La serie completa sul
+6.140.1 è la diff dell'albero nuovo; le patch singole si rigenerano dopo il
+collaudo.

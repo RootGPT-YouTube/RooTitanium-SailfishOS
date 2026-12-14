@@ -8,7 +8,7 @@ set -euo pipefail
 R=$(cd "$(dirname "$0")/../.." && pwd)
 ARCH=${ARCH:-aarch64}
 T=SailfishOS-5.1.0.11-$ARCH-qt612
-B=$R/scratch/qt612/build-$ARCH/qtwebengine
+B=${BLD:-$R/scratch/qt612/build-$ARCH/qtwebengine}   # 3.7: BLD=.../qtwebengine-6.140.1
 E="docker exec -u mersdk sailfish-sdk-build-engine_RootGPT"
 for d in core process webenginequick; do
   echo "== install src/$d"

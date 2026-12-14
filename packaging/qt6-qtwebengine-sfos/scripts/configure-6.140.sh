@@ -1,8 +1,10 @@
 #!/bin/bash
 # Configure di QtWebEngine 6.140 (Chromium 140) sopra Qt 6.12 — task 2.5 #6.
 # Dalla workstation:  ARCH=aarch64|armv7hl ./configure-6.140.sh
-# Sorgenti: scratch/qtwebengine-6.140 (ramo 6.140.0, gia' patchato: patch SFOS
-# di Rinigus + patches-6.140/ + innesto droidmedia). Build fuori dai sorgenti,
+# Sorgenti: dalla 3.7 scratch/qtwebengine-6.140.1 (ramo 6.140.1, CVE fino a
+# Chromium 158.0.8127.89; gia' patchato: patch SFOS di Rinigus + patches-6.140/ +
+# innesto droidmedia). SRC=... e BLD=... sovrascrivibili: l'albero 6.140.0 della
+# 3.6.1 resta in scratch/qtwebengine-6.140 con la sua build in .../qtwebengine. Build fuori dai sorgenti,
 # una cartella per arch, nel target sb2 clonato con Qt 6.12 (…-qt612).
 # NINJAFLAGS (default -j10) finisce in build.ninja e limita il ninja INTERNO di
 # Chromium: senza, usa nproc dell host +2 (=34) e satura i 31 GB (OOM 10 ott).
@@ -19,8 +21,8 @@ case $ARCH in
   armv7hl) T=SailfishOS-5.1.0.11-armv7hl-qt612; L=lib;   MARCH="-march=armv7-a -mfloat-abi=hard -mfpu=neon -mthumb" ;;
   *) echo "ARCH sconosciuta: $ARCH" >&2; exit 1 ;;
 esac
-SRC=$REPO/scratch/qtwebengine-6.140
-BLD=$REPO/scratch/qt612/build-$ARCH/qtwebengine
+SRC=${SRC:-$REPO/scratch/qtwebengine-6.140.1}
+BLD=${BLD:-$REPO/scratch/qt612/build-$ARCH/qtwebengine-6.140.1}
 mkdir -p "$BLD"
 FL="-O2 -pipe -Wp,-D_FORTIFY_SOURCE=2 -fexceptions -fstack-protector --param=ssp-buffer-size=4 $MARCH"
 docker exec -u mersdk sailfish-sdk-build-engine_RootGPT bash -c "cd $BLD && NINJAFLAGS='${NINJAFLAGS:--j10}' CFLAGS='$FL' CXXFLAGS='$FL' \
