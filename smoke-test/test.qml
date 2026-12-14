@@ -270,17 +270,31 @@ Window {
     // video più probabile: dentro l'elemento a tutto schermo (che all'inizio può non
     // esserci ancora), con le dimensioni note, prima quello in riproduzione e poi il
     // più grande. Si aggancia al suo evento resize: se a tutto schermo cambia formato
-    // (video successivo, Shorts) lo dice al QML con una riga di console.
+    // (video successivo, Shorts) o le dimensioni arrivano dopo (HLS che carica) lo
+    // dice al QML con una riga di console.
+    // 3.7: i player fatti come web component (Reddit shreddit-player, MSN) tengono il
+    // <video> in uno Shadow DOM, dove querySelectorAll non arriva: nessun video
+    // trovato → ripiego in orizzontale anche coi video verticali. Ora la ricerca
+    // scende negli shadow root aperti, e l'elemento a tutto schermo si cerca anche
+    // dentro di loro (document.fullscreenElement dà solo l'host).
+    // 'wait' = c'è un video ma senza dimensioni: il QML aspetta di più invece di
+    // decidere a caso.
     readonly property string fsMeasureJs:
-        "(function(){var fe=document.fullscreenElement||document.webkitFullscreenElement;" +
-        "var l=fe?(fe.tagName==='VIDEO'?[fe]:fe.querySelectorAll('video')):document.querySelectorAll('video');" +
-        "var b=null,bs=-1;for(var i=0;i<l.length;i++){var v=l[i];if(!v.videoWidth||!v.videoHeight)continue;" +
-        "var r=v.getBoundingClientRect(),sc=(v.paused?0:1e9)+r.width*r.height;if(sc>bs){bs=sc;b=v}}" +
-        "if(!b)return '';" +
-        "if(!b.__rtFsDim){b.__rtFsDim=1;b.addEventListener('resize',function(){" +
-        "var e=document.fullscreenElement||document.webkitFullscreenElement;" +
-        "if(e&&(e===this||e.contains(this))&&this.videoWidth&&this.videoHeight)" +
+        "(function(){" +
+        "function fsEl(){var e=document.fullscreenElement||document.webkitFullscreenElement;" +
+        "while(e&&e.shadowRoot&&e.shadowRoot.fullscreenElement)e=e.shadowRoot.fullscreenElement;return e}" +
+        "function vids(root){var out=[];(function w(r){var v=r.querySelectorAll('video');" +
+        "for(var i=0;i<v.length;i++)out.push(v[i]);if(r.shadowRoot)w(r.shadowRoot);" +
+        "var a=r.querySelectorAll('*');for(var j=0;j<a.length;j++)if(a[j].shadowRoot)w(a[j].shadowRoot)})(root);return out}" +
+        "function inside(fe,n){while(n){if(n===fe)return true;n=n.parentNode||n.host}return false}" +
+        "var fe=fsEl();var l=fe?(fe.tagName==='VIDEO'?[fe]:vids(fe)):[];if(!l.length)l=vids(document);" +
+        "var b=null,bs=-1,nodim=false;for(var i=0;i<l.length;i++){var v=l[i];" +
+        "if(!v.__rtFsDim){v.__rtFsDim=1;v.addEventListener('resize',function(){var e=fsEl();" +
+        "if(e&&inside(e,this)&&this.videoWidth&&this.videoHeight)" +
         "console.log('__rtfsdim:'+this.videoWidth+'x'+this.videoHeight)})}" +
+        "if(!v.videoWidth||!v.videoHeight){nodim=true;continue}" +
+        "var r=v.getBoundingClientRect(),sc=(v.paused?0:1e9)+r.width*r.height;if(sc>bs){bs=sc;b=v}}" +
+        "if(!b)return nodim?'wait':'';" +
         "return b.videoWidth+'x'+b.videoHeight})()"
     function fsSetDims(wh) {
         var m = /^(\d+)x(\d+)$/.exec("" + wh)
@@ -298,7 +312,9 @@ Window {
         view.runJavaScript(fsMeasureJs, WebEngineScript.ApplicationWorld, function(res) {
             if (!win.videoFS || win.fsDecided) return
             if (win.fsSetDims(res)) return
-            if (++win.fsTries < 6) fsMeasureTimer.restart()
+            // 6 × 150 ms senza video; con un video che non ha ancora le dimensioni
+            // fino a 20 × 150 ms (3 s), poi arriva comunque il suo resize
+            if (++win.fsTries < (res === "wait" ? 20 : 6)) fsMeasureTimer.restart()
             else { win.fsPortrait = false; win.fsDecided = true }   // nessun video: come prima
         })
     }
