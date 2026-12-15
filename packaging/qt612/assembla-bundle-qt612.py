@@ -56,9 +56,12 @@ def needed(p):
 def copia_lib_qt(stem):
     """stem = 'libQt6Core': copia il file vero e crea il link .so.6"""
     lib = f"{TGT}/usr/{L}"
+    # La versione giusta e' quella a cui punta il link .so.6: nel target possono
+    # restare anche le vecchie (6.140.0 accanto a 6.140.1).
+    vero = os.path.basename(os.path.realpath(f"{lib}/{stem}.so.6"))
     for f in sorted(os.listdir(lib)):
         p = f"{lib}/{f}"
-        if f.startswith(stem + ".so.6.") and not os.path.islink(p):
+        if f == vero and f.startswith(stem + ".so.6.") and not os.path.islink(p):
             shutil.copy2(p, f"{DST}/lib/{f}")
             link = f"{DST}/lib/{stem}.so.6"
             if os.path.lexists(link):

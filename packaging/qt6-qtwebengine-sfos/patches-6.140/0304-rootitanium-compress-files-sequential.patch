@@ -1,6 +1,8 @@
---- a/src/3rdparty/chromium/third_party/devtools-frontend/src/scripts/build/compress_files.js	2026-10-10 18:43:28.503750115 +0200
-+++ b/src/3rdparty/chromium/third_party/devtools-frontend/src/scripts/build/compress_files.js	2026-10-10 18:43:28.513926729 +0200
-@@ -80,7 +80,16 @@
+diff --git a/src/3rdparty/chromium/third_party/devtools-frontend/src/scripts/build/compress_files.js b/src/3rdparty/chromium/third_party/devtools-frontend/src/scripts/build/compress_files.js
+index b9d5bdc..7dfd987 100644
+--- a/src/3rdparty/chromium/third_party/devtools-frontend/src/scripts/build/compress_files.js
++++ b/src/3rdparty/chromium/third_party/devtools-frontend/src/scripts/build/compress_files.js
+@@ -80,7 +80,16 @@ async function main(argv) {
    const fileList = argv[fileListPosition + 1];
    const fileListContents = await readTextFile(fileList);
    const files = fileListContents.split(' ');

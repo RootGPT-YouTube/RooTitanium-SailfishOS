@@ -1,3 +1,5 @@
+diff --git a/src/3rdparty/chromium/content/browser/browser_interface_binders.cc b/src/3rdparty/chromium/content/browser/browser_interface_binders.cc
+index 311e13a..e5dfd86 100644
 --- a/src/3rdparty/chromium/content/browser/browser_interface_binders.cc
 +++ b/src/3rdparty/chromium/content/browser/browser_interface_binders.cc
 @@ -2,6 +2,13 @@

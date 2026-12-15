@@ -1,74 +1,5 @@
---- a/src/core/extensions/extension_loader.h
-+++ b/src/core/extensions/extension_loader.h
-@@ -61,6 +61,7 @@
- 
- private:
-     void loadExtensionFinished(const LoadingInfo &loadingInfo);
-+    void reloadExtensionFinished(const LoadingInfo &loadingInfo);  // RooTitanium (0330)
- 
-     // ExtensionRegistrar::Delegate:
-     void PreAddExtension(const extensions::Extension *extension,
-@@ -70,10 +71,12 @@
-     void PreUninstallExtension(scoped_refptr<const extensions::Extension> extension) override { }
-     void PostUninstallExtension(scoped_refptr<const extensions::Extension> extension, base::OnceClosure done_callback) override
-     { std::move(done_callback).Run(); }
-+    // RooTitanium (patch 0330): chrome.runtime.reload() disattiva l'estensione e chiede qui
-+    // di ricaricarla; prima i corpi erano vuoti e l'estensione restava spenta per sempre
-     void LoadExtensionForReload(const extensions::ExtensionId &extension_id,
--                                const base::FilePath &path) override { }
-+                                const base::FilePath &path) override;
-     void LoadExtensionForReloadWithQuietFailure(const extensions::ExtensionId &extension_id,
--                                                const base::FilePath &path) override { }
-+                                                const base::FilePath &path) override;
-     void ShowExtensionDisabledError(const extensions::Extension *extension, bool is_remote_install) override { }
-     bool CanEnableExtension(const extensions::Extension *extension) override { return true; }
-     bool CanDisableExtension(const extensions::Extension *extension) override { return true; }
---- a/src/core/extensions/extension_loader.cpp
-+++ b/src/core/extensions/extension_loader.cpp
-@@ -105,6 +105,43 @@
-     m_extensionRegistrar->ReloadExtensionWithQuietFailure(id);
- }
- 
-+// RooTitanium (patch 0330): ricarica chiesta da chrome.runtime.reload() (Bitwarden la fa a
-+// ogni blocco o uscita dalla cassaforte). ExtensionRegistrar::DoReloadExtension ha già
-+// disattivato l'estensione con DISABLE_RELOAD; qui la si rilegge dal disco e la si ripassa
-+// al registrar, che la riconosce come «in ricarica» (ReplaceReloadedExtension) e la
-+// riaccende. Senza, restava spenta e nemmeno l'interruttore poteva riaccenderla
-+// (EnableExtension ignora le estensioni in ricarica) fino al riavvio dell'app.
-+void ExtensionLoader::LoadExtensionForReload(const extensions::ExtensionId &extension_id,
-+                                             const base::FilePath &path)
-+{
-+    LoadExtensionForReloadWithQuietFailure(extension_id, path);
-+}
-+
-+void ExtensionLoader::LoadExtensionForReloadWithQuietFailure(const extensions::ExtensionId &extension_id,
-+                                                             const base::FilePath &path)
-+{
-+    if (path.empty())
-+        return;
-+    GetExtensionFileTaskRunner()->PostTaskAndReplyWithResult(
-+            FROM_HERE, base::BindOnce(&loadExtensionOnFileThread, path),
-+            base::BindOnce(&ExtensionLoader::reloadExtensionFinished, m_weakFactory.GetWeakPtr()));
-+}
-+
-+void ExtensionLoader::reloadExtensionFinished(const LoadingInfo &loadingInfo)
-+{
-+    if (!loadingInfo.error.empty()) {
-+        m_manager->onExtensionLoadError(toQt(loadingInfo.path), loadingInfo.error);
-+        return;
-+    }
-+    scoped_refptr<const Extension> extension = loadingInfo.extension;
-+    ExtensionPrefs::Get(m_browserContext)->UpdateExtensionPref(
-+            extension->id(), ExtensionPrefs::kDNRStaticRulesetPref,
-+            loadingInfo.rulesetPrefs.empty() ? std::nullopt
-+                                             : std::optional<base::Value>(base::Value(loadingInfo.rulesetPrefs.Clone())));
-+    m_extensionRegistrar->AddExtension(extension);
-+    m_manager->onExtensionLoaded(extension.get());
-+}
-+
- void ExtensionLoader::loadExtensionFinished(const LoadingInfo &loadingInfo)
- {
-     if (!loadingInfo.error.empty()) {
+diff --git a/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc b/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc
+index f9780aa..a8257a9 100644
 --- a/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc
 +++ b/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc
 @@ -43,6 +43,7 @@
@@ -79,7 +10,7 @@
  #include "storage/browser/file_system/isolated_context.h"
  #include "url/gurl.h"
  
-@@ -949,7 +950,75 @@
+@@ -949,7 +950,75 @@ RuntimeGetContextsFunction::GetFrameContexts() {
  
    return results;
  #else
@@ -156,3 +87,78 @@
  #endif  // !BUILDFLAG(IS_QTWEBENGINE)
  }
  
+diff --git a/src/core/extensions/extension_loader.cpp b/src/core/extensions/extension_loader.cpp
+index be1eeb4..4fb1073 100644
+--- a/src/core/extensions/extension_loader.cpp
++++ b/src/core/extensions/extension_loader.cpp
+@@ -105,6 +105,43 @@ void ExtensionLoader::reloadExtension(const std::string &id)
+     m_extensionRegistrar->ReloadExtensionWithQuietFailure(id);
+ }
+ 
++// RooTitanium (patch 0330): ricarica chiesta da chrome.runtime.reload() (Bitwarden la fa a
++// ogni blocco o uscita dalla cassaforte). ExtensionRegistrar::DoReloadExtension ha già
++// disattivato l'estensione con DISABLE_RELOAD; qui la si rilegge dal disco e la si ripassa
++// al registrar, che la riconosce come «in ricarica» (ReplaceReloadedExtension) e la
++// riaccende. Senza, restava spenta e nemmeno l'interruttore poteva riaccenderla
++// (EnableExtension ignora le estensioni in ricarica) fino al riavvio dell'app.
++void ExtensionLoader::LoadExtensionForReload(const extensions::ExtensionId &extension_id,
++                                             const base::FilePath &path)
++{
++    LoadExtensionForReloadWithQuietFailure(extension_id, path);
++}
++
++void ExtensionLoader::LoadExtensionForReloadWithQuietFailure(const extensions::ExtensionId &extension_id,
++                                                             const base::FilePath &path)
++{
++    if (path.empty())
++        return;
++    GetExtensionFileTaskRunner()->PostTaskAndReplyWithResult(
++            FROM_HERE, base::BindOnce(&loadExtensionOnFileThread, path),
++            base::BindOnce(&ExtensionLoader::reloadExtensionFinished, m_weakFactory.GetWeakPtr()));
++}
++
++void ExtensionLoader::reloadExtensionFinished(const LoadingInfo &loadingInfo)
++{
++    if (!loadingInfo.error.empty()) {
++        m_manager->onExtensionLoadError(toQt(loadingInfo.path), loadingInfo.error);
++        return;
++    }
++    scoped_refptr<const Extension> extension = loadingInfo.extension;
++    ExtensionPrefs::Get(m_browserContext)->UpdateExtensionPref(
++            extension->id(), ExtensionPrefs::kDNRStaticRulesetPref,
++            loadingInfo.rulesetPrefs.empty() ? std::nullopt
++                                             : std::optional<base::Value>(base::Value(loadingInfo.rulesetPrefs.Clone())));
++    m_extensionRegistrar->AddExtension(extension);
++    m_manager->onExtensionLoaded(extension.get());
++}
++
+ void ExtensionLoader::loadExtensionFinished(const LoadingInfo &loadingInfo)
+ {
+     if (!loadingInfo.error.empty()) {
+diff --git a/src/core/extensions/extension_loader.h b/src/core/extensions/extension_loader.h
+index fe5fffe..5200187 100644
+--- a/src/core/extensions/extension_loader.h
++++ b/src/core/extensions/extension_loader.h
+@@ -61,6 +61,7 @@ public:
+ 
+ private:
+     void loadExtensionFinished(const LoadingInfo &loadingInfo);
++    void reloadExtensionFinished(const LoadingInfo &loadingInfo);  // RooTitanium (0330)
+ 
+     // ExtensionRegistrar::Delegate:
+     void PreAddExtension(const extensions::Extension *extension,
+@@ -70,10 +71,12 @@ private:
+     void PreUninstallExtension(scoped_refptr<const extensions::Extension> extension) override { }
+     void PostUninstallExtension(scoped_refptr<const extensions::Extension> extension, base::OnceClosure done_callback) override
+     { std::move(done_callback).Run(); }
++    // RooTitanium (patch 0330): chrome.runtime.reload() disattiva l'estensione e chiede qui
++    // di ricaricarla; prima i corpi erano vuoti e l'estensione restava spenta per sempre
+     void LoadExtensionForReload(const extensions::ExtensionId &extension_id,
+-                                const base::FilePath &path) override { }
++                                const base::FilePath &path) override;
+     void LoadExtensionForReloadWithQuietFailure(const extensions::ExtensionId &extension_id,
+-                                                const base::FilePath &path) override { }
++                                                const base::FilePath &path) override;
+     void ShowExtensionDisabledError(const extensions::Extension *extension, bool is_remote_install) override { }
+     bool CanEnableExtension(const extensions::Extension *extension) override { return true; }
+     bool CanDisableExtension(const extensions::Extension *extension) override { return true; }

@@ -10,30 +10,8 @@ ripiego: EGLImage (EGL_KHR_gl_texture_2D_image) ricreata a ogni frame
 (RT_EGLIMG_REUSE=1 = riuso). Sonde pixel RT_GLPROBE=1 (righe RTPROBE).
 Sul POCO il ripiego EGLImage da' NERO: serve la 0308.
 
---- a/src/core/compositor/native_skia_output_device.h
-+++ b/src/core/compositor/native_skia_output_device.h
-@@ -117,6 +117,9 @@
-         sk_sp<SkImage> skImage();
- #if BUILDFLAG(IS_OZONE)
-         scoped_refptr<gfx::NativePixmap> nativePixmap();
-+        // RooTitanium/SFOS: EGLImage della texture GL del frame, creata sul
-+        // thread GPU, per i driver senza dma_buf import (vedi patch 0307).
-+        void *eglImage() const;
- #elif defined(Q_OS_WIN)
-         std::optional<gl::DCLayerOverlayImage> overlayImage() const;
- #elif defined(Q_OS_MACOS)
-@@ -152,6 +155,11 @@
- 
-         mutable QMutex m_skImageMutex;
-         sk_sp<SkImage> m_cachedSkImage;
-+#if BUILDFLAG(IS_OZONE)
-+        void *m_eglImage = nullptr;     // EGLImageKHR (protetta da m_skImageMutex)
-+        void *m_eglDisplay = nullptr;   // EGLDisplay con cui e' stata creata
-+        unsigned m_eglImageTexture = 0; // texture GL di origine
-+#endif
-     };
- 
- protected:
+diff --git a/src/core/compositor/native_skia_output_device.cpp b/src/core/compositor/native_skia_output_device.cpp
+index 2377621..91ad49b 100644
 --- a/src/core/compositor/native_skia_output_device.cpp
 +++ b/src/core/compositor/native_skia_output_device.cpp
 @@ -18,6 +18,11 @@
@@ -48,7 +26,7 @@ Sul POCO il ripiego EGLImage da' NERO: serve la 0308.
  
  #if BUILDFLAG(ENABLE_VULKAN)
  #include "ui/base/ozone_buildflags.h"
-@@ -254,6 +259,13 @@
+@@ -254,6 +259,16 @@ NativeSkiaOutputDevice::Buffer::~Buffer()
      if (m_scopedSkiaWriteAccess)
          endWriteSkia(false);
  
@@ -57,12 +35,25 @@ Sul POCO il ripiego EGLImage da' NERO: serve la 0308.
 +    if (m_eglImage)
 +        eglDestroyImageKHR(static_cast<EGLDisplay>(m_eglDisplay),
 +                           static_cast<EGLImageKHR>(m_eglImage));
++    if (m_eglSync)
++        eglDestroySyncKHR(static_cast<EGLDisplay>(m_eglSyncDisplay),
++                          static_cast<EGLSyncKHR>(m_eglSync));
 +#endif
 +
  #if BUILDFLAG(ENABLE_VULKAN)
      if (m_vkFence != VK_NULL_HANDLE) {
          auto *vkfp = gpu::GetVulkanFunctionPointers();
-@@ -391,6 +403,77 @@
+@@ -280,7 +295,8 @@ bool NativeSkiaOutputDevice::Buffer::initialize()
+ 
+     gpu::SharedImageUsageSet sharedImageUsage =
+             gpu::SHARED_IMAGE_USAGE_DISPLAY_READ
+-          | gpu::SHARED_IMAGE_USAGE_DISPLAY_WRITE;
++          | gpu::SHARED_IMAGE_USAGE_DISPLAY_WRITE
++          | gpu::SHARED_IMAGE_USAGE_GLES2_WRITE;
+     if (m_parent->m_contextState->gr_context_type() == gpu::GrContextType::kGL)
+         sharedImageUsage |= gpu::SHARED_IMAGE_USAGE_GLES2_READ;
+     if (m_parent->m_isNativeBufferSupported)
+@@ -390,6 +406,98 @@ void NativeSkiaOutputDevice::Buffer::createSkImageOnGPUThread()
      }
  
      m_cachedSkImage = m_scopedSkiaReadAccess->CreateSkImage(m_parent->m_contextState.get());
@@ -113,7 +104,28 @@ Sul POCO il ripiego EGLImage da' NERO: serve la 0308.
 +                    m_eglImageTexture = glInfo.fID;
 +                }
 +            }
-+            glFinish();
++            // share group: fence EGL al posto di glFinish (il thread GPU non
++            // aspetta la GPU; aspetta Qt, lato GPU con eglWaitSyncKHR).
++            // RT_GLFINISH=1 = vecchio comportamento, per confronto.
++            static const bool forceFinish = qEnvironmentVariableIsSet("RT_GLFINISH");
++            bool fenced = false;
++            if (ui::sfosQtShareGroupActive() && !forceFinish) {
++                EGLDisplay display = eglGetCurrentDisplay();
++                if (m_eglSync)
++                    eglDestroySyncKHR(static_cast<EGLDisplay>(m_eglSyncDisplay),
++                                      static_cast<EGLSyncKHR>(m_eglSync));
++                EGLSyncKHR sync = eglCreateSyncKHR(display, EGL_SYNC_FENCE_KHR, nullptr);
++                if (sync != EGL_NO_SYNC_KHR) {
++                    glFlush();   // il fence deve arrivare alla GPU
++                    m_eglSync = sync;
++                    m_eglSyncDisplay = display;
++                    fenced = true;
++                } else {
++                    m_eglSync = nullptr;
++                }
++            }
++            if (!fenced)
++                glFinish();
 +            // sonda diagnostica (RT_GLPROBE=1): pixel centrale letto dal lato
 +            // Chromium, per capire se il frame nasce gia' nero
 +            static const bool probe = qEnvironmentVariableIsSet("RT_GLPROBE");
@@ -140,7 +152,7 @@ Sul POCO il ripiego EGLImage da' NERO: serve la 0308.
      m_skImageMutex.unlock();
      if (!m_cachedSkImage)
          qWarning("SKIA: Failed to create SkImage.");
-@@ -536,6 +619,12 @@
+@@ -535,6 +643,19 @@ sk_sp<SkImage> NativeSkiaOutputDevice::Buffer::skImage()
      return m_cachedSkImage;
  }
  #if BUILDFLAG(IS_OZONE)
@@ -150,16 +162,130 @@ Sul POCO il ripiego EGLImage da' NERO: serve la 0308.
 +    return m_eglImage;
 +}
 +
++void *NativeSkiaOutputDevice::Buffer::takeEglSync(void **display)
++{
++    QMutexLocker locker(&m_skImageMutex);
++    *display = m_eglSyncDisplay;
++    return std::exchange(m_eglSync, nullptr);
++}
++
  scoped_refptr<gfx::NativePixmap> NativeSkiaOutputDevice::Buffer::nativePixmap()
  {
      DCHECK(m_presentCount);
+diff --git a/src/core/compositor/native_skia_output_device.h b/src/core/compositor/native_skia_output_device.h
+index a316d2b..7e01e60 100644
+--- a/src/core/compositor/native_skia_output_device.h
++++ b/src/core/compositor/native_skia_output_device.h
+@@ -117,6 +117,12 @@ protected:
+         sk_sp<SkImage> skImage();
+ #if BUILDFLAG(IS_OZONE)
+         scoped_refptr<gfx::NativePixmap> nativePixmap();
++        // RooTitanium/SFOS: EGLImage della texture GL del frame, creata sul
++        // thread GPU, per i driver senza dma_buf import (vedi patch 0307).
++        void *eglImage() const;
++        // fence EGL del frame (share group): lo prende Qt, lo aspetta e lo
++        // distrugge; nullptr = niente fence (si e' gia' fatto glFinish)
++        void *takeEglSync(void **display);
+ #elif defined(Q_OS_WIN)
+         std::optional<gl::DCLayerOverlayImage> overlayImage() const;
+ #elif defined(Q_OS_MACOS)
+@@ -152,6 +158,13 @@ protected:
+ 
+         mutable QMutex m_skImageMutex;
+         sk_sp<SkImage> m_cachedSkImage;
++#if BUILDFLAG(IS_OZONE)
++        void *m_eglImage = nullptr;     // EGLImageKHR (protetta da m_skImageMutex)
++        void *m_eglDisplay = nullptr;   // EGLDisplay con cui e' stata creata
++        unsigned m_eglImageTexture = 0; // texture GL di origine
++        void *m_eglSync = nullptr;      // EGLSyncKHR del frame (share group)
++        void *m_eglSyncDisplay = nullptr;
++#endif
+     };
+ 
+ protected:
+diff --git a/src/core/compositor/native_skia_output_device_opengl.cpp b/src/core/compositor/native_skia_output_device_opengl.cpp
+index ac3a481..5c98e62 100644
 --- a/src/core/compositor/native_skia_output_device_opengl.cpp
 +++ b/src/core/compositor/native_skia_output_device_opengl.cpp
-@@ -370,7 +370,77 @@
-                 return nullptr;
-             }
+@@ -149,18 +149,14 @@ QSGTexture *NativeSkiaOutputDeviceOpenGL::texture(QQuickWindow *win, uint32_t te
+     scoped_refptr<gfx::NativePixmap> nativePixmap = m_frontBuffer->nativePixmap();
+ #if BUILDFLAG(ENABLE_VULKAN)
+     GrVkImageInfo vkImageInfo;
++#endif
++    GrBackendTexture backendTexture;
+     if (!nativePixmap) {
+         if (m_isNativeBufferSupported) {
+             qWarning("Failed to get native pixmap despite dma_buf support.");
+             return nullptr;
+         }
  
--            glTexture = glTextureInfo.fID;
+-        if (m_contextState->gr_context_type() != gpu::GrContextType::kVulkan) {
+-            // Unable to fall back to Vulkan; aborting.
+-            qWarning("Failed to get native pixmap due to dma_buf acquisition failure.");
+-            return nullptr;
+-        }
+-
+         sk_sp<SkImage> skImage = m_frontBuffer->skImage();
+         if (!skImage) {
+             qWarning("No SkImage.");
+@@ -172,30 +168,30 @@ QSGTexture *NativeSkiaOutputDeviceOpenGL::texture(QQuickWindow *win, uint32_t te
+             return nullptr;
+         }
+ 
+-        GrBackendTexture backendTexture;
+         bool success = SkImages::GetBackendTextureFromImage(skImage, &backendTexture, false);
+         if (!success || !backendTexture.isValid()) {
+             qWarning("Failed to retrieve backend texture from SkImage.");
+             return nullptr;
+         }
+ 
+-        if (backendTexture.backend() != GrBackendApi::kVulkan) {
+-            qWarning("Backend texture is not a Vulkan texture.");
+-            return nullptr;
++#if BUILDFLAG(ENABLE_VULKAN)
++        if (backendTexture.backend() == GrBackendApi::kVulkan) {
++            GrBackendTextures::GetVkImageInfo(backendTexture, &vkImageInfo);
++            if (vkImageInfo.fAlloc.fMemory == VK_NULL_HANDLE) {
++                qWarning("Unable to access Vulkan memory.");
++                return nullptr;
++            }
+         }
+-
+-        GrBackendTextures::GetVkImageInfo(backendTexture, &vkImageInfo);
+-        if (vkImageInfo.fAlloc.fMemory == VK_NULL_HANDLE) {
+-            qWarning("Unable to access Vulkan memory.");
++#endif
++        if (backendTexture.backend() != GrBackendApi::kOpenGL
++#if BUILDFLAG(ENABLE_VULKAN)
++            && backendTexture.backend() != GrBackendApi::kVulkan
++#endif
++        ) {
++            qWarning("Backend texture is not an OpenGL texture.");
+             return nullptr;
+         }
+     }
+-#else
+-    if (!nativePixmap) {
+-        qWarning("No native pixmap.");
+-        return nullptr;
+-    }
+-#endif // BUILDFLAG(ENABLE_VULKAN)
+ #elif defined(Q_OS_WIN)
+     auto overlayImage = m_frontBuffer->overlayImage();
+     if (!overlayImage) {
+@@ -365,6 +361,107 @@ QSGTexture *NativeSkiaOutputDeviceOpenGL::texture(QQuickWindow *win, uint32_t te
+         }
+ #endif // QT_CONFIG(egl)
+     } else {
++        if (backendTexture.backend() == GrBackendApi::kOpenGL) {
++            qCDebug(lcWebEngineCompositor, "OPENGL: Importing shared GL Texture.");
++
++            GrGLTextureInfo glTextureInfo;
++            if (!GrBackendTextures::GetGLTextureInfo(backendTexture, &glTextureInfo)) {
++                qWarning("Failed to retrieve OpenGL texture info from SkImage.");
++                return nullptr;
++            }
++
 +            if (void *eglImage = m_frontBuffer->eglImage()) {
 +                // RooTitanium/SFOS (patch 0307): la texture di Chromium arriva
 +                // come EGLImage; l'ID nudo vale solo nel contesto di Chromium.
@@ -204,6 +330,26 @@ Sul POCO il ripiego EGLImage da' NERO: serve la 0308.
 +                };
 +            } else {
 +                glTexture = glTextureInfo.fID;
++                // fence del thread GPU di Chromium: attesa lato GPU
++                // (EGL_KHR_wait_sync) o, se manca, lato CPU; poi si distrugge
++                void *syncDisplay = nullptr;
++                if (void *sync = m_frontBuffer->takeEglSync(&syncDisplay)) {
++                    using WaitSync = EGLint (*)(EGLDisplay, EGLSyncKHR, EGLint);
++                    using ClientWait = EGLint (*)(EGLDisplay, EGLSyncKHR, EGLint, EGLTimeKHR);
++                    using DestroySync = EGLBoolean (*)(EGLDisplay, EGLSyncKHR);
++                    static auto waitSync =
++                            reinterpret_cast<WaitSync>(glContext->getProcAddress("eglWaitSyncKHR"));
++                    static auto clientWait = reinterpret_cast<ClientWait>(
++                            glContext->getProcAddress("eglClientWaitSyncKHR"));
++                    static auto destroySync = reinterpret_cast<DestroySync>(
++                            glContext->getProcAddress("eglDestroySyncKHR"));
++                    auto dpy = static_cast<EGLDisplay>(syncDisplay);
++                    auto s = static_cast<EGLSyncKHR>(sync);
++                    if (!(waitSync && waitSync(dpy, s, 0) == EGL_TRUE) && clientWait)
++                        clientWait(dpy, s, EGL_SYNC_FLUSH_COMMANDS_BIT_KHR, 100000000);
++                    if (destroySync)
++                        destroySync(dpy, s);
++                }
 +                // 0308 (share group): texture di Chromium usata direttamente;
 +                // il campionamento di Qt non deve dipendere dai suoi parametri
 +                glFun->glBindTexture(GL_TEXTURE_2D, glTexture);
@@ -231,6 +377,15 @@ Sul POCO il ripiego EGLImage da' NERO: serve la 0308.
 +                    glFun->glDeleteFramebuffers(1, &fbo);
 +                }
 +            }
-         } else {
++        } else {
  #if BUILDFLAG(ENABLE_VULKAN)
          qCDebug(lcWebEngineCompositor, "VULKAN: Importing VkImage into GL Texture.");
+         Q_ASSERT(m_contextState->gr_context_type() == gpu::GrContextType::kVulkan);
+@@ -422,6 +519,7 @@ QSGTexture *NativeSkiaOutputDeviceOpenGL::texture(QQuickWindow *win, uint32_t te
+ #else
+         Q_UNREACHABLE();
+ #endif // BUILDFLAG(ENABLE_VULKAN)
++        }
+     }
+ 
+     texture = QNativeInterface::QSGOpenGLTexture::fromNative(glTexture, win, size(), texOpts);

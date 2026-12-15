@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.6.1
+Version:    3.7
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,14 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Tue Dec 15 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.7-1
+- Engine updated to the Qt WebEngine 6.140.1 branch: still Chromium 140, now
+  with the security fixes backported by Qt up to Chromium 158.0.8127.89
+  (3.6.1 stopped at 154.0.8037.93). More than 340 additional CVEs are covered
+- Fullscreen video: portrait videos now stay upright also in players built
+  as web components (for example Reddit and MSN). Before, the player's video
+  was not found and the screen always rotated to landscape
+
 * Sun Dec 13 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.6.1-1
 - Extensions: chrome.runtime.reload() now really reloads the extension.
   Before, the extension was switched off and stayed off until the app was

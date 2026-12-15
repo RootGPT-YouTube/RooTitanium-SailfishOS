@@ -1,3 +1,5 @@
+diff --git a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+index 6786d70..3e1b64c 100644
 --- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 +++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 @@ -186,6 +186,21 @@
@@ -22,9 +24,11 @@
    "webNavigation": {
      "dependencies": ["permission:webNavigation"],
      "contexts": ["privileged_extension"]
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+index 31ad529..ef14b08 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
-@@ -201,6 +201,59 @@
+@@ -214,6 +214,59 @@ source_set("omnibox") {
    ]
  }
  
@@ -84,7 +88,7 @@
  # RooTitanium (patch 0325): chrome.cookies di Chrome, sul negozio dei cookie del contesto
  # dell'estensione (niente profili di Chrome, schede da tab_registry, niente telemetria)
  source_set("cookies") {
-@@ -293,10 +346,13 @@
+@@ -308,10 +361,13 @@ function_registration("api_registration") {
  
    deps = [
      ":action",
@@ -98,55 +102,9 @@
      ":notifications",  # RooTitanium (patch 0318)
      ":omnibox",  # RooTitanium (patch 0323)
      ":permissions",
---- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
-+++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
-@@ -1,9 +1,12 @@
- webengine_extensions_api_schema_files_ = [
-   "action.json",  # RooTitanium (patch 0314)
-+  "browsing_data.json",  # RooTitanium (patch 0326)
-   "context_menus.json",  # RooTitanium (patch 0317)
-   "cookies.json",  # RooTitanium (patch 0325)
-   "downloads.idl",  # RooTitanium (patch 0320)
-   "extension.json",  # RooTitanium (patch 0318)
-+  "font_settings.json",  # RooTitanium (patch 0326)
-+  "identity.idl",  # RooTitanium (patch 0326)
-   "notifications.idl",  # RooTitanium (patch 0318)
-   "omnibox.json",  # RooTitanium (patch 0323)
-   "pdf_viewer_private.idl",
---- a/src/core/content_browser_client_qt.cpp
-+++ b/src/core/content_browser_client_qt.cpp
-@@ -140,6 +140,7 @@
- #include "extensions/extension_web_contents_observer_qt.h"
- #include "extensions/extensions_browser_client_qt.h"
- #include "net/plugin_response_interceptor_url_loader_throttle.h"
-+#include "qtwebengine/browser/extensions/api/identity/identity_api.h"  // RooTitanium (0326)
- #if QT_CONFIG(webengine_extensions)
- #include "extensions/webui/extensions_ui_page_handler_qt.h"
- #include "extensions/webui/extensions_ui_qt.h"
-@@ -947,6 +948,11 @@
-                             navigation_interception::SynchronyMode::kSync,
-                             std::nullopt /* async callback */));
- 
-+#if BUILDFLAG(ENABLE_EXTENSIONS)
-+    // RooTitanium (0326): chrome.identity.launchWebAuthFlow, ritorno su <id>.chromiumapp.org
-+    MaybeAddThrottle(extensions::WebAuthFlowThrottle::MaybeCreateThrottleFor(registry), registry);
-+#endif
-+
- #if BUILDFLAG(ENABLE_PDF) && BUILDFLAG(ENABLE_EXTENSIONS)
-     MaybeAddThrottle(
-             extensions::PDFIFrameNavigationThrottleQt::MaybeCreateThrottleFor(registry),
---- a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
-+++ b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
-@@ -18,6 +18,9 @@
- {
-     source_map->RegisterSource("webrtcDesktopCapturePrivate",
-                                IDR_WEBRTC_DESKTOP_CAPTURE_PRIVATE_CUSTOM_BINDINGS_JS);
-+    // RooTitanium (0326): chrome.identity.getRedirectURL è [nocompile] e vive in questo binding
-+    // JS di Chrome (https://<id>.chromiumapp.org/<percorso>); senza, la chiamata non esiste.
-+    source_map->RegisterSource("identity", IDR_IDENTITY_CUSTOM_BINDINGS_JS);
- }
- 
- void ExtensionsRendererAPIProviderQt::AddBindingsSystemHooks(Dispatcher *dispatcher,
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.cc
+new file mode 100644
+index 0000000..0640d6e
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.cc
 @@ -0,0 +1,257 @@
@@ -407,6 +365,9 @@
 +#undef RT_REMOVE_ONE_MASK
 +
 +} // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.h
+new file mode 100644
+index 0000000..1ccc0d9
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/browsing_data/browsing_data_api.h
 @@ -0,0 +1,124 @@
@@ -534,6 +495,9 @@
 +} // namespace extensions
 +
 +#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_BROWSING_DATA_BROWSING_DATA_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/font_settings/font_settings_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/font_settings/font_settings_api.cc
+new file mode 100644
+index 0000000..bf541dc
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/font_settings/font_settings_api.cc
 @@ -0,0 +1,160 @@
@@ -697,6 +661,9 @@
 +#undef RT_FONT_SETTINGS_NO_EFFECT
 +
 +} // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/font_settings/font_settings_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/font_settings/font_settings_api.h
+new file mode 100644
+index 0000000..5caf344
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/font_settings/font_settings_api.h
 @@ -0,0 +1,74 @@
@@ -774,6 +741,9 @@
 +} // namespace extensions
 +
 +#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_FONT_SETTINGS_FONT_SETTINGS_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/identity/identity_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/identity/identity_api.cc
+new file mode 100644
+index 0000000..9654f0c
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/identity/identity_api.cc
 @@ -0,0 +1,263 @@
@@ -1040,6 +1010,9 @@
 +}
 +
 +} // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/identity/identity_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/identity/identity_api.h
+new file mode 100644
+index 0000000..cae50c6
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/identity/identity_api.h
 @@ -0,0 +1,113 @@
@@ -1156,6 +1129,9 @@
 +} // namespace extensions
 +
 +#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_IDENTITY_IDENTITY_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/browsing_data.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/browsing_data.json
+new file mode 100644
+index 0000000..5207c76
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/browsing_data.json
 @@ -0,0 +1,434 @@
@@ -1593,6 +1569,9 @@
 +    ]
 +  }
 +]
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/font_settings.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/font_settings.json
+new file mode 100644
+index 0000000..8108c73
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/font_settings.json
 @@ -0,0 +1,482 @@
@@ -2078,6 +2057,9 @@
 +    ]
 +  }
 +]
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/identity.idl b/src/3rdparty/chromium/qtwebengine/common/extensions/api/identity.idl
+new file mode 100644
+index 0000000..471462c
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/identity.idl
 @@ -0,0 +1,243 @@
@@ -2324,3 +2306,58 @@
 +    static void onSignInChanged(AccountInfo account, boolean signedIn);
 +  };
 +};
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+index 908c883..8847a23 100644
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -1,9 +1,12 @@
+ webengine_extensions_api_schema_files_ = [
+   "action.json",  # RooTitanium (patch 0314)
++  "browsing_data.json",  # RooTitanium (patch 0326)
+   "context_menus.json",  # RooTitanium (patch 0317)
+   "cookies.json",  # RooTitanium (patch 0325)
+   "downloads.idl",  # RooTitanium (patch 0320)
+   "extension.json",  # RooTitanium (patch 0318)
++  "font_settings.json",  # RooTitanium (patch 0326)
++  "identity.idl",  # RooTitanium (patch 0326)
+   "notifications.idl",  # RooTitanium (patch 0318)
+   "omnibox.json",  # RooTitanium (patch 0323)
+   "pdf_viewer_private.idl",
+diff --git a/src/core/content_browser_client_qt.cpp b/src/core/content_browser_client_qt.cpp
+index 312149f..2d09298 100644
+--- a/src/core/content_browser_client_qt.cpp
++++ b/src/core/content_browser_client_qt.cpp
+@@ -140,6 +140,7 @@
+ #include "extensions/extension_web_contents_observer_qt.h"
+ #include "extensions/extensions_browser_client_qt.h"
+ #include "net/plugin_response_interceptor_url_loader_throttle.h"
++#include "qtwebengine/browser/extensions/api/identity/identity_api.h"  // RooTitanium (0326)
+ #if QT_CONFIG(webengine_extensions)
+ #include "extensions/webui/extensions_ui_page_handler_qt.h"
+ #include "extensions/webui/extensions_ui_qt.h"
+@@ -974,6 +975,11 @@ void ContentBrowserClientQt::CreateThrottlesForNavigation(
+                             navigation_interception::SynchronyMode::kSync,
+                             std::nullopt /* async callback */));
+ 
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0326): chrome.identity.launchWebAuthFlow, ritorno su <id>.chromiumapp.org
++    MaybeAddThrottle(extensions::WebAuthFlowThrottle::MaybeCreateThrottleFor(registry), registry);
++#endif
++
+ #if BUILDFLAG(ENABLE_PDF) && BUILDFLAG(ENABLE_EXTENSIONS)
+     MaybeAddThrottle(
+             extensions::PDFIFrameNavigationThrottleQt::MaybeCreateThrottleFor(registry),
+diff --git a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
+index 8e6d3b4..306617a 100644
+--- a/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
++++ b/src/core/renderer/extensions/extensions_renderer_api_provider_qt.cpp
+@@ -18,6 +18,9 @@ void ExtensionsRendererAPIProviderQt::PopulateSourceMap(ResourceBundleSourceMap
+ {
+     source_map->RegisterSource("webrtcDesktopCapturePrivate",
+                                IDR_WEBRTC_DESKTOP_CAPTURE_PRIVATE_CUSTOM_BINDINGS_JS);
++    // RooTitanium (0326): chrome.identity.getRedirectURL è [nocompile] e vive in questo binding
++    // JS di Chrome (https://<id>.chromiumapp.org/<percorso>); senza, la chiamata non esiste.
++    source_map->RegisterSource("identity", IDR_IDENTITY_CUSTOM_BINDINGS_JS);
+ }
+ 
+ void ExtensionsRendererAPIProviderQt::AddBindingsSystemHooks(Dispatcher *dispatcher,

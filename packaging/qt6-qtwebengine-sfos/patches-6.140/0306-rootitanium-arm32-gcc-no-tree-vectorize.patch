@@ -1,6 +1,8 @@
+diff --git a/src/3rdparty/chromium/build/config/compiler/BUILD.gn b/src/3rdparty/chromium/build/config/compiler/BUILD.gn
+index b621ebc..3b87537 100644
 --- a/src/3rdparty/chromium/build/config/compiler/BUILD.gn
 +++ b/src/3rdparty/chromium/build/config/compiler/BUILD.gn
-@@ -1249,6 +1249,17 @@
+@@ -1412,6 +1412,17 @@ config("compiler_cpu_abi") {
        if (arm_tune != "") {
          cflags += [ "-mtune=$arm_tune" ]
        }
@@ -16,5 +18,5 @@
 +        cflags += [ "-fno-tree-vectorize" ]
 +      }
      } else if (current_cpu == "arm64") {
-       if (is_clang && !is_android && !is_nacl && !is_fuchsia &&
-           !(is_chromeos_lacros && is_chromeos_device)) {
+       if (is_clang && !is_android && !is_fuchsia && !is_chromeos_device && !is_ohos) {
+         cflags += [ "--target=aarch64-linux-gnu" ]

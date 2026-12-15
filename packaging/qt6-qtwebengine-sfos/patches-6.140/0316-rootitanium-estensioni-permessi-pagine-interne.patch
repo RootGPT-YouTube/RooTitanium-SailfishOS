@@ -1,3 +1,5 @@
+diff --git a/src/3rdparty/chromium/extensions/browser/script_injection_tracker.cc b/src/3rdparty/chromium/extensions/browser/script_injection_tracker.cc
+index 2097cfb..74901e1 100644
 --- a/src/3rdparty/chromium/extensions/browser/script_injection_tracker.cc
 +++ b/src/3rdparty/chromium/extensions/browser/script_injection_tracker.cc
 @@ -38,6 +38,7 @@
@@ -8,7 +10,7 @@
  
  #if BUILDFLAG(ENABLE_GUEST_VIEW)
  #include "components/guest_view/browser/guest_view_base.h"
-@@ -195,6 +196,24 @@
+@@ -195,6 +196,24 @@ std::vector<const UserScript*> GetLoadedDynamicScripts(
    return scripts;
  }
  
@@ -33,7 +35,7 @@
  // This function approximates ScriptContext::GetEffectiveDocumentURLForInjection
  // from the renderer side.
  GURL GetEffectiveDocumentURL(
-@@ -706,7 +725,7 @@
+@@ -706,7 +725,7 @@ void ScriptInjectionTracker::ReadyToCommitNavigation(
    TRACE_EVENT("extensions", "ScriptInjectionTracker::ReadyToCommitNavigation",
                ChromeTrackEvent::kRenderProcessHost, process);
  
@@ -42,7 +44,7 @@
    const ExtensionRegistry* registry =
        ExtensionRegistry::Get(process.GetBrowserContext());
    DCHECK(registry);  // This method shouldn't be called during shutdown.
-@@ -770,7 +789,7 @@
+@@ -770,7 +789,7 @@ void ScriptInjectionTracker::DidFinishNavigation(
    TRACE_EVENT("extensions", "ScriptInjectionTracker::DidFinishNavigation",
                ChromeTrackEvent::kRenderProcessHost, process);
  
@@ -51,9 +53,11 @@
    const ExtensionRegistry* registry =
        ExtensionRegistry::Get(process.GetBrowserContext());
    DCHECK(registry);  // This method shouldn't be called during shutdown.
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
+index 49016b9..b3c6069 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
-@@ -49,10 +49,29 @@
+@@ -49,10 +49,29 @@ bool Contiene(const Extension& extension, const perms::Permissions& chiesti) {
      }
    }
    if (chiesti.origins) {

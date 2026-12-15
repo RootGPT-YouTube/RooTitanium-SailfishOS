@@ -1,4 +1,47 @@
+diff --git a/src/3rdparty/chromium/media/base/supported_types.cc b/src/3rdparty/chromium/media/base/supported_types.cc
+index 2ce2979..c540976 100644
+--- a/src/3rdparty/chromium/media/base/supported_types.cc
++++ b/src/3rdparty/chromium/media/base/supported_types.cc
+@@ -4,6 +4,11 @@
+ 
+ #include "media/base/supported_types.h"
+ 
++#include "build/build_config.h"
++#if BUILDFLAG(IS_LINUX)
++#include "media/filters/droid_video_decoder.h"  // RooTitanium
++#endif
++
+ #include "base/command_line.h"
+ #include "base/feature_list.h"
+ #include "base/logging.h"
+@@ -240,8 +245,23 @@ bool IsDecoderHevcProfileSupported(const VideoType& type) {
+     return false;
+   }
+ #endif  // BUILDFLAG(IS_CHROMEOS)
+-  return GetSupplementalDecoderVideoProfileCache()->IsProfileSupported(
+-      type.profile);
++  if (GetSupplementalDecoderVideoProfileCache()->IsProfileSupported(
++          type.profile)) {
++    return true;
++  }
++#if BUILDFLAG(IS_LINUX)
++  // RooTitanium (29 nov 2026): la lista dei profili arriva dal processo GPU,
++  // che su SailfishOS non ha decoder video: senza questo HEVC risultava
++  // «non supportato» anche dove il chip lo decodifica (POCO M4 Pro: 1440p,
++  // misurato con scratch/sonde/probe_hevc). Solo Main (8 bit): l'uscita a
++  // 10 bit del vendor non e' ancora provata. Nessun HEVC in software, mai.
++  if (type.profile == HEVCPROFILE_MAIN) {
++    static const bool rt_hevc_hw =
++        DroidVideoDecoder::IsHardwareCodecSupported(VideoCodec::kHEVC);
++    return rt_hevc_hw;
++  }
++#endif  // BUILDFLAG(IS_LINUX)
++  return false;
+ #else
+   return true;
+ #endif  // BUIDFLAG(PLATFORM_HAS_OPTIONAL_HEVC_DECODE_SUPPORT)
 diff --git a/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc b/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
+index 9ae2db7..95026c2 100644
 --- a/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
 +++ b/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capabilities/media_capabilities.cc
 @@ -14,6 +14,11 @@
@@ -13,7 +56,7 @@ diff --git a/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capa
  #include "media/base/media_switches.h"
  #include "media/base/media_util.h"
  #include "media/base/mime_util.h"
-@@ -1429,6 +1434,29 @@
+@@ -1429,6 +1434,29 @@ void MediaCapabilities::GetGpuFactoriesSupport(
    DCHECK(UseGpuFactoriesForPowerEfficient(execution_context,
                                            pending_cb->key_system_access));
  
@@ -43,51 +86,11 @@ diff --git a/src/3rdparty/chromium/third_party/blink/renderer/modules/media_capa
    media::GpuVideoAcceleratorFactories* gpu_factories =
        Platform::Current()->GetGpuFactories();
    if (!gpu_factories) {
-diff --git a/src/3rdparty/chromium/media/base/supported_types.cc b/src/3rdparty/chromium/media/base/supported_types.cc
---- a/src/3rdparty/chromium/media/base/supported_types.cc
-+++ b/src/3rdparty/chromium/media/base/supported_types.cc
-@@ -4,6 +4,11 @@
- 
- #include "media/base/supported_types.h"
- 
-+#include "build/build_config.h"
-+#if BUILDFLAG(IS_LINUX)
-+#include "media/filters/droid_video_decoder.h"  // RooTitanium
-+#endif
-+
- #include "base/command_line.h"
- #include "base/feature_list.h"
- #include "base/logging.h"
-@@ -240,8 +245,23 @@
-     return false;
-   }
- #endif  // BUILDFLAG(IS_CHROMEOS)
--  return GetSupplementalDecoderVideoProfileCache()->IsProfileSupported(
--      type.profile);
-+  if (GetSupplementalDecoderVideoProfileCache()->IsProfileSupported(
-+          type.profile)) {
-+    return true;
-+  }
-+#if BUILDFLAG(IS_LINUX)
-+  // RooTitanium (29 nov 2026): la lista dei profili arriva dal processo GPU,
-+  // che su SailfishOS non ha decoder video: senza questo HEVC risultava
-+  // «non supportato» anche dove il chip lo decodifica (POCO M4 Pro: 1440p,
-+  // misurato con scratch/sonde/probe_hevc). Solo Main (8 bit): l'uscita a
-+  // 10 bit del vendor non e' ancora provata. Nessun HEVC in software, mai.
-+  if (type.profile == HEVCPROFILE_MAIN) {
-+    static const bool rt_hevc_hw =
-+        DroidVideoDecoder::IsHardwareCodecSupported(VideoCodec::kHEVC);
-+    return rt_hevc_hw;
-+  }
-+#endif  // BUILDFLAG(IS_LINUX)
-+  return false;
- #else
-   return true;
- #endif  // BUIDFLAG(PLATFORM_HAS_OPTIONAL_HEVC_DECODE_SUPPORT)
 diff --git a/src/3rdparty/chromium/third_party/libvpx/BUILD.gn b/src/3rdparty/chromium/third_party/libvpx/BUILD.gn
+index b7fec9b..9a7ca3a 100644
 --- a/src/3rdparty/chromium/third_party/libvpx/BUILD.gn
 +++ b/src/3rdparty/chromium/third_party/libvpx/BUILD.gn
-@@ -26,7 +26,10 @@
+@@ -26,7 +26,10 @@ if (current_cpu == "x86") {
      cpu_arch_full = "x64"
    }
  } else if (current_cpu == "arm") {

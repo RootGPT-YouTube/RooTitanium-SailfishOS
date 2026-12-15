@@ -1,37 +1,5 @@
-diff --git a/src/core/rt_push.h b/src/core/rt_push.h
---- a/src/core/rt_push.h
-+++ b/src/core/rt_push.h
-@@ -33,11 +33,29 @@
- typedef void (*RtOpenUrlCb)(const char *url);
- Q_WEBENGINECORE_EXPORT void rtpush_set_open_handler(RtOpenUrlCb cb);
- 
-+// Patch 0310: tocco su una notifica di un processo PRECEDENTE (app riavviata
-+// dal tocco). Chromium tiene le notifiche dei service worker nel database del
-+// profilo: con il loro id il click arriva al sito come se l'app non si fosse
-+// mai chiusa, e il sito apre la sua pagina (clients.openWindow).
-+// - rtpush_notification_current_id: valido SOLO dentro presentNotification
-+//   (la emette il motore in modo sincrono): id persistente della notifica che
-+//   si sta consegnando, "" se non ha un service worker dietro.
-+// - rtpush_notification_click: consegna il click; si accoda finche' il profilo
-+//   su disco non esiste (l'app parte off-the-record). Se il sito non puo'
-+//   riceverlo (dati spariti, service worker assente) apre l'origine con
-+//   l'handler di rtpush_set_open_handler.
-+Q_WEBENGINECORE_EXPORT const char *rtpush_notification_current_id(void);
-+Q_WEBENGINECORE_EXPORT void rtpush_notification_click(const char *id, const char *origin);
-+
- }
- 
-+namespace content { class BrowserContext; }
-+
- namespace QtWebEngineCore {
- // interna: false = nessuna app in ascolto
- bool rtPushOpenUrl(const char *url);
-+// interna (0310): il profilo e' passato su disco, i click accodati possono partire
-+void rtNotificationProfileOnDisk(content::BrowserContext *context);
- }
- 
- #endif // RT_PUSH_H
 diff --git a/src/core/platform_notification_service_qt.cpp b/src/core/platform_notification_service_qt.cpp
+index 0164c6d..67dc54d 100644
 --- a/src/core/platform_notification_service_qt.cpp
 +++ b/src/core/platform_notification_service_qt.cpp
 @@ -4,10 +4,12 @@
@@ -100,7 +68,7 @@ diff --git a/src/core/platform_notification_service_qt.cpp b/src/core/platform_n
  struct NonPersistentNotificationDelegate : UserNotificationController::Delegate {
      NonPersistentNotificationDelegate(const std::string &id) : notification_id(id) { }
  
-@@ -113,8 +156,10 @@
+@@ -113,8 +156,10 @@ void PlatformNotificationServiceQt::DisplayPersistentNotification(
  
      profile->profileAdapter()->persistentNotifications().insert(QByteArray::fromStdString(notification_id), controller);
      const QList<ProfileAdapterClient *> clients = profile->profileAdapter()->clients();
@@ -111,7 +79,7 @@ diff --git a/src/core/platform_notification_service_qt.cpp b/src/core/platform_n
  }
  
  void PlatformNotificationServiceQt::CloseNotification(const std::string &notification_id)
-@@ -153,7 +198,11 @@
+@@ -153,7 +198,11 @@ void PlatformNotificationServiceQt::GetDisplayedNotifications(DisplayedNotificat
          ++it;
      }
  
@@ -124,7 +92,7 @@ diff --git a/src/core/platform_notification_service_qt.cpp b/src/core/platform_n
  }
  
  void PlatformNotificationServiceQt::GetDisplayedNotificationsForOrigin(const GURL &url, DisplayedNotificationsCallback callback)
-@@ -171,7 +220,11 @@
+@@ -171,7 +220,11 @@ void PlatformNotificationServiceQt::GetDisplayedNotificationsForOrigin(const GUR
          ++it;
      }
  
@@ -137,7 +105,7 @@ diff --git a/src/core/platform_notification_service_qt.cpp b/src/core/platform_n
  }
  
  int64_t PlatformNotificationServiceQt::ReadNextPersistentNotificationId()
-@@ -194,3 +247,24 @@
+@@ -194,3 +247,24 @@ base::Time PlatformNotificationServiceQt::ReadNextTriggerTimestamp()
  }
  
  } // namespace QtWebEngineCore
@@ -163,6 +131,7 @@ diff --git a/src/core/platform_notification_service_qt.cpp b/src/core/platform_n
 +
 +}
 diff --git a/src/core/profile_adapter.cpp b/src/core/profile_adapter.cpp
+index b8cecd7..ccd0072 100644
 --- a/src/core/profile_adapter.cpp
 +++ b/src/core/profile_adapter.cpp
 @@ -4,6 +4,7 @@
@@ -173,7 +142,7 @@ diff --git a/src/core/profile_adapter.cpp b/src/core/profile_adapter.cpp
  #include <QSet>
  
  #include "base/files/file_util.h"
-@@ -193,6 +194,7 @@
+@@ -193,6 +194,7 @@ void ProfileAdapter::setStorageName(const QString &storageName)
  
          reinitializeHistoryService();
          rtInitPushOnDisk(this, m_profile.data());
@@ -181,7 +150,7 @@ diff --git a/src/core/profile_adapter.cpp b/src/core/profile_adapter.cpp
      }
  }
  
-@@ -215,6 +217,7 @@
+@@ -215,6 +217,7 @@ void ProfileAdapter::setOffTheRecord(bool offTheRecord)
      } else if (!m_name.isEmpty()) {
          reinitializeHistoryService();
          rtInitPushOnDisk(this, m_profile.data());
@@ -189,3 +158,37 @@ diff --git a/src/core/profile_adapter.cpp b/src/core/profile_adapter.cpp
      }
  }
  
+diff --git a/src/core/rt_push.h b/src/core/rt_push.h
+index fbcfca2..4e9db01 100644
+--- a/src/core/rt_push.h
++++ b/src/core/rt_push.h
+@@ -33,11 +33,29 @@ Q_WEBENGINECORE_EXPORT void rtpush_unregistered(const char *token);
+ typedef void (*RtOpenUrlCb)(const char *url);
+ Q_WEBENGINECORE_EXPORT void rtpush_set_open_handler(RtOpenUrlCb cb);
+ 
++// Patch 0310: tocco su una notifica di un processo PRECEDENTE (app riavviata
++// dal tocco). Chromium tiene le notifiche dei service worker nel database del
++// profilo: con il loro id il click arriva al sito come se l'app non si fosse
++// mai chiusa, e il sito apre la sua pagina (clients.openWindow).
++// - rtpush_notification_current_id: valido SOLO dentro presentNotification
++//   (la emette il motore in modo sincrono): id persistente della notifica che
++//   si sta consegnando, "" se non ha un service worker dietro.
++// - rtpush_notification_click: consegna il click; si accoda finche' il profilo
++//   su disco non esiste (l'app parte off-the-record). Se il sito non puo'
++//   riceverlo (dati spariti, service worker assente) apre l'origine con
++//   l'handler di rtpush_set_open_handler.
++Q_WEBENGINECORE_EXPORT const char *rtpush_notification_current_id(void);
++Q_WEBENGINECORE_EXPORT void rtpush_notification_click(const char *id, const char *origin);
++
+ }
+ 
++namespace content { class BrowserContext; }
++
+ namespace QtWebEngineCore {
+ // interna: false = nessuna app in ascolto
+ bool rtPushOpenUrl(const char *url);
++// interna (0310): il profilo e' passato su disco, i click accodati possono partire
++void rtNotificationProfileOnDisk(content::BrowserContext *context);
+ }
+ 
+ #endif // RT_PUSH_H

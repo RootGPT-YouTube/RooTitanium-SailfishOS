@@ -1,3 +1,5 @@
+diff --git a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+index 53e5ea1..6786d70 100644
 --- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 +++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 @@ -172,6 +172,20 @@
@@ -21,9 +23,11 @@
    "webNavigation": {
      "dependencies": ["permission:webNavigation"],
      "contexts": ["privileged_extension"]
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+index 5b6fa15..31ad529 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
-@@ -201,6 +201,49 @@
+@@ -214,6 +214,49 @@ source_set("omnibox") {
    ]
  }
  
@@ -73,7 +77,7 @@
  # RooTitanium (patch 0317): chrome.webNavigation di Chrome, adattata a tab_registry
  source_set("web_navigation") {
    sources = [
-@@ -251,11 +294,13 @@
+@@ -266,11 +309,13 @@ function_registration("api_registration") {
    deps = [
      ":action",
      ":context_menus",  # RooTitanium (patch 0317)
@@ -87,182 +91,9 @@
      ":resources_private",
      ":scripting",
      ":tabs",
---- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
-+++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
-@@ -27,6 +27,14 @@
-   # le regole le legge RulesRegistry dai valori, non dai tipi generati.
-   sources += [ "declarative_content.json" ]
- 
-+  # RooTitanium (patch 0325): chrome.dom e chrome.privacy, anche queste come in Chrome solo
-+  # schema. dom la esegue il renderer (DOMHooksDelegate); privacy è fatta di proprietà
-+  # types.ChromeSetting, le cui funzioni get/set/clear sono registrate a mano (PrivacyAPI).
-+  sources += [
-+    "dom.json",
-+    "privacy.json",
-+  ]
-+
-   bundle_name = "QtWebEngine"
-   root_namespace = webengine_extensions_api_root_namespace
-   schema_include_rules = "extensions/common/api:extensions::api::%(namespace)s"  # RooTitanium (0314)
---- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
-+++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
-@@ -1,6 +1,7 @@
- webengine_extensions_api_schema_files_ = [
-   "action.json",  # RooTitanium (patch 0314)
-   "context_menus.json",  # RooTitanium (patch 0317)
-+  "cookies.json",  # RooTitanium (patch 0325)
-   "downloads.idl",  # RooTitanium (patch 0320)
-   "extension.json",  # RooTitanium (patch 0318)
-   "notifications.idl",  # RooTitanium (patch 0318)
---- a/src/core/browser_main_parts_qt.cpp
-+++ b/src/core/browser_main_parts_qt.cpp
-@@ -43,6 +43,8 @@
- #include "extensions/browser/api/web_request/web_request_api.h"
- #include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
- #include "qtwebengine/browser/extensions/api/downloads/downloads_api.h"  // RooTitanium (0320)
-+#include "qtwebengine/browser/extensions/api/cookies/cookies_api.h"  // RooTitanium (0325)
-+#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
- #include "extensions/common/constants.h"
- #include "extensions/common/extensions_client.h"
- #include "extensions/extensions_browser_client_qt.h"
-@@ -266,6 +268,10 @@
-     // (declarative_api.cc) chiedono RulesRegistryService::Get() senza controllare: la
-     // factory va registrata qui come le altre, prima che nasca un profilo.
-     extensions::RulesRegistryService::GetFactoryInstance();
-+    // RooTitanium (0325): chrome.cookies (onChanged) e chrome.privacy (registra
-+    // types.ChromeSetting.get/set/clear e applica alle schede i valori delle estensioni).
-+    extensions::CookiesAPI::GetFactoryInstance();
-+    extensions::PrivacyAPI::GetFactoryInstance();
-     storage_monitor::StorageMonitor::Create();
- 
- #if BUILDFLAG(ENABLE_PLUGINS)
---- a/src/core/extensions/extensions_browser_client_qt.cpp
-+++ b/src/core/extensions/extensions_browser_client_qt.cpp
-@@ -50,6 +50,7 @@
- #include "component_extension_resource_manager_qt.h"
- #include "extension_system_factory_qt.h"
- #include "extension_web_contents_observer_qt.h"
-+#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
- #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
- #include "extensions_api_client_qt.h"
- #include "extensions_browser_client_qt.h"
-@@ -280,6 +281,10 @@
-         // Generated APIs from QtWebEngine.
-         api::QtWebEngineGeneratedFunctionRegistry::RegisterAll(registry);
-         registry->RegisterFunction<RtCommandsGetAllFunction>();  // RooTitanium (0321)
-+        // RooTitanium (0325): chrome.privacy, le proprietà types.ChromeSetting
-+        registry->RegisterFunction<PrivacyGetSettingFunction>();
-+        registry->RegisterFunction<PrivacySetSettingFunction>();
-+        registry->RegisterFunction<PrivacyClearSettingFunction>();
-     }
- };
- 
---- a/src/core/profile_qt.cpp
-+++ b/src/core/profile_qt.cpp
-@@ -46,6 +46,8 @@
- #include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
- #include "qtwebengine/browser/extensions/api/downloads/downloads_api.h"  // RooTitanium (0320)
- #include "qtwebengine/browser/extensions/api/context_menus/context_menus_api.h"  // RooTitanium (0317)
-+#include "qtwebengine/browser/extensions/api/cookies/cookies_api.h"  // RooTitanium (0325)
-+#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
- #include "extensions/browser/api/web_request/extension_web_request_event_router.h"
- 
- // RooTitanium (patch 0313): ExtensionPrefs::prefs_ e' privato e non ha un setter; per non
-@@ -100,6 +102,11 @@
-     extensions::WebNavigationAPI::GetFactoryInstance()->Get(this);
-     // RooTitanium (0320): downloads.onCreated/onChanged/onErased
-     extensions::DownloadsAPI::GetFactoryInstance()->Get(this);
-+    // RooTitanium (0325): cookies.onChanged (il servizio osserva l'aggiunta dei listener) e
-+    // chrome.privacy (deve vedere il caricamento delle estensioni per riapplicare alle schede i
-+    // valori che avevano impostato nelle sessioni precedenti)
-+    extensions::CookiesAPI::GetFactoryInstance()->Get(this);
-+    extensions::PrivacyAPI::Get(this);
-     // contextMenus: voci salvate dalle estensioni nelle sessioni precedenti
-     extensions::context_menus_store::Init(this);
- #endif
---- a/src/core/web_contents_adapter.cpp
-+++ b/src/core/web_contents_adapter.cpp
-@@ -94,6 +94,7 @@
- #if BUILDFLAG(ENABLE_EXTENSIONS)
- #include "extensions/extension_web_contents_observer_qt.h"
- #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
-+#include "qtwebengine/browser/extensions/api/privacy/rt_privacy.h"  // RooTitanium (0325)
- #endif
- 
- using namespace Qt::StringLiterals;
-@@ -551,6 +552,16 @@
-                         QWebEngineSettings::WebRTCPublicInterfacesOnly)
-                 ? blink::mojom::WebRtcIpHandlingPolicy::kDefaultPublicInterfaceOnly
-                 : blink::mojom::WebRtcIpHandlingPolicy::kDefault;
-+#if BUILDFLAG(ENABLE_EXTENSIONS)
-+    // RooTitanium (0325): valori imposti con chrome.privacy (WebRTC, Do Not Track)
-+    if (!commandLine->HasSwitch(switches::kForceWebRtcIPHandlingPolicy)) {
-+        if (auto policy = extensions::rt_privacy::WebRtcIpHandlingPolicyOverride())
-+            rendererPrefs->webrtc_ip_handling_policy = blink::ToWebRTCIPHandlingPolicy(*policy);
-+    }
-+#endif
-+#endif
-+#if BUILDFLAG(ENABLE_EXTENSIONS)
-+    extensions::rt_privacy::ApplyToRendererPrefs(rendererPrefs);
- #endif
-     rendererPrefs->can_accept_load_drops = m_adapterClient->webEngineSettings()->testAttribute(QWebEngineSettings::NavigateOnDropEnabled);
- 
---- a/src/core/web_engine_settings.cpp
-+++ b/src/core/web_engine_settings.cpp
-@@ -13,6 +13,7 @@
- #include "content/public/browser/render_view_host.h"
- #include "content/public/browser/web_contents.h"
- #include "content/public/common/content_switches.h"
-+#include "extensions/buildflags/buildflags.h"
- #include "media/base/media_switches.h"
- #include "third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h"
- #include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
-@@ -22,6 +23,10 @@
- #include "ui/events/event_switches.h"
- #include "ui/native_theme/native_theme.h"
- 
-+#if BUILDFLAG(ENABLE_EXTENSIONS)
-+#include "qtwebengine/browser/extensions/api/privacy/rt_privacy.h"  // RooTitanium (0325)
-+#endif
-+
- #include <QFont>
- #include <QTimer>
- 
-@@ -473,6 +478,10 @@
-         prefs->text_track_window_color = style->window_color;
-         prefs->text_track_window_radius = style->window_radius;
-     }
-+#if BUILDFLAG(ENABLE_EXTENSIONS)
-+    // RooTitanium (0325): chrome.privacy.websites.hyperlinkAuditingEnabled
-+    extensions::rt_privacy::ApplyToWebPrefs(prefs);
-+#endif
- }
- 
- bool WebEngineSettings::applySettingsToRendererPreferences(blink::RendererPreferences *prefs)
-@@ -486,6 +495,11 @@
-                     testAttribute(QWebEngineSettings::WebRTCPublicInterfacesOnly)
-                     ? blink::kWebRTCIPHandlingDefaultPublicInterfaceOnly
-                     : blink::kWebRTCIPHandlingDefault);
-+#if BUILDFLAG(ENABLE_EXTENSIONS)
-+        // RooTitanium (0325): chrome.privacy.network.webRTCIPHandlingPolicy
-+        if (auto policy = extensions::rt_privacy::WebRtcIpHandlingPolicyOverride())
-+            webrtc_ip_handling_policy = blink::ToWebRTCIPHandlingPolicy(*policy);
-+#endif
-         if (prefs->webrtc_ip_handling_policy != webrtc_ip_handling_policy) {
-             prefs->webrtc_ip_handling_policy = webrtc_ip_handling_policy;
-             changed = true;
-@@ -497,6 +511,11 @@
-         prefs->can_accept_load_drops = canNavigateOnDrop;
-         changed = true;
-     }
-+#if BUILDFLAG(ENABLE_EXTENSIONS)
-+    // RooTitanium (0325): chrome.privacy.websites.doNotTrackEnabled
-+    if (extensions::rt_privacy::ApplyToRendererPrefs(prefs))
-+        changed = true;
-+#endif
-     return changed;
- }
- 
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_api.cc
+new file mode 100644
+index 0000000..685a6d5
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_api.cc
 @@ -0,0 +1,792 @@
@@ -1058,6 +889,9 @@
 +}
 +
 +}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_api.h
+new file mode 100644
+index 0000000..3a26982
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_api.h
 @@ -0,0 +1,268 @@
@@ -1329,6 +1163,9 @@
 +}  // namespace extensions
 +
 +#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_COOKIES_COOKIES_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_helpers.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_helpers.cc
+new file mode 100644
+index 0000000..51d534a
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_helpers.cc
 @@ -0,0 +1,502 @@
@@ -1834,6 +1671,9 @@
 +
 +}  // namespace cookies_helpers
 +}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_helpers.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_helpers.h
+new file mode 100644
+index 0000000..14ed85d
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/cookies/cookies_helpers.h
 @@ -0,0 +1,190 @@
@@ -2027,6 +1867,9 @@
 +}  // namespace extensions
 +
 +#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_COOKIES_COOKIES_HELPERS_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/privacy_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/privacy_api.cc
+new file mode 100644
+index 0000000..20eee03
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/privacy_api.cc
 @@ -0,0 +1,459 @@
@@ -2489,6 +2332,9 @@
 +}
 +
 +} // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/privacy_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/privacy_api.h
+new file mode 100644
+index 0000000..b2f4d60
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/privacy_api.h
 @@ -0,0 +1,102 @@
@@ -2594,6 +2440,9 @@
 +} // namespace extensions
 +
 +#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_PRIVACY_PRIVACY_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/rt_privacy.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/rt_privacy.h
+new file mode 100644
+index 0000000..6f95a69
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/privacy/rt_privacy.h
 @@ -0,0 +1,37 @@
@@ -2634,6 +2483,28 @@
 +} // namespace extensions::rt_privacy
 +
 +#endif // QTWEBENGINE_BROWSER_EXTENSIONS_API_PRIVACY_RT_PRIVACY_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
+index 3d1d234..d57a753 100644
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/BUILD.gn
+@@ -27,6 +27,14 @@ generated_json_strings("generated_api_json_strings") {
+   # le regole le legge RulesRegistry dai valori, non dai tipi generati.
+   sources += [ "declarative_content.json" ]
+ 
++  # RooTitanium (patch 0325): chrome.dom e chrome.privacy, anche queste come in Chrome solo
++  # schema. dom la esegue il renderer (DOMHooksDelegate); privacy è fatta di proprietà
++  # types.ChromeSetting, le cui funzioni get/set/clear sono registrate a mano (PrivacyAPI).
++  sources += [
++    "dom.json",
++    "privacy.json",
++  ]
++
+   bundle_name = "QtWebEngine"
+   root_namespace = webengine_extensions_api_root_namespace
+   schema_include_rules = "extensions/common/api:extensions::api::%(namespace)s"  # RooTitanium (0314)
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/cookies.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/cookies.json
+new file mode 100644
+index 0000000..d546038
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/cookies.json
 @@ -0,0 +1,258 @@
@@ -2895,6 +2766,9 @@
 +    ]
 +  }
 +]
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/dom.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/dom.json
+new file mode 100644
+index 0000000..630f3c7
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/dom.json
 @@ -0,0 +1,31 @@
@@ -2929,6 +2803,9 @@
 +    ]
 +  }
 +]
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/privacy.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/privacy.json
+new file mode 100644
+index 0000000..dc0aae2
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/privacy.json
 @@ -0,0 +1,148 @@
@@ -3080,3 +2957,174 @@
 +    }
 +  }
 +]
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+index 45b415c..908c883 100644
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -1,6 +1,7 @@
+ webengine_extensions_api_schema_files_ = [
+   "action.json",  # RooTitanium (patch 0314)
+   "context_menus.json",  # RooTitanium (patch 0317)
++  "cookies.json",  # RooTitanium (patch 0325)
+   "downloads.idl",  # RooTitanium (patch 0320)
+   "extension.json",  # RooTitanium (patch 0318)
+   "notifications.idl",  # RooTitanium (patch 0318)
+diff --git a/src/core/browser_main_parts_qt.cpp b/src/core/browser_main_parts_qt.cpp
+index 1be6c00..1ff68a9 100644
+--- a/src/core/browser_main_parts_qt.cpp
++++ b/src/core/browser_main_parts_qt.cpp
+@@ -43,6 +43,8 @@
+ #include "extensions/browser/api/web_request/web_request_api.h"
+ #include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
+ #include "qtwebengine/browser/extensions/api/downloads/downloads_api.h"  // RooTitanium (0320)
++#include "qtwebengine/browser/extensions/api/cookies/cookies_api.h"  // RooTitanium (0325)
++#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
+ #include "extensions/common/constants.h"
+ #include "extensions/common/extensions_client.h"
+ #include "extensions/extensions_browser_client_qt.h"
+@@ -266,6 +268,10 @@ int BrowserMainPartsQt::PreMainMessageLoopRun()
+     // (declarative_api.cc) chiedono RulesRegistryService::Get() senza controllare: la
+     // factory va registrata qui come le altre, prima che nasca un profilo.
+     extensions::RulesRegistryService::GetFactoryInstance();
++    // RooTitanium (0325): chrome.cookies (onChanged) e chrome.privacy (registra
++    // types.ChromeSetting.get/set/clear e applica alle schede i valori delle estensioni).
++    extensions::CookiesAPI::GetFactoryInstance();
++    extensions::PrivacyAPI::GetFactoryInstance();
+     storage_monitor::StorageMonitor::Create();
+ 
+ #if BUILDFLAG(ENABLE_PLUGINS)
+diff --git a/src/core/extensions/extensions_browser_client_qt.cpp b/src/core/extensions/extensions_browser_client_qt.cpp
+index 7bfc315..94a7a21 100644
+--- a/src/core/extensions/extensions_browser_client_qt.cpp
++++ b/src/core/extensions/extensions_browser_client_qt.cpp
+@@ -50,6 +50,7 @@
+ #include "component_extension_resource_manager_qt.h"
+ #include "extension_system_factory_qt.h"
+ #include "extension_web_contents_observer_qt.h"
++#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
+ #include "extensions_api_client_qt.h"
+ #include "extensions_browser_client_qt.h"
+@@ -280,6 +281,10 @@ public:
+         // Generated APIs from QtWebEngine.
+         api::QtWebEngineGeneratedFunctionRegistry::RegisterAll(registry);
+         registry->RegisterFunction<RtCommandsGetAllFunction>();  // RooTitanium (0321)
++        // RooTitanium (0325): chrome.privacy, le proprietà types.ChromeSetting
++        registry->RegisterFunction<PrivacyGetSettingFunction>();
++        registry->RegisterFunction<PrivacySetSettingFunction>();
++        registry->RegisterFunction<PrivacyClearSettingFunction>();
+     }
+ };
+ 
+diff --git a/src/core/profile_qt.cpp b/src/core/profile_qt.cpp
+index 6014507..4d6edca 100644
+--- a/src/core/profile_qt.cpp
++++ b/src/core/profile_qt.cpp
+@@ -46,6 +46,8 @@
+ #include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
+ #include "qtwebengine/browser/extensions/api/downloads/downloads_api.h"  // RooTitanium (0320)
+ #include "qtwebengine/browser/extensions/api/context_menus/context_menus_api.h"  // RooTitanium (0317)
++#include "qtwebengine/browser/extensions/api/cookies/cookies_api.h"  // RooTitanium (0325)
++#include "qtwebengine/browser/extensions/api/privacy/privacy_api.h"  // RooTitanium (0325)
+ #include "extensions/browser/api/web_request/extension_web_request_event_router.h"
+ 
+ // RooTitanium (patch 0313): ExtensionPrefs::prefs_ e' privato e non ha un setter; per non
+@@ -100,6 +102,11 @@ ProfileQt::ProfileQt(ProfileAdapter *profileAdapter)
+     extensions::WebNavigationAPI::GetFactoryInstance()->Get(this);
+     // RooTitanium (0320): downloads.onCreated/onChanged/onErased
+     extensions::DownloadsAPI::GetFactoryInstance()->Get(this);
++    // RooTitanium (0325): cookies.onChanged (il servizio osserva l'aggiunta dei listener) e
++    // chrome.privacy (deve vedere il caricamento delle estensioni per riapplicare alle schede i
++    // valori che avevano impostato nelle sessioni precedenti)
++    extensions::CookiesAPI::GetFactoryInstance()->Get(this);
++    extensions::PrivacyAPI::Get(this);
+     // contextMenus: voci salvate dalle estensioni nelle sessioni precedenti
+     extensions::context_menus_store::Init(this);
+ #endif
+diff --git a/src/core/web_contents_adapter.cpp b/src/core/web_contents_adapter.cpp
+index f148458..ca79323 100644
+--- a/src/core/web_contents_adapter.cpp
++++ b/src/core/web_contents_adapter.cpp
+@@ -94,6 +94,7 @@
+ #if BUILDFLAG(ENABLE_EXTENSIONS)
+ #include "extensions/extension_web_contents_observer_qt.h"
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "qtwebengine/browser/extensions/api/privacy/rt_privacy.h"  // RooTitanium (0325)
+ #endif
+ 
+ using namespace Qt::StringLiterals;
+@@ -551,6 +552,16 @@ void WebContentsAdapter::initializeRenderPrefs()
+                         QWebEngineSettings::WebRTCPublicInterfacesOnly)
+                 ? blink::mojom::WebRtcIpHandlingPolicy::kDefaultPublicInterfaceOnly
+                 : blink::mojom::WebRtcIpHandlingPolicy::kDefault;
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0325): valori imposti con chrome.privacy (WebRTC, Do Not Track)
++    if (!commandLine->HasSwitch(switches::kForceWebRtcIPHandlingPolicy)) {
++        if (auto policy = extensions::rt_privacy::WebRtcIpHandlingPolicyOverride())
++            rendererPrefs->webrtc_ip_handling_policy = blink::ToWebRTCIPHandlingPolicy(*policy);
++    }
++#endif
++#endif
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    extensions::rt_privacy::ApplyToRendererPrefs(rendererPrefs);
+ #endif
+     rendererPrefs->can_accept_load_drops = m_adapterClient->webEngineSettings()->testAttribute(QWebEngineSettings::NavigateOnDropEnabled);
+ 
+diff --git a/src/core/web_engine_settings.cpp b/src/core/web_engine_settings.cpp
+index 95b74ae..77fc8a4 100644
+--- a/src/core/web_engine_settings.cpp
++++ b/src/core/web_engine_settings.cpp
+@@ -13,6 +13,7 @@
+ #include "content/public/browser/render_view_host.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/common/content_switches.h"
++#include "extensions/buildflags/buildflags.h"
+ #include "media/base/media_switches.h"
+ #include "third_party/blink/public/common/peerconnection/webrtc_ip_handling_policy.h"
+ #include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
+@@ -22,6 +23,10 @@
+ #include "ui/events/event_switches.h"
+ #include "ui/native_theme/native_theme.h"
+ 
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++#include "qtwebengine/browser/extensions/api/privacy/rt_privacy.h"  // RooTitanium (0325)
++#endif
++
+ #include <QFont>
+ #include <QTimer>
+ 
+@@ -473,6 +478,10 @@ void WebEngineSettings::applySettingsToWebPreferences(blink::web_pref::WebPrefer
+         prefs->text_track_window_color = style->window_color;
+         prefs->text_track_window_radius = style->window_radius;
+     }
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0325): chrome.privacy.websites.hyperlinkAuditingEnabled
++    extensions::rt_privacy::ApplyToWebPrefs(prefs);
++#endif
+ }
+ 
+ bool WebEngineSettings::applySettingsToRendererPreferences(blink::RendererPreferences *prefs)
+@@ -486,6 +495,11 @@ bool WebEngineSettings::applySettingsToRendererPreferences(blink::RendererPrefer
+                     testAttribute(QWebEngineSettings::WebRTCPublicInterfacesOnly)
+                     ? blink::kWebRTCIPHandlingDefaultPublicInterfaceOnly
+                     : blink::kWebRTCIPHandlingDefault);
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++        // RooTitanium (0325): chrome.privacy.network.webRTCIPHandlingPolicy
++        if (auto policy = extensions::rt_privacy::WebRtcIpHandlingPolicyOverride())
++            webrtc_ip_handling_policy = blink::ToWebRTCIPHandlingPolicy(*policy);
++#endif
+         if (prefs->webrtc_ip_handling_policy != webrtc_ip_handling_policy) {
+             prefs->webrtc_ip_handling_policy = webrtc_ip_handling_policy;
+             changed = true;
+@@ -497,6 +511,11 @@ bool WebEngineSettings::applySettingsToRendererPreferences(blink::RendererPrefer
+         prefs->can_accept_load_drops = canNavigateOnDrop;
+         changed = true;
+     }
++#if BUILDFLAG(ENABLE_EXTENSIONS)
++    // RooTitanium (0325): chrome.privacy.websites.doNotTrackEnabled
++    if (extensions::rt_privacy::ApplyToRendererPrefs(prefs))
++        changed = true;
++#endif
+     return changed;
+ }
+ 

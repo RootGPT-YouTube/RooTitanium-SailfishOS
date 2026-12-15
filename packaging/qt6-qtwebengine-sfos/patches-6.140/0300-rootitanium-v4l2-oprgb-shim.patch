@@ -1,6 +1,8 @@
+diff --git a/src/3rdparty/chromium/media/capture/video/linux/v4l2_capture_delegate.cc b/src/3rdparty/chromium/media/capture/video/linux/v4l2_capture_delegate.cc
+index 419bc12..b1608d5 100644
 --- a/src/3rdparty/chromium/media/capture/video/linux/v4l2_capture_delegate.cc
 +++ b/src/3rdparty/chromium/media/capture/video/linux/v4l2_capture_delegate.cc
-@@ -7,6 +7,16 @@
+@@ -12,6 +12,16 @@
  #include <fcntl.h>
  #include <linux/version.h>
  #include <linux/videodev2.h>

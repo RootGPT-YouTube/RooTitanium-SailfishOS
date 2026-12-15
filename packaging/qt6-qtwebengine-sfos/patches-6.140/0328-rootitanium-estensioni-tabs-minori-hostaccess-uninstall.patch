@@ -1,6 +1,8 @@
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+index 108df99..f86e14f 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
-@@ -29,6 +29,8 @@
+@@ -32,6 +32,8 @@ source_set("permissions") {
    ]
  
    deps = [
@@ -9,6 +11,8 @@
      "//content/public/browser",
      "//extensions/browser",
      "//extensions/common",
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
+index b3c6069..a2e2125 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.cc
 @@ -6,7 +6,17 @@
@@ -29,7 +33,7 @@
  #include "extensions/common/permissions/permission_set.h"
  #include "extensions/common/permissions/permissions_data.h"
  #include "extensions/common/permissions/permissions_info.h"
-@@ -103,4 +113,87 @@
+@@ -103,4 +113,87 @@ ExtensionFunction::ResponseAction PermissionsRemoveFunction::Run() {
    return RespondNow(ArgumentList(perms::Remove::Results::Create(false)));
  }
  
@@ -117,9 +121,11 @@
 +}
 +
  }  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h
+index a7f7275..4df37b5 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/permissions/permissions_api.h
-@@ -37,6 +37,29 @@
+@@ -37,6 +37,29 @@ class PermissionsRequestFunction : public ExtensionFunction {
    ResponseAction Run() override;
  };
  
@@ -149,9 +155,11 @@
  class PermissionsRemoveFunction : public ExtensionFunction {
   public:
    DECLARE_EXTENSION_FUNCTION("permissions.remove", PERMISSIONS_REMOVE)
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
+index dabe78b..bb67ce6 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
-@@ -294,6 +294,21 @@
+@@ -294,6 +294,21 @@ void NotifyActivated(content::WebContents* web_contents) {
              return args;
            },
            tab_id));
@@ -173,24 +181,27 @@
  }
  
  void NotifyRemoved(int tab_id, content::BrowserContext* context) {
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
+index 3f8538a..8476f71 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
 @@ -46,7 +46,14 @@
  #include "extensions/common/api/extension_types.h"
  #include "extensions/common/constants.h"
  #include "third_party/cld_3/src/src/nnet_language_identifier.h"
+-
 +// RooTitanium (patch 0328): funzioni minori
 +#include "base/no_destructor.h"
 +#include "content/public/browser/browser_context.h"
 +#include "content/public/browser/host_zoom_map.h"
 +#include "extensions/browser/event_router.h"
 +#include "third_party/blink/public/common/page/page_zoom.h"
- 
++
 +#include <map>
  #include <optional>
  #include <string>
  #include <utility>
-@@ -628,4 +635,260 @@
+@@ -628,4 +635,260 @@ void TabsDetectLanguageFunction::OnPageText(base::Value result) {
    Respond(WithArguments(std::move(language)));
  }
  
@@ -451,6 +462,8 @@
 +}
 +
  }  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
+index 7a54b23..d08a0b9 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
 @@ -11,6 +11,7 @@
@@ -461,7 +474,7 @@
  
  #include "base/values.h"
  #include "extensions/browser/api/web_contents_capture_client.h"
-@@ -129,6 +130,48 @@
+@@ -129,6 +130,48 @@ class TabsDetectLanguageFunction : public ExtensionFunction {
    void OnPageText(base::Value result);
  };
  
@@ -510,6 +523,8 @@
  }  // namespace extensions
  
  #endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json
+index 213b44b..e7b1b7e 100644
 --- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/permissions.json
 @@ -60,6 +60,73 @@
@@ -586,6 +601,8 @@
        {
          "name": "getAll",
          "type": "function",
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+index 0426c7e..d3cb1c6 100644
 --- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
 @@ -9,6 +9,63 @@
@@ -999,6 +1016,8 @@
        // RooTitanium (patch 0317): mai inviato (lo scarto di una scheda tiene il suo ID),
        // ma deve esistere: Privacy Badger e Malwarebytes lo registrano all'avvio
        {
+diff --git a/src/core/extensions/api/management_api_delegate_qt.cpp b/src/core/extensions/api/management_api_delegate_qt.cpp
+index adcde9a..ccec732 100644
 --- a/src/core/extensions/api/management_api_delegate_qt.cpp
 +++ b/src/core/extensions/api/management_api_delegate_qt.cpp
 @@ -7,6 +7,10 @@
@@ -1012,7 +1031,7 @@
  namespace extensions {
  
  ManagementAPIDelegateQt::ManagementAPIDelegateQt() { }
-@@ -42,6 +46,17 @@
+@@ -42,6 +46,17 @@ ManagementAPIDelegateQt::UninstallFunctionDelegate(ManagementUninstallFunctionBa
                                                     const Extension *target_extension,
                                                     bool show_programmatic_uninstall_ui) const
  {

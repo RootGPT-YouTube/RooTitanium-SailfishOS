@@ -16,8 +16,82 @@ RooTitanium (task 2.8 #0, 18 ott 2026): Web Push dei siti via UnifiedPush
   passa l'URL all'app.
 
 Applicare dalla radice di qtwebengine 6.140 con patch -p1.
+diff --git a/src/3rdparty/chromium/chrome/browser/gcm/gcm_profile_service_factory.cc b/src/3rdparty/chromium/chrome/browser/gcm/gcm_profile_service_factory.cc
+index 473a2a4..dcec1aa 100644
+--- a/src/3rdparty/chromium/chrome/browser/gcm/gcm_profile_service_factory.cc
++++ b/src/3rdparty/chromium/chrome/browser/gcm/gcm_profile_service_factory.cc
+@@ -18,6 +18,8 @@
+ #include "chrome/browser/profiles/profile_key.h"
+ #endif
+ #include "chrome/browser/signin/identity_manager_factory.h"
++#include "components/gcm_driver/gcm_driver.h"
++#include "components/gcm_driver/gcm_driver_constants.h"
+ #include "components/gcm_driver/gcm_profile_service.h"
+ #include "components/offline_pages/buildflags/buildflags.h"
+ #include "content/public/browser/browser_task_traits.h"
+@@ -39,6 +41,22 @@
+ #include "chrome/browser/image_fetcher/image_fetcher_service_factory.h"
+ #endif
+ 
++namespace gcm {
++#if BUILDFLAG(IS_QTWEBENGINE)
++// Definita in qtwebengine src/core/rt_push_driver.cpp.
++std::unique_ptr<GCMDriver> CreateRtPushDriver(
++    const base::FilePath& store_path,
++    const scoped_refptr<base::SequencedTaskRunner>& blocking_task_runner);
++// Il costruttore che accetta un driver e' protetto (pensato per i test):
++// una sottoclasse vuota lo rende raggiungibile senza toccare l'header.
++class RtGCMProfileService : public GCMProfileService {
++ public:
++  explicit RtGCMProfileService(std::unique_ptr<GCMDriver> driver)
++      : GCMProfileService(std::move(driver)) {}
++};
++#endif
++}  // namespace gcm
++
+ namespace gcm {
+ 
+ namespace {
+@@ -170,7 +188,12 @@ GCMProfileServiceFactory::BuildServiceInstanceForBrowserContext(
+           {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
+            base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN}));
+   std::unique_ptr<GCMProfileService> service;
+-#if BUILDFLAG(IS_ANDROID)
++#if BUILDFLAG(IS_QTWEBENGINE)
++  // RooTitanium: niente server Google, Web Push via UnifiedPush (rt_push_driver.cpp).
++  service = std::make_unique<RtGCMProfileService>(CreateRtPushDriver(
++      profile->GetPath().Append(gcm_driver::kGCMStoreDirname),
++      blocking_task_runner));
++#elif BUILDFLAG(IS_ANDROID)
+   service = std::make_unique<GCMProfileService>(profile->GetPath(),
+                                                 blocking_task_runner);
+ #else
+diff --git a/src/3rdparty/chromium/chrome/browser/push_messaging/push_messaging_utils.cc b/src/3rdparty/chromium/chrome/browser/push_messaging/push_messaging_utils.cc
+index 6ff3ad4..09b6f93 100644
+--- a/src/3rdparty/chromium/chrome/browser/push_messaging/push_messaging_utils.cc
++++ b/src/3rdparty/chromium/chrome/browser/push_messaging/push_messaging_utils.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "base/base64url.h"
+ #include "base/version_info/channel.h"
++#include "build/build_config.h"
+ #include "chrome/browser/push_messaging/push_messaging_constants.h"
+ #include "chrome/browser/push_messaging/push_messaging_features.h"
+ #include "chrome/common/channel_info.h"
+@@ -34,6 +35,11 @@ std::string GetGcmEndpointForChannel(version_info::Channel channel) {
+ }
+ 
+ GURL CreateEndpoint(const std::string& subscription_id) {
++#if BUILDFLAG(IS_QTWEBENGINE)
++  // RooTitanium: con UnifiedPush il token E' gia' l'endpoint del distributore.
++  if (subscription_id.starts_with("https://"))
++    return GURL(subscription_id);
++#endif
+   const GURL endpoint(GetGcmEndpointForChannel(chrome::GetChannel()) +
+                       subscription_id);
+   DCHECK(endpoint.is_valid());
 diff --git a/src/core/CMakeLists.txt b/src/core/CMakeLists.txt
-index 37e1cd4..c3b4ec7 100644
+index e24c961..442779b 100644
 --- a/src/core/CMakeLists.txt
 +++ b/src/core/CMakeLists.txt
 @@ -165,6 +165,7 @@ foreach(arch ${archs})
@@ -29,7 +103,7 @@ index 37e1cd4..c3b4ec7 100644
                  render_widget_host_view_qt.cpp render_widget_host_view_qt.h
                  render_widget_host_view_qt_delegate.h
 diff --git a/src/core/content_browser_client_qt.cpp b/src/core/content_browser_client_qt.cpp
-index e597c6e..40363d5 100644
+index c207a79..45ac836 100644
 --- a/src/core/content_browser_client_qt.cpp
 +++ b/src/core/content_browser_client_qt.cpp
 @@ -3,6 +3,8 @@
@@ -41,7 +115,7 @@ index e597c6e..40363d5 100644
  
  #include "base/files/file_util.h"
  #include "chrome/browser/tab_contents/form_interaction_tab_helper.h"
-@@ -1498,4 +1500,16 @@ void ContentBrowserClientQt::GetMediaDeviceIDSalt(content::RenderFrameHost *rfh,
+@@ -1540,4 +1542,16 @@ void ContentBrowserClientQt::GetMediaDeviceIDSalt(content::RenderFrameHost *rfh,
      std::move(callback).Run(false, "");
  }
  
@@ -589,77 +663,3 @@ index 0000000..5d101c6
 +    g_openUrl(url);
 +    return true;
 +}
-diff --git a/src/3rdparty/chromium/chrome/browser/gcm/gcm_profile_service_factory.cc b/src/3rdparty/chromium/chrome/browser/gcm/gcm_profile_service_factory.cc
-index 473a2a44dd..dcec1aa84d 100644
---- a/src/3rdparty/chromium/chrome/browser/gcm/gcm_profile_service_factory.cc
-+++ b/src/3rdparty/chromium/chrome/browser/gcm/gcm_profile_service_factory.cc
-@@ -18,6 +18,8 @@
- #include "chrome/browser/profiles/profile_key.h"
- #endif
- #include "chrome/browser/signin/identity_manager_factory.h"
-+#include "components/gcm_driver/gcm_driver.h"
-+#include "components/gcm_driver/gcm_driver_constants.h"
- #include "components/gcm_driver/gcm_profile_service.h"
- #include "components/offline_pages/buildflags/buildflags.h"
- #include "content/public/browser/browser_task_traits.h"
-@@ -39,6 +41,22 @@
- #include "chrome/browser/image_fetcher/image_fetcher_service_factory.h"
- #endif
- 
-+namespace gcm {
-+#if BUILDFLAG(IS_QTWEBENGINE)
-+// Definita in qtwebengine src/core/rt_push_driver.cpp.
-+std::unique_ptr<GCMDriver> CreateRtPushDriver(
-+    const base::FilePath& store_path,
-+    const scoped_refptr<base::SequencedTaskRunner>& blocking_task_runner);
-+// Il costruttore che accetta un driver e' protetto (pensato per i test):
-+// una sottoclasse vuota lo rende raggiungibile senza toccare l'header.
-+class RtGCMProfileService : public GCMProfileService {
-+ public:
-+  explicit RtGCMProfileService(std::unique_ptr<GCMDriver> driver)
-+      : GCMProfileService(std::move(driver)) {}
-+};
-+#endif
-+}  // namespace gcm
-+
- namespace gcm {
- 
- namespace {
-@@ -170,7 +188,12 @@ GCMProfileServiceFactory::BuildServiceInstanceForBrowserContext(
-           {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
-            base::TaskShutdownBehavior::SKIP_ON_SHUTDOWN}));
-   std::unique_ptr<GCMProfileService> service;
--#if BUILDFLAG(IS_ANDROID)
-+#if BUILDFLAG(IS_QTWEBENGINE)
-+  // RooTitanium: niente server Google, Web Push via UnifiedPush (rt_push_driver.cpp).
-+  service = std::make_unique<RtGCMProfileService>(CreateRtPushDriver(
-+      profile->GetPath().Append(gcm_driver::kGCMStoreDirname),
-+      blocking_task_runner));
-+#elif BUILDFLAG(IS_ANDROID)
-   service = std::make_unique<GCMProfileService>(profile->GetPath(),
-                                                 blocking_task_runner);
- #else
-diff --git a/src/3rdparty/chromium/chrome/browser/push_messaging/push_messaging_utils.cc b/src/3rdparty/chromium/chrome/browser/push_messaging/push_messaging_utils.cc
-index 6ff3ad4a52..09b6f93d5a 100644
---- a/src/3rdparty/chromium/chrome/browser/push_messaging/push_messaging_utils.cc
-+++ b/src/3rdparty/chromium/chrome/browser/push_messaging/push_messaging_utils.cc
-@@ -6,6 +6,7 @@
- 
- #include "base/base64url.h"
- #include "base/version_info/channel.h"
-+#include "build/build_config.h"
- #include "chrome/browser/push_messaging/push_messaging_constants.h"
- #include "chrome/browser/push_messaging/push_messaging_features.h"
- #include "chrome/common/channel_info.h"
-@@ -34,6 +35,11 @@ std::string GetGcmEndpointForChannel(version_info::Channel channel) {
- }
- 
- GURL CreateEndpoint(const std::string& subscription_id) {
-+#if BUILDFLAG(IS_QTWEBENGINE)
-+  // RooTitanium: con UnifiedPush il token E' gia' l'endpoint del distributore.
-+  if (subscription_id.starts_with("https://"))
-+    return GURL(subscription_id);
-+#endif
-   const GURL endpoint(GetGcmEndpointForChannel(chrome::GetChannel()) +
-                       subscription_id);
-   DCHECK(endpoint.is_valid());

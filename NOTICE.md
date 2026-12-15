@@ -56,17 +56,17 @@ it lean.
   Build notes: `packaging/qt612/README.md`
 - © The Maliit team and the sailfishos-open contributors
 
-**Qt 6 / Qt WebEngine** (Qt 6.12.0, Qt WebEngine 6.140.0)
+**Qt 6 / Qt WebEngine** (Qt 6.12.0, Qt WebEngine 6.140.1)
 - Role: the browser engine (QtWebEngine + Chromium) and its Qt 6 runtime
   (QtCore/Gui/Qml/Quick/WebEngineQuick/WebEngineCore, QtVirtualKeyboard, plugins)
 - Version: Qt 6.12.0 (`v6.12.0` tags of qtbase, qtdeclarative and the other
-  modules) and Qt WebEngine from the `6.140.0` branch (commit `b711289`)
+  modules) and Qt WebEngine from the `6.140.1` branch (commit `278f27ce`)
 - License: LGPL-3.0-only (with parts under GPL-2.0-or-later / GPL-3.0-only)
 - Distribution: **bundled** in the RPM under `/home/rootitanium/lib/`,
   `/home/rootitanium/libexec/`, `/home/rootitanium/qml/`, `/home/rootitanium/plugins/`;
   loaded via the launcher's `LD_LIBRARY_PATH` / `QML2_IMPORT_PATH`
 - Source / corresponding source: https://code.qt.io/ (qtbase etc. at `v6.12.0`,
-  qtwebengine at branch `6.140.0`); the build scripts are in
+  qtwebengine at branch `6.140.1`); the build scripts are in
   `packaging/qt612/` and `packaging/qt6-qtwebengine-sfos/` of this repository
 - © The Qt Company Ltd. and contributors — https://www.qt.io/licensing/
 - The Sailfish OS patches used to build it (EGL/GL fixes, aarch64 fixes, …) come
@@ -79,14 +79,14 @@ it lean.
 **Chromium** (included inside Qt WebEngine as `src/3rdparty`)
 - Role: the web rendering/JS engine (Chromium 140.0.7339.264) inside
   QtWebEngine, carrying the security fixes backported up to Chromium
-  154.0.8037.93 (per the `CHROMIUM_VERSION` file of the source tree) — that
+  158.0.8127.89 (per the `CHROMIUM_VERSION` file of the source tree) — that
   backporting work is done by the Chromium project and by The Qt Company
 - License: BSD-3-Clause, plus the licenses of its own `third_party` components
 - Distribution: compiled into `libQt6WebEngineCore.so` and `QtWebEngineProcess`,
   with `icudtl.dat`, the `.pak` resources and `v8_context_snapshot.bin`, all
   bundled in the RPM
 - Source: https://chromium.googlesource.com/chromium/src/ and the
-  QtWebEngine 6.140.0 snapshot (`qtwebengine-chromium`)
+  QtWebEngine 6.140.1 snapshot (`qtwebengine-chromium`)
 - © The Chromium Authors
 
 **Readability.js** (mozilla/readability 0.6.0)

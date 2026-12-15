@@ -1,6 +1,8 @@
+diff --git a/src/3rdparty/chromium/extensions/renderer/BUILD.gn b/src/3rdparty/chromium/extensions/renderer/BUILD.gn
+index 2be362b..f59525a 100644
 --- a/src/3rdparty/chromium/extensions/renderer/BUILD.gn
 +++ b/src/3rdparty/chromium/extensions/renderer/BUILD.gn
-@@ -272,10 +272,8 @@
+@@ -272,10 +272,8 @@ jumbo_source_set("renderer") {
    ]
  
    if (is_qtwebengine) {
@@ -13,6 +15,8 @@
    }
  
    # TODO(https://crbug.com/356905053): The following files don't compile
+diff --git a/src/3rdparty/chromium/extensions/renderer/api/i18n_hooks_delegate.cc b/src/3rdparty/chromium/extensions/renderer/api/i18n_hooks_delegate.cc
+index 87eab23..e4dd95f 100644
 --- a/src/3rdparty/chromium/extensions/renderer/api/i18n_hooks_delegate.cc
 +++ b/src/3rdparty/chromium/extensions/renderer/api/i18n_hooks_delegate.cc
 @@ -26,9 +26,9 @@
@@ -27,7 +31,7 @@
  #include "v8/include/v8-container.h"
  #include "v8/include/v8-context.h"
  #include "v8/include/v8-exception.h"
-@@ -108,7 +108,6 @@
+@@ -108,7 +108,6 @@ v8::Local<v8::Value> LanguageDetectionResult::ToV8(
        .Build();
  }
  
@@ -35,7 +39,7 @@
  void InitDetectedLanguages(
      const std::vector<chrome_lang_id::NNetLanguageIdentifier::Result>&
          lang_results,
-@@ -148,7 +147,6 @@
+@@ -148,7 +147,6 @@ void InitDetectedLanguages(
    if (detected_languages->empty())
      *is_reliable = false;
  }
@@ -43,7 +47,7 @@
  
  // Returns the localized method for the given |message_name| and
  // substitutions. This can result in a synchronous IPC being sent to the browser
-@@ -217,7 +215,6 @@
+@@ -217,7 +215,6 @@ v8::Local<v8::Value> GetI18nMessage(const std::string& message_name,
  // Returns the detected language for the sample |text|.
  v8::Local<v8::Value> DetectTextLanguage(v8::Local<v8::Context> context,
                                          const std::string& text) {
@@ -51,7 +55,7 @@
    chrome_lang_id::NNetLanguageIdentifier nnet_lang_id(/*min_num_bytes=*/0,
                                                        /*max_num_bytes=*/512);
    std::vector<chrome_lang_id::NNetLanguageIdentifier::Result> lang_results =
-@@ -229,15 +226,12 @@
+@@ -229,15 +226,12 @@ v8::Local<v8::Value> DetectTextLanguage(v8::Local<v8::Context> context,
      for (auto& result : lang_results)
        result.is_reliable = false;
    }
@@ -67,16 +71,20 @@
    return result.ToV8(context);
  }
  
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+index ef14b08..108df99 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
-@@ -105,6 +105,7 @@
-     "//extensions/common",
-     "//extensions/common:mojom",
-     "//extensions/common/api",
+@@ -116,6 +116,7 @@ source_set("tabs") {
+     "//net:buildflags",
+     "//printing/buildflags",
+     "//qtwebengine/common/extensions/api",
 +    "//third_party/cld_3/src/src:cld_3",  # RooTitanium (patch 0327): tabs.detectLanguage
+     "//ui/base",
+     "//url",
    ]
- }
- 
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
+index 40303b0..3f8538a 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
 @@ -36,6 +36,16 @@
@@ -96,7 +104,7 @@
  
  #include <optional>
  #include <string>
-@@ -439,4 +449,183 @@
+@@ -439,4 +449,183 @@ ExtensionFunction::ResponseAction TabsRemoveFunction::Run() {
    return RespondNow(NoArguments());
  }
  
@@ -280,6 +288,8 @@
 +}
 +
  }  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
+index d6a8fb4..7a54b23 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
 @@ -9,6 +9,11 @@
@@ -294,7 +304,7 @@
  #include "extensions/browser/extension_function.h"
  
  namespace extensions {
-@@ -82,6 +87,48 @@
+@@ -82,6 +87,48 @@ class TabsRemoveFunction : public ExtensionFunction {
    DECLARE_EXTENSION_FUNCTION("tabs.remove", TABS_REMOVE)
  };
  
@@ -343,6 +353,8 @@
  }  // namespace extensions
  
  #endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+index 99ccd43..0426c7e 100644
 --- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
 @@ -140,6 +140,70 @@

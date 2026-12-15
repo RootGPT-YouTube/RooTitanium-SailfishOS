@@ -1,6 +1,8 @@
+diff --git a/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.cc b/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.cc
+index 96abcf7..fc40f59 100644
 --- a/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.cc
 +++ b/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.cc
-@@ -36,9 +36,23 @@
+@@ -36,9 +36,23 @@ SettingsStorageQuotaEnforcer::Limits GetLocalQuotaLimits() {
  
  }  // namespace
  
@@ -26,7 +28,7 @@
    DCHECK_CURRENTLY_ON(BrowserThread::UI);
  }
  
-@@ -68,11 +82,11 @@
+@@ -68,11 +82,11 @@ void LocalValueStoreCache::DeleteStorageSoon(const ExtensionId& extension_id) {
    DCHECK(IsOnBackendSequence());
    storage_map_.erase(extension_id);
  
@@ -40,7 +42,7 @@
                                       value_store_util::ModelType::EXTENSION,
                                       extension_id, storage_factory_);
  }
-@@ -88,7 +102,7 @@
+@@ -88,7 +102,7 @@ value_store::ValueStore* LocalValueStoreCache::GetStorage(
        extension->is_app() ? value_store_util::ModelType::APP
                            : value_store_util::ModelType::EXTENSION;
    std::unique_ptr<value_store::ValueStore> store =
@@ -49,6 +51,8 @@
                                              model_type, extension->id(),
                                              storage_factory_);
    std::unique_ptr<SettingsStorageQuotaEnforcer> storage(
+diff --git a/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.h b/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.h
+index e237802..ff1f050 100644
 --- a/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.h
 +++ b/src/3rdparty/chromium/extensions/browser/api/storage/local_value_store_cache.h
 @@ -10,6 +10,7 @@
@@ -59,7 +63,7 @@
  #include "extensions/browser/api/storage/value_store_cache.h"
  #include "extensions/common/extension_id.h"
  
-@@ -23,8 +24,12 @@
+@@ -23,8 +24,12 @@ namespace extensions {
  // another for extensions. Each backend takes care of persistence.
  class LocalValueStoreCache : public ValueStoreCache {
   public:
@@ -73,7 +77,7 @@
  
    LocalValueStoreCache(const LocalValueStoreCache&) = delete;
    LocalValueStoreCache& operator=(const LocalValueStoreCache&) = delete;
-@@ -46,6 +51,8 @@
+@@ -46,6 +51,8 @@ class LocalValueStoreCache : public ValueStoreCache {
    // The Factory to use for creating new ValueStores.
    const scoped_refptr<value_store::ValueStoreFactory> storage_factory_;
  
@@ -82,6 +86,8 @@
    // Quota limits (see SettingsStorageQuotaEnforcer).
    const SettingsStorageQuotaEnforcer::Limits quota_;
  
+diff --git a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
+index b1a53cc..ed8e617 100644
 --- a/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 +++ b/src/3rdparty/chromium/extensions/common/api/_webengine_api_features.json
 @@ -56,6 +56,14 @@
@@ -99,9 +105,11 @@
    "tabs": {
      "channel": "stable",
      "extension_types": ["extension", "legacy_packaged_app"],
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
+index 7d34729..bd7c8ba 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/BUILD.gn
-@@ -108,6 +108,52 @@
+@@ -121,6 +121,52 @@ source_set("tabs") {
    ]
  }
  
@@ -154,7 +162,7 @@
  source_set("webrtc_desktop_capture_private") {
    sources = [
      "webrtc_desktop_capture_private/webrtc_desktop_capture_private_api.cc",
-@@ -129,10 +175,12 @@
+@@ -144,10 +190,12 @@ function_registration("api_registration") {
  
    deps = [
      ":action",
@@ -167,954 +175,9 @@
      ":webrtc_desktop_capture_private",
      ":windows",
      "//extensions/common/api",
---- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
-+++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
-@@ -1,10 +1,12 @@
- webengine_extensions_api_schema_files_ = [
-   "action.json",  # RooTitanium (patch 0314)
-+  "context_menus.json",  # RooTitanium (patch 0317)
-   "pdf_viewer_private.idl",
-   "permissions.json",  # RooTitanium (patch 0314)
-   "resources_private.idl",
-   "scripting.idl",  # RooTitanium (patch 0314)
-   "tabs.json",
-+  "web_navigation.json",  # RooTitanium (patch 0317)
-   "webrtc_desktop_capture_private.idl",
-   "windows.json",  # RooTitanium (patch 0314)
- ]
---- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
-+++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
-@@ -547,6 +547,25 @@
-       }
-     ],
-     "events": [
-+      // RooTitanium (patch 0317): mai inviato (lo scarto di una scheda tiene il suo ID),
-+      // ma deve esistere: Privacy Badger e Malwarebytes lo registrano all'avvio
-+      {
-+        "name": "onReplaced",
-+        "type": "function",
-+        "description": "Fired when a tab is replaced with another tab due to prerendering or instant.",
-+        "parameters": [
-+          {
-+            "type": "integer",
-+            "name": "addedTabId",
-+            "minimum": 0
-+          },
-+          {
-+            "type": "integer",
-+            "name": "removedTabId",
-+            "minimum": 0
-+          }
-+        ]
-+      },
-       {
-         "name": "onCreated",
-         "type": "function",
---- a/src/core/browser_main_parts_qt.cpp
-+++ b/src/core/browser_main_parts_qt.cpp
-@@ -40,6 +40,7 @@
- #include "extensions/browser/api/messaging/message_service.h"
- #include "extensions/browser/api/declarative_net_request/rules_monitor_service.h"
- #include "extensions/browser/api/web_request/web_request_api.h"
-+#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
- #include "extensions/common/constants.h"
- #include "extensions/common/extensions_client.h"
- #include "extensions/extensions_browser_client_qt.h"
-@@ -257,6 +258,7 @@
-     // all'avvio sul POCO, 29 nov).
-     extensions::declarative_net_request::RulesMonitorService::GetFactoryInstance();
-     extensions::WebRequestAPI::GetFactoryInstance();
-+    extensions::WebNavigationAPI::GetFactoryInstance();  // RooTitanium (0317)
-     storage_monitor::StorageMonitor::Create();
- 
- #if BUILDFLAG(ENABLE_PLUGINS)
---- a/src/core/extensions/extensions_api_client_qt.cpp
-+++ b/src/core/extensions/extensions_api_client_qt.cpp
-@@ -18,6 +18,8 @@
- 
- #include <memory>
- 
-+#include "components/value_store/value_store_factory.h"  // RooTitanium (0317)
-+#include "extensions/browser/api/storage/local_value_store_cache.h"  // RooTitanium (0317)
- #include "extensions/browser/guest_view/app_view/app_view_guest_delegate.h"
- #include "extensions/browser/guest_view/extensions_guest_view_manager_delegate.h"
- #include "extensions/browser/guest_view/mime_handler_view/mime_handler_view_guest_delegate.h"
-@@ -88,4 +90,18 @@
- #endif
- }
- 
-+// RooTitanium (patch 0317): Chrome senza un account sincronizzato tiene
-+// chrome.storage.sync in locale; Qt non registrava nessuna cache per SYNC e ogni
-+// chiamata falliva con «"sync" is not available in this instance of Chrome»
-+// (Dark Reader, Ghostery, Bitwarden…). Stessa cache di LOCAL, con le quote di sync
-+// e una cartella propria («Sync Extension Settings»).
-+void ExtensionsAPIClientQt::AddAdditionalValueStoreCaches(
-+        content::BrowserContext *context,
-+        const scoped_refptr<value_store::ValueStoreFactory> &factory,
-+        SettingsChangedCallback observer,
-+        std::map<settings_namespace::Namespace, raw_ptr<ValueStoreCache, CtnExperimental>> *caches)
-+{
-+    (*caches)[settings_namespace::SYNC] = new LocalValueStoreCache(factory, settings_namespace::SYNC);
-+}
-+
- } // namespace extensions
---- a/src/core/extensions/extensions_api_client_qt.h
-+++ b/src/core/extensions/extensions_api_client_qt.h
-@@ -34,6 +34,13 @@
-     MessagingDelegate *GetMessagingDelegate() override;
-     std::unique_ptr<DisplayInfoProvider> CreateDisplayInfoProvider() const override;
-     ManagementAPIDelegate *CreateManagementAPIDelegate() const override;
-+    // RooTitanium (patch 0317): chrome.storage.sync tenuta in locale
-+    void AddAdditionalValueStoreCaches(
-+            content::BrowserContext *context,
-+            const scoped_refptr<value_store::ValueStoreFactory> &factory,
-+            SettingsChangedCallback observer,
-+            std::map<settings_namespace::Namespace,
-+                     raw_ptr<ValueStoreCache, CtnExperimental>> *caches) override;
- 
- private:
-     std::unique_ptr<FileSystemDelegate> m_fileSystemDelegate;
---- a/src/core/extensions/extension_web_contents_observer_qt.cpp
-+++ b/src/core/extensions/extension_web_contents_observer_qt.cpp
-@@ -20,6 +20,7 @@
- #include "extensions/browser/extension_registry.h"
- #include "extensions/browser/script_executor.h"
- #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
-+#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
- #include "extensions/common/manifest.h"
- #include "third_party/blink/public/common/chrome_debug_urls.h"
- 
-@@ -113,6 +114,10 @@
- void ExtensionWebContentsObserverQt::CreateForWebContents(content::WebContents *web_contents)
- {
-     content::WebContentsUserData<ExtensionWebContentsObserverQt>::CreateForWebContents(web_contents);
-+    // RooTitanium (patch 0317): eventi chrome.webNavigation (in Chrome li attacca
-+    // tab_helpers.cc a ogni scheda; qui a ogni WebContents, e l'osservatore
-+    // ignora da sé le pagine nascoste delle estensioni)
-+    WebNavigationTabObserver::CreateForWebContents(web_contents);
- 
-     // Initialize this instance if necessary.
-     FromWebContents(web_contents)->Initialize();
---- a/src/core/profile_qt.cpp
-+++ b/src/core/profile_qt.cpp
-@@ -43,6 +43,8 @@
- #include "extensions/extension_system_qt.h"
- #include "extensions/browser/api/declarative_net_request/rules_monitor_service.h"
- #include "extensions/browser/api/web_request/web_request_api.h"
-+#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
-+#include "qtwebengine/browser/extensions/api/context_menus/context_menus_api.h"  // RooTitanium (0317)
- #include "extensions/browser/api/web_request/extension_web_request_event_router.h"
- 
- // RooTitanium (patch 0313): ExtensionPrefs::prefs_ e' privato e non ha un setter; per non
-@@ -91,6 +93,12 @@
-     // es. l'incognito), durante lo spegnimento non si crea piu' → nullptr → SIGSEGV
-     // alla chiusura dell'app.
-     extensions::WebRequestEventRouter::Get(this);
-+    // RooTitanium (0317): webNavigation. Il servizio osserva l'aggiunta dei listener e
-+    // crea il router (onCreatedNavigationTarget); gli altri eventi partono comunque
-+    // dall'osservatore della scheda.
-+    extensions::WebNavigationAPI::GetFactoryInstance()->Get(this);
-+    // contextMenus: voci salvate dalle estensioni nelle sessioni precedenti
-+    extensions::context_menus_store::Init(this);
- #endif
- 
-     initUserAgentMetadata();
---- /dev/null
-+++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/web_navigation.json
-@@ -0,0 +1,434 @@
-+// Copyright 2012 The Chromium Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+[
-+  {
-+    "namespace": "webNavigation",
-+    "description": "Use the <code>chrome.webNavigation</code> API to receive notifications about the status of navigation requests in-flight.",
-+    "types": [
-+      {
-+        "id": "TransitionType",
-+        "type": "string",
-+        "enum": ["link", "typed", "auto_bookmark", "auto_subframe", "manual_subframe", "generated", "start_page", "form_submit", "reload", "keyword", "keyword_generated"],
-+        "description": "Cause of the navigation. The same transition types as defined in the history API are used. These are the same transition types as defined in the <a href=\"history#transition_types\">history API</a> except with <code>\"start_page\"</code> in place of <code>\"auto_toplevel\"</code> (for backwards compatibility)."
-+      },
-+      {
-+        "id": "TransitionQualifier",
-+        "type": "string",
-+        "enum": ["client_redirect", "server_redirect", "forward_back", "from_address_bar"]
-+      }
-+    ],
-+    "functions": [
-+      {
-+        "name": "getFrame",
-+        "type": "function",
-+        "description": "Retrieves information about the given frame. A frame refers to an &lt;iframe&gt; or a &lt;frame&gt; of a web page and is identified by a tab ID and a frame ID.",
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "description": "Information about the frame to retrieve information about.",
-+            "properties": {
-+              "tabId": { "type": "integer", "optional": true, "minimum": 0, "description": "The ID of the tab in which the frame is." },
-+              "processId": {
-+                "type": "integer",
-+                "optional": true,
-+                "deprecated": "Frames are now uniquely identified by their tab ID and frame ID; the process ID is no longer needed and therefore ignored.",
-+                "description": "The ID of the process that runs the renderer for this tab."
-+              },
-+              "frameId": { "type": "integer", "optional": true, "minimum": 0, "description": "The ID of the frame in the given tab." },
-+              "documentId": { "type": "string", "optional": true, "description": "The UUID of the document. If the frameId and/or tabId are provided they will be validated to match the document found by provided document ID." }
-+            }
-+          }
-+        ],
-+        "returns_async": {
-+          "name": "callback",
-+          "parameters": [
-+            {
-+              "type": "object",
-+              "name": "details",
-+              "optional": true,
-+              "description": "Information about the requested frame, null if the specified frame ID and/or tab ID are invalid.",
-+              "properties": {
-+                "errorOccurred": {
-+                  "type": "boolean",
-+                  "description": "True if the last navigation in this frame was interrupted by an error, i.e. the onErrorOccurred event fired."
-+                },
-+                "url": {
-+                  "type": "string",
-+                  "description": "The URL currently associated with this frame, if the frame identified by the frameId existed at one point in the given tab. The fact that an URL is associated with a given frameId does not imply that the corresponding frame still exists."
-+                },
-+                "parentFrameId": {
-+                  "type": "integer",
-+                  "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."
-+                },
-+                "documentId": {
-+                  "type": "string",
-+                  "description": "A UUID of the document loaded."
-+                },
-+                "parentDocumentId": {
-+                  "type": "string",
-+                  "optional": true,
-+                  "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."
-+                },
-+                "documentLifecycle": {
-+                  "$ref": "extensionTypes.DocumentLifecycle",
-+                  "description": "The lifecycle the document is in."
-+                },
-+                "frameType": {
-+                  "$ref": "extensionTypes.FrameType",
-+                  "description": "The type of frame the navigation occurred in."
-+                }
-+              }
-+            }
-+          ]
-+        }
-+      },
-+      {
-+        "name": "getAllFrames",
-+        "type": "function",
-+        "description": "Retrieves information about all frames of a given tab.",
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "description": "Information about the tab to retrieve all frames from.",
-+            "properties": {
-+              "tabId": { "type": "integer", "minimum": 0, "description": "The ID of the tab." }
-+            }
-+          }
-+        ],
-+        "returns_async": {
-+          "name": "callback",
-+          "parameters": [
-+            {
-+              "name": "details",
-+              "type": "array",
-+              "description": "A list of frames in the given tab, null if the specified tab ID is invalid.",
-+              "optional": true,
-+              "items": {
-+                "type": "object",
-+                "properties": {
-+                  "errorOccurred": {
-+                    "type": "boolean",
-+                    "description": "True if the last navigation in this frame was interrupted by an error, i.e. the onErrorOccurred event fired."
-+                  },
-+                  "processId": {
-+                    "type": "integer",
-+                    "description": "The ID of the process that runs the renderer for this frame."
-+                  },
-+                  "frameId": {
-+                    "type": "integer",
-+                    "description": "The ID of the frame. 0 indicates that this is the main frame; a positive value indicates the ID of a subframe."
-+                  },
-+                  "parentFrameId": {
-+                    "type": "integer",
-+                    "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."
-+                  },
-+                  "url": {
-+                    "type": "string",
-+                    "description": "The URL currently associated with this frame."
-+                  },
-+                  "documentId": {
-+                    "type": "string",
-+                    "description": "A UUID of the document loaded."
-+                  },
-+                  "parentDocumentId": {
-+                    "type": "string",
-+                    "optional": true,
-+                    "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."
-+                  },
-+                  "documentLifecycle": {
-+                    "$ref": "extensionTypes.DocumentLifecycle",
-+                    "description": "The lifecycle the document is in."
-+                  },
-+                  "frameType": {
-+                    "$ref": "extensionTypes.FrameType",
-+                    "description": "The type of frame the navigation occurred in."
-+                  }
-+                }
-+              }
-+            }
-+          ]
-+        }
-+      }
-+    ],
-+    "events": [
-+      {
-+        "name": "onBeforeNavigate",
-+        "type": "function",
-+        "description": "Fired when a navigation is about to occur.",
-+        "filters": [
-+          {
-+            "name": "url",
-+            "type": "array",
-+            "items": { "$ref": "events.UrlFilter" },
-+            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
-+          }
-+        ],
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation is about to occur."},
-+              "url": {"type": "string"},
-+              "processId": {
-+                "type": "integer",
-+                "description": "The value of -1.",
-+                "deprecated": "The processId is no longer set for this event, since the process which will render the resulting document is not known until onCommit."
-+              },
-+              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique for a given tab and process."},
-+              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
-+              "timeStamp": {"type": "number", "description": "The time when the browser was about to start the navigation, in milliseconds since the epoch."},
-+              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
-+              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
-+              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
-+            }
-+          }
-+        ]
-+      },
-+      {
-+        "name": "onCommitted",
-+        "type": "function",
-+        "description": "Fired when a navigation is committed. The document (and the resources it refers to, such as images and subframes) might still be downloading, but at least part of the document has been received from the server and the browser has decided to switch to the new document.",
-+        "filters": [
-+          {
-+            "name": "url",
-+            "type": "array",
-+            "items": { "$ref": "events.UrlFilter" },
-+            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
-+          }
-+        ],
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
-+              "url": {"type": "string"},
-+              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
-+              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
-+              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
-+              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
-+              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
-+              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
-+              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
-+              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
-+              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
-+              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
-+            }
-+          }
-+        ]
-+      },
-+      {
-+        "name": "onDOMContentLoaded",
-+        "type": "function",
-+        "description": "Fired when the page's DOM is fully constructed, but the referenced resources may not finish loading.",
-+        "filters": [
-+          {
-+            "name": "url",
-+            "type": "array",
-+            "items": { "$ref": "events.UrlFilter" },
-+            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
-+          }
-+        ],
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
-+              "url": {"type": "string"},
-+              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
-+              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
-+              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
-+              "timeStamp": {"type": "number", "description": "The time when the page's DOM was fully constructed, in milliseconds since the epoch."},
-+              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
-+              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
-+              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
-+              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
-+            }
-+          }
-+        ]
-+      },
-+      {
-+        "name": "onCompleted",
-+        "type": "function",
-+        "description": "Fired when a document, including the resources it refers to, is completely loaded and initialized.",
-+        "filters": [
-+          {
-+            "name": "url",
-+            "type": "array",
-+            "items": { "$ref": "events.UrlFilter" },
-+            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
-+          }
-+        ],
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
-+              "url": {"type": "string"},
-+              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
-+              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
-+              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
-+              "timeStamp": {"type": "number", "description": "The time when the document finished loading, in milliseconds since the epoch."},
-+              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
-+              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
-+              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
-+              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
-+            }
-+          }
-+        ]
-+      },
-+      {
-+        "name": "onErrorOccurred",
-+        "type": "function",
-+        "description": "Fired when an error occurs and the navigation is aborted. This can happen if either a network error occurred, or the user aborted the navigation.",
-+        "filters": [
-+          {
-+            "name": "url",
-+            "type": "array",
-+            "items": { "$ref": "events.UrlFilter" },
-+            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
-+          }
-+        ],
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
-+              "url": {"type": "string"},
-+              "processId": {
-+                "type": "integer",
-+                "description": "The value of -1.",
-+                "deprecated": "The processId is no longer set for this event."
-+              },
-+              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
-+              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
-+              "error": {"type": "string", "description": "The error description."},
-+              "timeStamp": {"type": "number", "description": "The time when the error occurred, in milliseconds since the epoch."},
-+              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
-+              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
-+              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
-+              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
-+            }
-+          }
-+        ]
-+      },
-+      {
-+        "name": "onCreatedNavigationTarget",
-+        "type": "function",
-+        "description": "Fired when a new window, or a new tab in an existing window, is created to host a navigation.",
-+        "filters": [
-+          {
-+            "name": "url",
-+            "type": "array",
-+            "items": { "$ref": "events.UrlFilter" },
-+            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
-+          }
-+        ],
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "sourceTabId": {"type": "integer", "description": "The ID of the tab in which the navigation is triggered."},
-+              "sourceProcessId": {"type": "integer", "description": "The ID of the process that runs the renderer for the source frame."},
-+              "sourceFrameId": {"type": "integer", "description": "The ID of the frame with sourceTabId in which the navigation is triggered. 0 indicates the main frame."},
-+              "url": {"type": "string", "description": "The URL to be opened in the new window."},
-+              "tabId": {"type": "integer", "description": "The ID of the tab in which the url is opened"},
-+              "timeStamp": {"type": "number", "description": "The time when the browser was about to create a new view, in milliseconds since the epoch."}
-+            }
-+          }
-+        ]
-+      },
-+      {
-+        "name": "onReferenceFragmentUpdated",
-+        "type": "function",
-+        "description": "Fired when the reference fragment of a frame was updated. All future events for that frame will use the updated URL.",
-+        "filters": [
-+          {
-+            "name": "url",
-+            "type": "array",
-+            "items": { "$ref": "events.UrlFilter" },
-+            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
-+          }
-+        ],
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
-+              "url": {"type": "string"},
-+              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
-+              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
-+              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
-+              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
-+              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
-+              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
-+              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
-+              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
-+              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
-+              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
-+            }
-+          }
-+        ]
-+      },
-+      {
-+        "name": "onTabReplaced",
-+        "type": "function",
-+        "description": "Fired when the contents of the tab is replaced by a different (usually previously pre-rendered) tab.",
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "replacedTabId": {"type": "integer", "description": "The ID of the tab that was replaced."},
-+              "tabId": {"type": "integer", "description": "The ID of the tab that replaced the old tab."},
-+              "timeStamp": {"type": "number", "description": "The time when the replacement happened, in milliseconds since the epoch."}
-+            }
-+          }
-+        ]
-+      },
-+      {
-+        "name": "onHistoryStateUpdated",
-+        "type": "function",
-+        "description": "Fired when the frame's history was updated to a new URL. All future events for that frame will use the updated URL.",
-+        "filters": [
-+          {
-+            "name": "url",
-+            "type": "array",
-+            "items": { "$ref": "events.UrlFilter" },
-+            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
-+          }
-+        ],
-+        "parameters": [
-+          {
-+            "type": "object",
-+            "name": "details",
-+            "properties": {
-+              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
-+              "url": {"type": "string"},
-+              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
-+              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
-+              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
-+              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
-+              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
-+              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
-+              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
-+              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
-+              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
-+              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
-+            }
-+          }
-+        ]
-+      }
-+    ]
-+  }
-+]
---- /dev/null
-+++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/context_menus.json
-@@ -0,0 +1,356 @@
-+// Copyright 2012 The Chromium Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+[
-+  {
-+    "namespace": "contextMenus",
-+    "description": "Use the <code>chrome.contextMenus</code> API to add items to Google Chrome's context menu. You can choose what types of objects your context menu additions apply to, such as images, hyperlinks, and pages.",
-+    "properties": {
-+      "ACTION_MENU_TOP_LEVEL_LIMIT": {
-+        "value": 6,
-+        "description": "The maximum number of top level extension items that can be added to an extension action context menu. Any items beyond this limit will be ignored."
-+      }
-+    },
-+    "types": [
-+      {
-+        "id": "ContextType",
-+        "type": "string",
-+        "enum": ["all", "page", "frame", "selection", "link", "editable", "image", "video", "audio", "launcher", "browser_action", "page_action", "action"],
-+        "description": "The different contexts a menu can appear in. Specifying 'all' is equivalent to the combination of all other contexts except for 'launcher'. The 'launcher' context is only supported by apps and is used to add menu items to the context menu that appears when clicking the app icon in the launcher/taskbar/dock/etc. Different platforms might put limitations on what is actually supported in a launcher context menu."
-+      },
-+      {
-+        "id": "ItemType",
-+        "type": "string",
-+        "enum": ["normal", "checkbox", "radio", "separator"],
-+        "description": "The type of menu item."
-+      },
-+      {
-+        "id": "OnClickData",
-+        "type": "object",
-+        "description": "Information sent when a context menu item is clicked.",
-+        "properties": {
-+          "menuItemId": {
-+            "choices": [
-+              { "type": "integer" },
-+              { "type": "string" }
-+            ],
-+            "description": "The ID of the menu item that was clicked."
-+          },
-+          "parentMenuItemId": {
-+            "choices": [
-+              { "type": "integer" },
-+              { "type": "string" }
-+            ],
-+            "optional": true,
-+            "description": "The parent ID, if any, for the item clicked."
-+          },
-+          "mediaType": {
-+            "type": "string",
-+            "optional": true,
-+            "description": "One of 'image', 'video', or 'audio' if the context menu was activated on one of these types of elements."
-+          },
-+          "linkUrl": {
-+            "type": "string",
-+            "optional": true,
-+            "description": "If the element is a link, the URL it points to."
-+          },
-+          "srcUrl": {
-+            "type": "string",
-+            "optional": true,
-+            "description": "Will be present for elements with a 'src' URL."
-+          },
-+          "pageUrl": {
-+            "type": "string",
-+            "optional": true,
-+            "description": "The URL of the page where the menu item was clicked. This property is not set if the click occured in a context where there is no current page, such as in a launcher context menu."
-+          },
-+          "frameUrl": {
-+            "type": "string",
-+            "optional": true,
-+            "description": " The URL of the frame of the element where the context menu was clicked, if it was in a frame."
-+          },
-+          "frameId": {
-+            "type": "integer",
-+            "optional": true,
-+            "description": " The <a href='webNavigation#frame_ids'>ID of the frame</a> of the element where the context menu was clicked, if it was in a frame."
-+          },
-+          "selectionText": {
-+            "type": "string",
-+            "optional": true,
-+            "description": "The text for the context selection, if any."
-+          },
-+          "editable": {
-+            "type": "boolean",
-+            "description": "A flag indicating whether the element is editable (text input, textarea, etc.)."
-+          },
-+          "wasChecked": {
-+            "type": "boolean",
-+            "optional": true,
-+            "description": "A flag indicating the state of a checkbox or radio item before it was clicked."
-+          },
-+          "checked": {
-+            "type": "boolean",
-+            "optional": true,
-+            "description": "A flag indicating the state of a checkbox or radio item after it is clicked."
-+          }
-+        }
-+      },
-+      {
-+        "id": "CreateProperties",
-+        "type": "object",
-+        "description": "Properties of the new context menu item.",
-+        "properties": {
-+          "type": {
-+            "$ref": "ItemType",
-+            "optional": true,
-+            "description": "The type of menu item. Defaults to <code>normal</code>."
-+          },
-+          "id": {
-+            "type": "string",
-+            "optional": true,
-+            "description": "The unique ID to assign to this item. Mandatory for event pages. Cannot be the same as another ID for this extension."
-+          },
-+          "title": {
-+            "type": "string",
-+            "optional": true,
-+            "description": "The text to display in the item; this is <em>required</em> unless <code>type</code> is <code>separator</code>. When the context is <code>selection</code>, use <code>%s</code> within the string to show the selected text. For example, if this parameter's value is \"Translate '%s' to Pig Latin\" and the user selects the word \"cool\", the context menu item for the selection is \"Translate 'cool' to Pig Latin\"."
-+          },
-+          "checked": {
-+            "type": "boolean",
-+            "optional": true,
-+            "description": "The initial state of a checkbox or radio button: <code>true</code> for selected, <code>false</code> for unselected. Only one radio button can be selected at a time in a given group."
-+          },
-+          "contexts": {
-+            "type": "array",
-+            "items": {
-+              "$ref": "ContextType"
-+            },
-+            "minItems": 1,
-+            "optional": true,
-+            "description": "List of contexts this menu item will appear in. Defaults to <code>['page']</code>."
-+          },
-+          "visible": {
-+            "type": "boolean",
-+            "optional": true,
-+            "description": "Whether the item is visible in the menu."
-+          },
-+          "onclick": {
-+            "type": "function",
-+            "optional": true,
-+            "description": "A function that is called back when the menu item is clicked. This is not available inside of a service worker; instead, you should register a listener for $(ref:contextMenus.onClicked).",
-+            "parameters": [
-+              {
-+                "name": "info",
-+                "$ref": "OnClickData",
-+                "description": "Information about the item clicked and the context where the click happened."
-+              },
-+              {
-+                "name": "tab",
-+                "$ref": "tabs.Tab",
-+                "description": "The details of the tab where the click took place. This parameter is not present for platform apps."
-+              }
-+            ]
-+          },
-+          "parentId": {
-+            "choices": [
-+              { "type": "integer" },
-+              { "type": "string" }
-+            ],
-+            "optional": true,
-+            "description": "The ID of a parent menu item; this makes the item a child of a previously added item."
-+          },
-+          "documentUrlPatterns": {
-+            "type": "array",
-+            "items": {"type": "string"},
-+            "optional": true,
-+            "description": "Restricts the item to apply only to documents or frames whose URL matches one of the given patterns. For details on pattern formats, see <a href='/docs/extensions/develop/concepts/match-patterns'>Match Patterns</a>."
-+          },
-+          "targetUrlPatterns": {
-+            "type": "array",
-+            "items": {"type": "string"},
-+            "optional": true,
-+            "description": "Similar to <code>documentUrlPatterns</code>, filters based on the <code>src</code> attribute of <code>img</code>, <code>audio</code>, and <code>video</code> tags and the <code>href</code> attribute of <code>a</code> tags."
-+          },
-+          "enabled": {
-+            "type": "boolean",
-+            "optional": true,
-+            "description": "Whether this context menu item is enabled or disabled. Defaults to <code>true</code>."
-+          }
-+        }
-+      }
-+    ],
-+    "functions": [
-+      {
-+        "name": "create",
-+        "type": "function",
-+        "description": "Creates a new context menu item. If an error occurs during creation, it may not be detected until the creation callback fires; details will be in $(ref:runtime.lastError).",
-+        "returns": {
-+          "choices": [
-+            { "type": "integer" },
-+            { "type": "string" }
-+          ],
-+          "description": "The ID of the newly created item."
-+        },
-+        "parameters": [
-+          {
-+            "$ref": "CreateProperties",
-+            "name": "createProperties"
-+          }
-+        ],
-+        "returns_async": {
-+          "name": "callback",
-+          "optional": true,
-+          "description": "Called when the item has been created in the browser. If an error occurs during creation, details will be available in $(ref:runtime.lastError).",
-+          "parameters": [],
-+          "does_not_support_promises": "Synchronous return and callback crbug.com/1143032"
-+        }
-+      },
-+      {
-+        "name": "update",
-+        "type": "function",
-+        "description": "Updates a previously created context menu item.",
-+        "parameters": [
-+          {
-+            "choices": [
-+              { "type": "integer" },
-+              { "type": "string" }
-+            ],
-+            "name": "id",
-+            "description": "The ID of the item to update."
-+          },
-+          {
-+            "type": "object",
-+            "name": "updateProperties",
-+            "description": "The properties to update. Accepts the same values as the $(ref:contextMenus.create) function.",
-+            // We need to preserve null because we use it as an indication to clear the callback.
-+            "preserveNull": true,
-+            "properties": {
-+              "type": {
-+                "$ref": "ItemType",
-+                "optional": true
-+              },
-+              "title": {
-+                "type": "string",
-+                "optional": true
-+              },
-+              "checked": {
-+                "type": "boolean",
-+                "optional": true
-+              },
-+              "contexts": {
-+                "type": "array",
-+                "items": {
-+                  "$ref": "ContextType"
-+                },
-+                "minItems": 1,
-+                "optional": true
-+              },
-+              "visible": {
-+                "type": "boolean",
-+                "optional": true,
-+                "description": "Whether the item is visible in the menu."
-+              },
-+              "onclick": {
-+                "type": "function",
-+                "optional": true,
-+                "parameters": [
-+                  {
-+                    "name": "info",
-+                    "$ref": "OnClickData"
-+                  },
-+                  {
-+                    "name": "tab",
-+                    "$ref": "tabs.Tab",
-+                    "description": "The details of the tab where the click took place. This parameter is not present for platform apps."
-+                  }
-+                ]
-+              },
-+              "parentId": {
-+                "choices": [
-+                  { "type": "integer" },
-+                  { "type": "string" }
-+                ],
-+                "optional": true,
-+                "description": "The ID of the item to be made this item's parent. Note: You cannot set an item to become a child of its own descendant."
-+              },
-+              "documentUrlPatterns": {
-+                "type": "array",
-+                "items": {"type": "string"},
-+                "optional": true
-+              },
-+              "targetUrlPatterns": {
-+                "type": "array",
-+                "items": {"type": "string"},
-+                "optional": true
-+              },
-+              "enabled": {
-+                "type": "boolean",
-+                "optional": true
-+              }
-+            }
-+          }
-+        ],
-+        "returns_async": {
-+          "name": "callback",
-+          "optional": true,
-+          "parameters": [],
-+          "description": "Called when the context menu has been updated."
-+        }
-+      },
-+      {
-+        "name": "remove",
-+        "type": "function",
-+        "description": "Removes a context menu item.",
-+        "parameters": [
-+          {
-+            "choices": [
-+              { "type": "integer" },
-+              { "type": "string" }
-+            ],
-+            "name": "menuItemId",
-+            "description": "The ID of the context menu item to remove."
-+          }
-+        ],
-+        "returns_async": {
-+          "name": "callback",
-+          "optional": true,
-+          "parameters": [],
-+          "description": "Called when the context menu has been removed."
-+        }
-+      },
-+      {
-+        "name": "removeAll",
-+        "type": "function",
-+        "description": "Removes all context menu items added by this extension.",
-+        "parameters": [],
-+        "returns_async": {
-+          "name": "callback",
-+          "optional": true,
-+          "parameters": [],
-+          "description": "Called when removal is complete."
-+        }
-+      }
-+    ],
-+    "events": [
-+      {
-+        "name": "onClicked",
-+        "type": "function",
-+        "description": "Fired when a context menu item is clicked.",
-+        "parameters": [
-+          {
-+            "name": "info",
-+            "$ref": "OnClickData",
-+            "description": "Information about the item clicked and the context where the click happened."
-+          },
-+          {
-+            "name": "tab",
-+            "$ref": "tabs.Tab",
-+            "description": "The details of the tab where the click took place. If the click did not take place in a tab, this parameter will be missing.",
-+            "optional": true
-+          }
-+        ]
-+      }
-+    ]
-+  }
-+]
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.cc
+new file mode 100644
+index 0000000..18fb923
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.cc
 @@ -0,0 +1,534 @@
@@ -1652,6 +715,9 @@
 +        ext, std::make_unique<Event>(istogramma, nome, std::move(args), context));
 +  }
 +}
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.h
+new file mode 100644
+index 0000000..7d523c0
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.h
 @@ -0,0 +1,69 @@
@@ -1724,6 +790,9 @@
 +}  // namespace extensions
 +
 +#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_CONTEXT_MENUS_CONTEXT_MENUS_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.cc
+new file mode 100644
+index 0000000..2837e05
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.cc
 @@ -0,0 +1,97 @@
@@ -1824,6 +893,9 @@
 +}
 +
 +}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.h
+new file mode 100644
+index 0000000..79fafb0
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/frame_navigation_state.h
 @@ -0,0 +1,90 @@
@@ -1917,6 +989,9 @@
 +}  // namespace extensions
 +
 +#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_FRAME_NAVIGATION_STATE_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.cc
+new file mode 100644
+index 0000000..4867222
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.cc
 @@ -0,0 +1,621 @@
@@ -2541,91 +1616,9 @@
 +WEB_CONTENTS_USER_DATA_KEY_IMPL(WebNavigationTabObserver);
 +
 +}  // namespace extensions
---- /dev/null
-+++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.cc
-@@ -0,0 +1,31 @@
-+// Copyright 2012 The Chromium Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h"
-+
-+namespace extensions {
-+
-+namespace web_navigation_api_constants {
-+
-+const char kErrorKey[] = "error";
-+const char kDocumentIdKey[] = "documentId";
-+const char kDocumentLifecycleKey[] = "documentLifecycle";
-+const char kFrameIdKey[] = "frameId";
-+const char kFrameTypeKey[] = "frameType";
-+const char kParentDocumentIdKey[] = "parentDocumentId";
-+const char kParentFrameIdKey[] = "parentFrameId";
-+const char kProcessIdKey[] = "processId";
-+const char kReplacedTabIdKey[] = "replacedTabId";
-+const char kSourceFrameIdKey[] = "sourceFrameId";
-+const char kSourceProcessIdKey[] = "sourceProcessId";
-+const char kSourceTabIdKey[] = "sourceTabId";
-+const char kTabIdKey[] = "tabId";
-+const char kTimeStampKey[] = "timeStamp";
-+const char kTransitionTypeKey[] = "transitionType";
-+const char kTransitionQualifiersKey[] = "transitionQualifiers";
-+const char kUrlKey[] = "url";
-+
-+}  // namespace web_navigation_api_constants
-+
-+}  // namespace extensions
---- /dev/null
-+++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h
-@@ -0,0 +1,48 @@
-+// Copyright 2012 The Chromium Authors
-+// Use of this source code is governed by a BSD-style license that can be
-+// found in the LICENSE file.
-+
-+// Constants used for the WebNavigation API.
-+
-+#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
-+#define QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
-+
-+namespace extensions {
-+
-+namespace web_navigation_api_constants {
-+
-+// Keys.
-+extern const char kErrorKey[];
-+extern const char kDocumentIdKey[];
-+extern const char kDocumentLifecycleKey[];
-+extern const char kFrameIdKey[];
-+extern const char kFrameTypeKey[];
-+extern const char kParentDocumentIdKey[];
-+extern const char kParentFrameIdKey[];
-+extern const char kProcessIdKey[];
-+extern const char kReplacedTabIdKey[];
-+extern const char kSourceFrameIdKey[];
-+extern const char kSourceProcessIdKey[];
-+extern const char kSourceTabIdKey[];
-+extern const char kTabIdKey[];
-+extern const char kTimeStampKey[];
-+extern const char kTransitionTypeKey[];
-+extern const char kTransitionQualifiersKey[];
-+extern const char kUrlKey[];
-+
-+// Events.
-+extern const char kOnBeforeNavigate[];
-+extern const char kOnCommitted[];
-+extern const char kOnCompleted[];
-+extern const char kOnCreatedNavigationTarget[];
-+extern const char kOnDOMContentLoaded[];
-+extern const char kOnErrorOccurred[];
-+extern const char kOnHistoryStateUpdated[];
-+extern const char kOnReferenceFragmentUpdated[];
-+extern const char kOnTabReplaced[];
-+
-+}  // namespace web_navigation_api_constants
-+
-+}  // namespace extensions
-+
-+#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h
+new file mode 100644
+index 0000000..31b621c
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h
 @@ -0,0 +1,169 @@
@@ -2798,6 +1791,100 @@
 +}  // namespace extensions
 +
 +#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.cc
+new file mode 100644
+index 0000000..2d2271c
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.cc
+@@ -0,0 +1,31 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h"
++
++namespace extensions {
++
++namespace web_navigation_api_constants {
++
++const char kErrorKey[] = "error";
++const char kDocumentIdKey[] = "documentId";
++const char kDocumentLifecycleKey[] = "documentLifecycle";
++const char kFrameIdKey[] = "frameId";
++const char kFrameTypeKey[] = "frameType";
++const char kParentDocumentIdKey[] = "parentDocumentId";
++const char kParentFrameIdKey[] = "parentFrameId";
++const char kProcessIdKey[] = "processId";
++const char kReplacedTabIdKey[] = "replacedTabId";
++const char kSourceFrameIdKey[] = "sourceFrameId";
++const char kSourceProcessIdKey[] = "sourceProcessId";
++const char kSourceTabIdKey[] = "sourceTabId";
++const char kTabIdKey[] = "tabId";
++const char kTimeStampKey[] = "timeStamp";
++const char kTransitionTypeKey[] = "transitionType";
++const char kTransitionQualifiersKey[] = "transitionQualifiers";
++const char kUrlKey[] = "url";
++
++}  // namespace web_navigation_api_constants
++
++}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h
+new file mode 100644
+index 0000000..ada8b54
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_constants.h
+@@ -0,0 +1,48 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++// Constants used for the WebNavigation API.
++
++#ifndef QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
++#define QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
++
++namespace extensions {
++
++namespace web_navigation_api_constants {
++
++// Keys.
++extern const char kErrorKey[];
++extern const char kDocumentIdKey[];
++extern const char kDocumentLifecycleKey[];
++extern const char kFrameIdKey[];
++extern const char kFrameTypeKey[];
++extern const char kParentDocumentIdKey[];
++extern const char kParentFrameIdKey[];
++extern const char kProcessIdKey[];
++extern const char kReplacedTabIdKey[];
++extern const char kSourceFrameIdKey[];
++extern const char kSourceProcessIdKey[];
++extern const char kSourceTabIdKey[];
++extern const char kTabIdKey[];
++extern const char kTimeStampKey[];
++extern const char kTransitionTypeKey[];
++extern const char kTransitionQualifiersKey[];
++extern const char kUrlKey[];
++
++// Events.
++extern const char kOnBeforeNavigate[];
++extern const char kOnCommitted[];
++extern const char kOnCompleted[];
++extern const char kOnCreatedNavigationTarget[];
++extern const char kOnDOMContentLoaded[];
++extern const char kOnErrorOccurred[];
++extern const char kOnHistoryStateUpdated[];
++extern const char kOnReferenceFragmentUpdated[];
++extern const char kOnTabReplaced[];
++
++}  // namespace web_navigation_api_constants
++
++}  // namespace extensions
++
++#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_CONSTANTS_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.cc
+new file mode 100644
+index 0000000..c4e89bc
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.cc
 @@ -0,0 +1,354 @@
@@ -3155,6 +2242,9 @@
 +}  // namespace web_navigation_api_helpers
 +
 +}  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.h
+new file mode 100644
+index 0000000..fe0e22e
 --- /dev/null
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/web_navigation/web_navigation_api_helpers.h
 @@ -0,0 +1,73 @@
@@ -3231,3 +2321,971 @@
 +}  // namespace extensions
 +
 +#endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_WEB_NAVIGATION_WEB_NAVIGATION_API_HELPERS_H_
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/context_menus.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/context_menus.json
+new file mode 100644
+index 0000000..07c61c8
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/context_menus.json
+@@ -0,0 +1,356 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "contextMenus",
++    "description": "Use the <code>chrome.contextMenus</code> API to add items to Google Chrome's context menu. You can choose what types of objects your context menu additions apply to, such as images, hyperlinks, and pages.",
++    "properties": {
++      "ACTION_MENU_TOP_LEVEL_LIMIT": {
++        "value": 6,
++        "description": "The maximum number of top level extension items that can be added to an extension action context menu. Any items beyond this limit will be ignored."
++      }
++    },
++    "types": [
++      {
++        "id": "ContextType",
++        "type": "string",
++        "enum": ["all", "page", "frame", "selection", "link", "editable", "image", "video", "audio", "launcher", "browser_action", "page_action", "action"],
++        "description": "The different contexts a menu can appear in. Specifying 'all' is equivalent to the combination of all other contexts except for 'launcher'. The 'launcher' context is only supported by apps and is used to add menu items to the context menu that appears when clicking the app icon in the launcher/taskbar/dock/etc. Different platforms might put limitations on what is actually supported in a launcher context menu."
++      },
++      {
++        "id": "ItemType",
++        "type": "string",
++        "enum": ["normal", "checkbox", "radio", "separator"],
++        "description": "The type of menu item."
++      },
++      {
++        "id": "OnClickData",
++        "type": "object",
++        "description": "Information sent when a context menu item is clicked.",
++        "properties": {
++          "menuItemId": {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "description": "The ID of the menu item that was clicked."
++          },
++          "parentMenuItemId": {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "optional": true,
++            "description": "The parent ID, if any, for the item clicked."
++          },
++          "mediaType": {
++            "type": "string",
++            "optional": true,
++            "description": "One of 'image', 'video', or 'audio' if the context menu was activated on one of these types of elements."
++          },
++          "linkUrl": {
++            "type": "string",
++            "optional": true,
++            "description": "If the element is a link, the URL it points to."
++          },
++          "srcUrl": {
++            "type": "string",
++            "optional": true,
++            "description": "Will be present for elements with a 'src' URL."
++          },
++          "pageUrl": {
++            "type": "string",
++            "optional": true,
++            "description": "The URL of the page where the menu item was clicked. This property is not set if the click occured in a context where there is no current page, such as in a launcher context menu."
++          },
++          "frameUrl": {
++            "type": "string",
++            "optional": true,
++            "description": " The URL of the frame of the element where the context menu was clicked, if it was in a frame."
++          },
++          "frameId": {
++            "type": "integer",
++            "optional": true,
++            "description": " The <a href='webNavigation#frame_ids'>ID of the frame</a> of the element where the context menu was clicked, if it was in a frame."
++          },
++          "selectionText": {
++            "type": "string",
++            "optional": true,
++            "description": "The text for the context selection, if any."
++          },
++          "editable": {
++            "type": "boolean",
++            "description": "A flag indicating whether the element is editable (text input, textarea, etc.)."
++          },
++          "wasChecked": {
++            "type": "boolean",
++            "optional": true,
++            "description": "A flag indicating the state of a checkbox or radio item before it was clicked."
++          },
++          "checked": {
++            "type": "boolean",
++            "optional": true,
++            "description": "A flag indicating the state of a checkbox or radio item after it is clicked."
++          }
++        }
++      },
++      {
++        "id": "CreateProperties",
++        "type": "object",
++        "description": "Properties of the new context menu item.",
++        "properties": {
++          "type": {
++            "$ref": "ItemType",
++            "optional": true,
++            "description": "The type of menu item. Defaults to <code>normal</code>."
++          },
++          "id": {
++            "type": "string",
++            "optional": true,
++            "description": "The unique ID to assign to this item. Mandatory for event pages. Cannot be the same as another ID for this extension."
++          },
++          "title": {
++            "type": "string",
++            "optional": true,
++            "description": "The text to display in the item; this is <em>required</em> unless <code>type</code> is <code>separator</code>. When the context is <code>selection</code>, use <code>%s</code> within the string to show the selected text. For example, if this parameter's value is \"Translate '%s' to Pig Latin\" and the user selects the word \"cool\", the context menu item for the selection is \"Translate 'cool' to Pig Latin\"."
++          },
++          "checked": {
++            "type": "boolean",
++            "optional": true,
++            "description": "The initial state of a checkbox or radio button: <code>true</code> for selected, <code>false</code> for unselected. Only one radio button can be selected at a time in a given group."
++          },
++          "contexts": {
++            "type": "array",
++            "items": {
++              "$ref": "ContextType"
++            },
++            "minItems": 1,
++            "optional": true,
++            "description": "List of contexts this menu item will appear in. Defaults to <code>['page']</code>."
++          },
++          "visible": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Whether the item is visible in the menu."
++          },
++          "onclick": {
++            "type": "function",
++            "optional": true,
++            "description": "A function that is called back when the menu item is clicked. This is not available inside of a service worker; instead, you should register a listener for $(ref:contextMenus.onClicked).",
++            "parameters": [
++              {
++                "name": "info",
++                "$ref": "OnClickData",
++                "description": "Information about the item clicked and the context where the click happened."
++              },
++              {
++                "name": "tab",
++                "$ref": "tabs.Tab",
++                "description": "The details of the tab where the click took place. This parameter is not present for platform apps."
++              }
++            ]
++          },
++          "parentId": {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "optional": true,
++            "description": "The ID of a parent menu item; this makes the item a child of a previously added item."
++          },
++          "documentUrlPatterns": {
++            "type": "array",
++            "items": {"type": "string"},
++            "optional": true,
++            "description": "Restricts the item to apply only to documents or frames whose URL matches one of the given patterns. For details on pattern formats, see <a href='/docs/extensions/develop/concepts/match-patterns'>Match Patterns</a>."
++          },
++          "targetUrlPatterns": {
++            "type": "array",
++            "items": {"type": "string"},
++            "optional": true,
++            "description": "Similar to <code>documentUrlPatterns</code>, filters based on the <code>src</code> attribute of <code>img</code>, <code>audio</code>, and <code>video</code> tags and the <code>href</code> attribute of <code>a</code> tags."
++          },
++          "enabled": {
++            "type": "boolean",
++            "optional": true,
++            "description": "Whether this context menu item is enabled or disabled. Defaults to <code>true</code>."
++          }
++        }
++      }
++    ],
++    "functions": [
++      {
++        "name": "create",
++        "type": "function",
++        "description": "Creates a new context menu item. If an error occurs during creation, it may not be detected until the creation callback fires; details will be in $(ref:runtime.lastError).",
++        "returns": {
++          "choices": [
++            { "type": "integer" },
++            { "type": "string" }
++          ],
++          "description": "The ID of the newly created item."
++        },
++        "parameters": [
++          {
++            "$ref": "CreateProperties",
++            "name": "createProperties"
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "description": "Called when the item has been created in the browser. If an error occurs during creation, details will be available in $(ref:runtime.lastError).",
++          "parameters": [],
++          "does_not_support_promises": "Synchronous return and callback crbug.com/1143032"
++        }
++      },
++      {
++        "name": "update",
++        "type": "function",
++        "description": "Updates a previously created context menu item.",
++        "parameters": [
++          {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "name": "id",
++            "description": "The ID of the item to update."
++          },
++          {
++            "type": "object",
++            "name": "updateProperties",
++            "description": "The properties to update. Accepts the same values as the $(ref:contextMenus.create) function.",
++            // We need to preserve null because we use it as an indication to clear the callback.
++            "preserveNull": true,
++            "properties": {
++              "type": {
++                "$ref": "ItemType",
++                "optional": true
++              },
++              "title": {
++                "type": "string",
++                "optional": true
++              },
++              "checked": {
++                "type": "boolean",
++                "optional": true
++              },
++              "contexts": {
++                "type": "array",
++                "items": {
++                  "$ref": "ContextType"
++                },
++                "minItems": 1,
++                "optional": true
++              },
++              "visible": {
++                "type": "boolean",
++                "optional": true,
++                "description": "Whether the item is visible in the menu."
++              },
++              "onclick": {
++                "type": "function",
++                "optional": true,
++                "parameters": [
++                  {
++                    "name": "info",
++                    "$ref": "OnClickData"
++                  },
++                  {
++                    "name": "tab",
++                    "$ref": "tabs.Tab",
++                    "description": "The details of the tab where the click took place. This parameter is not present for platform apps."
++                  }
++                ]
++              },
++              "parentId": {
++                "choices": [
++                  { "type": "integer" },
++                  { "type": "string" }
++                ],
++                "optional": true,
++                "description": "The ID of the item to be made this item's parent. Note: You cannot set an item to become a child of its own descendant."
++              },
++              "documentUrlPatterns": {
++                "type": "array",
++                "items": {"type": "string"},
++                "optional": true
++              },
++              "targetUrlPatterns": {
++                "type": "array",
++                "items": {"type": "string"},
++                "optional": true
++              },
++              "enabled": {
++                "type": "boolean",
++                "optional": true
++              }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [],
++          "description": "Called when the context menu has been updated."
++        }
++      },
++      {
++        "name": "remove",
++        "type": "function",
++        "description": "Removes a context menu item.",
++        "parameters": [
++          {
++            "choices": [
++              { "type": "integer" },
++              { "type": "string" }
++            ],
++            "name": "menuItemId",
++            "description": "The ID of the context menu item to remove."
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [],
++          "description": "Called when the context menu has been removed."
++        }
++      },
++      {
++        "name": "removeAll",
++        "type": "function",
++        "description": "Removes all context menu items added by this extension.",
++        "parameters": [],
++        "returns_async": {
++          "name": "callback",
++          "optional": true,
++          "parameters": [],
++          "description": "Called when removal is complete."
++        }
++      }
++    ],
++    "events": [
++      {
++        "name": "onClicked",
++        "type": "function",
++        "description": "Fired when a context menu item is clicked.",
++        "parameters": [
++          {
++            "name": "info",
++            "$ref": "OnClickData",
++            "description": "Information about the item clicked and the context where the click happened."
++          },
++          {
++            "name": "tab",
++            "$ref": "tabs.Tab",
++            "description": "The details of the tab where the click took place. If the click did not take place in a tab, this parameter will be missing.",
++            "optional": true
++          }
++        ]
++      }
++    ]
++  }
++]
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+index 0b89f1e..3c4b9a6 100644
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/schema.gni
+@@ -1,10 +1,12 @@
+ webengine_extensions_api_schema_files_ = [
+   "action.json",  # RooTitanium (patch 0314)
++  "context_menus.json",  # RooTitanium (patch 0317)
+   "pdf_viewer_private.idl",
+   "permissions.json",  # RooTitanium (patch 0314)
+   "resources_private.idl",
+   "scripting.idl",  # RooTitanium (patch 0314)
+   "tabs.json",
++  "web_navigation.json",  # RooTitanium (patch 0317)
+   "webrtc_desktop_capture_private.idl",
+   "windows.json",  # RooTitanium (patch 0314)
+ ]
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+index f55929c..eb7d949 100644
+--- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+@@ -547,6 +547,25 @@
+       }
+     ],
+     "events": [
++      // RooTitanium (patch 0317): mai inviato (lo scarto di una scheda tiene il suo ID),
++      // ma deve esistere: Privacy Badger e Malwarebytes lo registrano all'avvio
++      {
++        "name": "onReplaced",
++        "type": "function",
++        "description": "Fired when a tab is replaced with another tab due to prerendering or instant.",
++        "parameters": [
++          {
++            "type": "integer",
++            "name": "addedTabId",
++            "minimum": 0
++          },
++          {
++            "type": "integer",
++            "name": "removedTabId",
++            "minimum": 0
++          }
++        ]
++      },
+       {
+         "name": "onCreated",
+         "type": "function",
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/web_navigation.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/web_navigation.json
+new file mode 100644
+index 0000000..938820e
+--- /dev/null
++++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/web_navigation.json
+@@ -0,0 +1,434 @@
++// Copyright 2012 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++[
++  {
++    "namespace": "webNavigation",
++    "description": "Use the <code>chrome.webNavigation</code> API to receive notifications about the status of navigation requests in-flight.",
++    "types": [
++      {
++        "id": "TransitionType",
++        "type": "string",
++        "enum": ["link", "typed", "auto_bookmark", "auto_subframe", "manual_subframe", "generated", "start_page", "form_submit", "reload", "keyword", "keyword_generated"],
++        "description": "Cause of the navigation. The same transition types as defined in the history API are used. These are the same transition types as defined in the <a href=\"history#transition_types\">history API</a> except with <code>\"start_page\"</code> in place of <code>\"auto_toplevel\"</code> (for backwards compatibility)."
++      },
++      {
++        "id": "TransitionQualifier",
++        "type": "string",
++        "enum": ["client_redirect", "server_redirect", "forward_back", "from_address_bar"]
++      }
++    ],
++    "functions": [
++      {
++        "name": "getFrame",
++        "type": "function",
++        "description": "Retrieves information about the given frame. A frame refers to an &lt;iframe&gt; or a &lt;frame&gt; of a web page and is identified by a tab ID and a frame ID.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "description": "Information about the frame to retrieve information about.",
++            "properties": {
++              "tabId": { "type": "integer", "optional": true, "minimum": 0, "description": "The ID of the tab in which the frame is." },
++              "processId": {
++                "type": "integer",
++                "optional": true,
++                "deprecated": "Frames are now uniquely identified by their tab ID and frame ID; the process ID is no longer needed and therefore ignored.",
++                "description": "The ID of the process that runs the renderer for this tab."
++              },
++              "frameId": { "type": "integer", "optional": true, "minimum": 0, "description": "The ID of the frame in the given tab." },
++              "documentId": { "type": "string", "optional": true, "description": "The UUID of the document. If the frameId and/or tabId are provided they will be validated to match the document found by provided document ID." }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "type": "object",
++              "name": "details",
++              "optional": true,
++              "description": "Information about the requested frame, null if the specified frame ID and/or tab ID are invalid.",
++              "properties": {
++                "errorOccurred": {
++                  "type": "boolean",
++                  "description": "True if the last navigation in this frame was interrupted by an error, i.e. the onErrorOccurred event fired."
++                },
++                "url": {
++                  "type": "string",
++                  "description": "The URL currently associated with this frame, if the frame identified by the frameId existed at one point in the given tab. The fact that an URL is associated with a given frameId does not imply that the corresponding frame still exists."
++                },
++                "parentFrameId": {
++                  "type": "integer",
++                  "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."
++                },
++                "documentId": {
++                  "type": "string",
++                  "description": "A UUID of the document loaded."
++                },
++                "parentDocumentId": {
++                  "type": "string",
++                  "optional": true,
++                  "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."
++                },
++                "documentLifecycle": {
++                  "$ref": "extensionTypes.DocumentLifecycle",
++                  "description": "The lifecycle the document is in."
++                },
++                "frameType": {
++                  "$ref": "extensionTypes.FrameType",
++                  "description": "The type of frame the navigation occurred in."
++                }
++              }
++            }
++          ]
++        }
++      },
++      {
++        "name": "getAllFrames",
++        "type": "function",
++        "description": "Retrieves information about all frames of a given tab.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "description": "Information about the tab to retrieve all frames from.",
++            "properties": {
++              "tabId": { "type": "integer", "minimum": 0, "description": "The ID of the tab." }
++            }
++          }
++        ],
++        "returns_async": {
++          "name": "callback",
++          "parameters": [
++            {
++              "name": "details",
++              "type": "array",
++              "description": "A list of frames in the given tab, null if the specified tab ID is invalid.",
++              "optional": true,
++              "items": {
++                "type": "object",
++                "properties": {
++                  "errorOccurred": {
++                    "type": "boolean",
++                    "description": "True if the last navigation in this frame was interrupted by an error, i.e. the onErrorOccurred event fired."
++                  },
++                  "processId": {
++                    "type": "integer",
++                    "description": "The ID of the process that runs the renderer for this frame."
++                  },
++                  "frameId": {
++                    "type": "integer",
++                    "description": "The ID of the frame. 0 indicates that this is the main frame; a positive value indicates the ID of a subframe."
++                  },
++                  "parentFrameId": {
++                    "type": "integer",
++                    "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."
++                  },
++                  "url": {
++                    "type": "string",
++                    "description": "The URL currently associated with this frame."
++                  },
++                  "documentId": {
++                    "type": "string",
++                    "description": "A UUID of the document loaded."
++                  },
++                  "parentDocumentId": {
++                    "type": "string",
++                    "optional": true,
++                    "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."
++                  },
++                  "documentLifecycle": {
++                    "$ref": "extensionTypes.DocumentLifecycle",
++                    "description": "The lifecycle the document is in."
++                  },
++                  "frameType": {
++                    "$ref": "extensionTypes.FrameType",
++                    "description": "The type of frame the navigation occurred in."
++                  }
++                }
++              }
++            }
++          ]
++        }
++      }
++    ],
++    "events": [
++      {
++        "name": "onBeforeNavigate",
++        "type": "function",
++        "description": "Fired when a navigation is about to occur.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation is about to occur."},
++              "url": {"type": "string"},
++              "processId": {
++                "type": "integer",
++                "description": "The value of -1.",
++                "deprecated": "The processId is no longer set for this event, since the process which will render the resulting document is not known until onCommit."
++              },
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique for a given tab and process."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "timeStamp": {"type": "number", "description": "The time when the browser was about to start the navigation, in milliseconds since the epoch."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onCommitted",
++        "type": "function",
++        "description": "Fired when a navigation is committed. The document (and the resources it refers to, such as images and subframes) might still be downloading, but at least part of the document has been received from the server and the browser has decided to switch to the new document.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
++              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
++              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onDOMContentLoaded",
++        "type": "function",
++        "description": "Fired when the page's DOM is fully constructed, but the referenced resources may not finish loading.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "timeStamp": {"type": "number", "description": "The time when the page's DOM was fully constructed, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onCompleted",
++        "type": "function",
++        "description": "Fired when a document, including the resources it refers to, is completely loaded and initialized.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "timeStamp": {"type": "number", "description": "The time when the document finished loading, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onErrorOccurred",
++        "type": "function",
++        "description": "Fired when an error occurs and the navigation is aborted. This can happen if either a network error occurred, or the user aborted the navigation.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {
++                "type": "integer",
++                "description": "The value of -1.",
++                "deprecated": "The processId is no longer set for this event."
++              },
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "error": {"type": "string", "description": "The error description."},
++              "timeStamp": {"type": "number", "description": "The time when the error occurred, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onCreatedNavigationTarget",
++        "type": "function",
++        "description": "Fired when a new window, or a new tab in an existing window, is created to host a navigation.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "sourceTabId": {"type": "integer", "description": "The ID of the tab in which the navigation is triggered."},
++              "sourceProcessId": {"type": "integer", "description": "The ID of the process that runs the renderer for the source frame."},
++              "sourceFrameId": {"type": "integer", "description": "The ID of the frame with sourceTabId in which the navigation is triggered. 0 indicates the main frame."},
++              "url": {"type": "string", "description": "The URL to be opened in the new window."},
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the url is opened"},
++              "timeStamp": {"type": "number", "description": "The time when the browser was about to create a new view, in milliseconds since the epoch."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onReferenceFragmentUpdated",
++        "type": "function",
++        "description": "Fired when the reference fragment of a frame was updated. All future events for that frame will use the updated URL.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
++              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
++              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onTabReplaced",
++        "type": "function",
++        "description": "Fired when the contents of the tab is replaced by a different (usually previously pre-rendered) tab.",
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "replacedTabId": {"type": "integer", "description": "The ID of the tab that was replaced."},
++              "tabId": {"type": "integer", "description": "The ID of the tab that replaced the old tab."},
++              "timeStamp": {"type": "number", "description": "The time when the replacement happened, in milliseconds since the epoch."}
++            }
++          }
++        ]
++      },
++      {
++        "name": "onHistoryStateUpdated",
++        "type": "function",
++        "description": "Fired when the frame's history was updated to a new URL. All future events for that frame will use the updated URL.",
++        "filters": [
++          {
++            "name": "url",
++            "type": "array",
++            "items": { "$ref": "events.UrlFilter" },
++            "description": "Conditions that the URL being navigated to must satisfy. The 'schemes' and 'ports' fields of UrlFilter are ignored for this event."
++          }
++        ],
++        "parameters": [
++          {
++            "type": "object",
++            "name": "details",
++            "properties": {
++              "tabId": {"type": "integer", "description": "The ID of the tab in which the navigation occurs."},
++              "url": {"type": "string"},
++              "processId": {"type": "integer", "description": "The ID of the process that runs the renderer for this frame."},
++              "frameId": {"type": "integer", "description": "0 indicates the navigation happens in the tab content window; a positive value indicates navigation in a subframe. Frame IDs are unique within a tab."},
++              "parentFrameId": {"type": "integer", "description": "The ID of the parent frame, or <code>-1</code> if this is the main frame."},
++              "transitionType": {"$ref": "TransitionType", "description": "Cause of the navigation."},
++              "transitionQualifiers": {"type": "array", "description": "A list of transition qualifiers.", "items": {"$ref": "TransitionQualifier"}},
++              "timeStamp": {"type": "number", "description": "The time when the navigation was committed, in milliseconds since the epoch."},
++              "documentId": {"type": "string", "description": "A UUID of the document loaded."},
++              "parentDocumentId": {"type": "string", "optional": true, "description": "A UUID of the parent document owning this frame. This is not set if there is no parent."},
++              "documentLifecycle": {"$ref": "extensionTypes.DocumentLifecycle","description": "The lifecycle the document is in."},
++              "frameType": {"$ref": "extensionTypes.FrameType","description": "The type of frame the navigation occurred in."}
++            }
++          }
++        ]
++      }
++    ]
++  }
++]
+diff --git a/src/core/browser_main_parts_qt.cpp b/src/core/browser_main_parts_qt.cpp
+index 1db2f7a..38b77cd 100644
+--- a/src/core/browser_main_parts_qt.cpp
++++ b/src/core/browser_main_parts_qt.cpp
+@@ -40,6 +40,7 @@
+ #include "extensions/browser/api/messaging/message_service.h"
+ #include "extensions/browser/api/declarative_net_request/rules_monitor_service.h"
+ #include "extensions/browser/api/web_request/web_request_api.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
+ #include "extensions/common/constants.h"
+ #include "extensions/common/extensions_client.h"
+ #include "extensions/extensions_browser_client_qt.h"
+@@ -257,6 +258,7 @@ int BrowserMainPartsQt::PreMainMessageLoopRun()
+     // all'avvio sul POCO, 29 nov).
+     extensions::declarative_net_request::RulesMonitorService::GetFactoryInstance();
+     extensions::WebRequestAPI::GetFactoryInstance();
++    extensions::WebNavigationAPI::GetFactoryInstance();  // RooTitanium (0317)
+     storage_monitor::StorageMonitor::Create();
+ 
+ #if BUILDFLAG(ENABLE_PLUGINS)
+diff --git a/src/core/extensions/extension_web_contents_observer_qt.cpp b/src/core/extensions/extension_web_contents_observer_qt.cpp
+index 75b8cb0..4b505b0 100644
+--- a/src/core/extensions/extension_web_contents_observer_qt.cpp
++++ b/src/core/extensions/extension_web_contents_observer_qt.cpp
+@@ -20,6 +20,7 @@
+ #include "extensions/browser/extension_registry.h"
+ #include "extensions/browser/script_executor.h"
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
+ #include "extensions/common/manifest.h"
+ #include "third_party/blink/public/common/chrome_debug_urls.h"
+ 
+@@ -113,6 +114,10 @@ content::WebContents *ExtensionWebContentsObserverQt::webContentsForTabId(int ta
+ void ExtensionWebContentsObserverQt::CreateForWebContents(content::WebContents *web_contents)
+ {
+     content::WebContentsUserData<ExtensionWebContentsObserverQt>::CreateForWebContents(web_contents);
++    // RooTitanium (patch 0317): eventi chrome.webNavigation (in Chrome li attacca
++    // tab_helpers.cc a ogni scheda; qui a ogni WebContents, e l'osservatore
++    // ignora da sé le pagine nascoste delle estensioni)
++    WebNavigationTabObserver::CreateForWebContents(web_contents);
+ 
+     // Initialize this instance if necessary.
+     FromWebContents(web_contents)->Initialize();
+diff --git a/src/core/extensions/extensions_api_client_qt.cpp b/src/core/extensions/extensions_api_client_qt.cpp
+index 01b392a..278a09e 100644
+--- a/src/core/extensions/extensions_api_client_qt.cpp
++++ b/src/core/extensions/extensions_api_client_qt.cpp
+@@ -18,6 +18,8 @@
+ 
+ #include <memory>
+ 
++#include "components/value_store/value_store_factory.h"  // RooTitanium (0317)
++#include "extensions/browser/api/storage/local_value_store_cache.h"  // RooTitanium (0317)
+ #include "extensions/browser/guest_view/app_view/app_view_guest_delegate.h"
+ #include "extensions/browser/guest_view/extensions_guest_view_manager_delegate.h"
+ #include "extensions/browser/guest_view/mime_handler_view/mime_handler_view_guest_delegate.h"
+@@ -88,4 +90,18 @@ ManagementAPIDelegate *ExtensionsAPIClientQt::CreateManagementAPIDelegate() cons
+ #endif
+ }
+ 
++// RooTitanium (patch 0317): Chrome senza un account sincronizzato tiene
++// chrome.storage.sync in locale; Qt non registrava nessuna cache per SYNC e ogni
++// chiamata falliva con «"sync" is not available in this instance of Chrome»
++// (Dark Reader, Ghostery, Bitwarden…). Stessa cache di LOCAL, con le quote di sync
++// e una cartella propria («Sync Extension Settings»).
++void ExtensionsAPIClientQt::AddAdditionalValueStoreCaches(
++        content::BrowserContext *context,
++        const scoped_refptr<value_store::ValueStoreFactory> &factory,
++        SettingsChangedCallback observer,
++        std::map<settings_namespace::Namespace, raw_ptr<ValueStoreCache, CtnExperimental>> *caches)
++{
++    (*caches)[settings_namespace::SYNC] = new LocalValueStoreCache(factory, settings_namespace::SYNC);
++}
++
+ } // namespace extensions
+diff --git a/src/core/extensions/extensions_api_client_qt.h b/src/core/extensions/extensions_api_client_qt.h
+index ed3d2ea..a6b41c7 100644
+--- a/src/core/extensions/extensions_api_client_qt.h
++++ b/src/core/extensions/extensions_api_client_qt.h
+@@ -34,6 +34,13 @@ public:
+     MessagingDelegate *GetMessagingDelegate() override;
+     std::unique_ptr<DisplayInfoProvider> CreateDisplayInfoProvider() const override;
+     ManagementAPIDelegate *CreateManagementAPIDelegate() const override;
++    // RooTitanium (patch 0317): chrome.storage.sync tenuta in locale
++    void AddAdditionalValueStoreCaches(
++            content::BrowserContext *context,
++            const scoped_refptr<value_store::ValueStoreFactory> &factory,
++            SettingsChangedCallback observer,
++            std::map<settings_namespace::Namespace,
++                      raw_ptr<ValueStoreCache, CtnExperimental>> *caches) override;
+ 
+ private:
+     std::unique_ptr<FileSystemDelegate> m_fileSystemDelegate;
+diff --git a/src/core/profile_qt.cpp b/src/core/profile_qt.cpp
+index d2afa02..bd389d2 100644
+--- a/src/core/profile_qt.cpp
++++ b/src/core/profile_qt.cpp
+@@ -43,6 +43,8 @@
+ #include "extensions/extension_system_qt.h"
+ #include "extensions/browser/api/declarative_net_request/rules_monitor_service.h"
+ #include "extensions/browser/api/web_request/web_request_api.h"
++#include "qtwebengine/browser/extensions/api/web_navigation/web_navigation_api.h"  // RooTitanium (0317)
++#include "qtwebengine/browser/extensions/api/context_menus/context_menus_api.h"  // RooTitanium (0317)
+ #include "extensions/browser/api/web_request/extension_web_request_event_router.h"
+ 
+ // RooTitanium (patch 0313): ExtensionPrefs::prefs_ e' privato e non ha un setter; per non
+@@ -91,6 +93,12 @@ ProfileQt::ProfileQt(ProfileAdapter *profileAdapter)
+     // es. l'incognito), durante lo spegnimento non si crea piu' → nullptr → SIGSEGV
+     // alla chiusura dell'app.
+     extensions::WebRequestEventRouter::Get(this);
++    // RooTitanium (0317): webNavigation. Il servizio osserva l'aggiunta dei listener e
++    // crea il router (onCreatedNavigationTarget); gli altri eventi partono comunque
++    // dall'osservatore della scheda.
++    extensions::WebNavigationAPI::GetFactoryInstance()->Get(this);
++    // contextMenus: voci salvate dalle estensioni nelle sessioni precedenti
++    extensions::context_menus_store::Init(this);
+ #endif
+ 
+     initUserAgentMetadata();

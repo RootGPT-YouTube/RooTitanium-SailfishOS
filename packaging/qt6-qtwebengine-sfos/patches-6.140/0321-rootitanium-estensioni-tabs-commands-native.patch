@@ -1,3 +1,5 @@
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
+index 1fe75eb..40303b0 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.cc
 @@ -11,6 +11,8 @@
@@ -7,9 +9,9 @@
 +#include "base/task/sequenced_task_runner.h"
 +#include "base/time/time.h"
  #include "base/metrics/histogram_macros.h"
- #include "chrome/common/url_constants.h"
+ #include "chrome/common/url_constants.h"  // nogncheck
  #include "components/guest_view/browser/guest_view_base.h"
-@@ -370,11 +372,71 @@
+@@ -370,11 +372,71 @@ ExtensionFunction::ResponseAction TabsCreateFunction::Run() {
    // La nuova scheda la apre RooTitanium (stessa strada di un link target=_blank).
    if (!tab_registry::GetActiveTab(browser_context()))
      return RespondNow(Error("No tab to open a new tab from"));
@@ -83,9 +85,11 @@
  }
  
  }  // namespace extensions
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
+index a2bce9e..d6a8fb4 100644
 --- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
 +++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tabs_api.h
-@@ -59,8 +59,30 @@
+@@ -59,8 +59,30 @@ class TabsCreateFunction : public ExtensionFunction {
    ~TabsCreateFunction() override {}
    ResponseAction Run() override;
    DECLARE_EXTENSION_FUNCTION("tabs.create", TABS_CREATE)
@@ -116,6 +120,8 @@
  
  #endif  // QTWEBENGINE_BROWSER_EXTENSIONS_API_TABS_API_H_
 +
+diff --git a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
+index eb7d949..99ccd43 100644
 --- a/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
 +++ b/src/3rdparty/chromium/qtwebengine/common/extensions/api/tabs.json
 @@ -140,6 +140,42 @@
@@ -161,6 +167,8 @@
        {
          "name": "get",
          "type": "function",
+diff --git a/src/core/extensions/extensions_browser_client_qt.cpp b/src/core/extensions/extensions_browser_client_qt.cpp
+index 85f689e..7bfc315 100644
 --- a/src/core/extensions/extensions_browser_client_qt.cpp
 +++ b/src/core/extensions/extensions_browser_client_qt.cpp
 @@ -32,6 +32,10 @@
@@ -174,7 +182,7 @@
  #include "extensions/common/extension_l10n_util.h"
  #include "extensions/common/file_util.h"
  #include "net/base/mime_util.h"
-@@ -233,6 +237,38 @@
+@@ -233,6 +237,38 @@ public:
  
  };
  
@@ -213,7 +221,7 @@
  class QtWebEngineExtensionsBrowserAPIProvider : public ExtensionsBrowserAPIProvider
  {
  public:
-@@ -243,6 +279,7 @@
+@@ -243,6 +279,7 @@ public:
      {
          // Generated APIs from QtWebEngine.
          api::QtWebEngineGeneratedFunctionRegistry::RegisterAll(registry);
@@ -221,6 +229,8 @@
      }
  };
  
+diff --git a/src/core/extensions/messaging_delegate_qt.cpp b/src/core/extensions/messaging_delegate_qt.cpp
+index 5f50788..7c1c973 100644
 --- a/src/core/extensions/messaging_delegate_qt.cpp
 +++ b/src/core/extensions/messaging_delegate_qt.cpp
 @@ -13,6 +13,7 @@
@@ -231,7 +241,7 @@
  
  namespace extensions {
  
-@@ -38,4 +39,22 @@
+@@ -38,4 +39,22 @@ content::WebContents *MessagingDelegateQt::GetWebContentsByTabId(content::Browse
      return contents;
  }
  
@@ -254,9 +264,11 @@
 +}
 +
  } // namespace extensions
+diff --git a/src/core/extensions/messaging_delegate_qt.h b/src/core/extensions/messaging_delegate_qt.h
+index 0fc80d0..da7e796 100644
 --- a/src/core/extensions/messaging_delegate_qt.h
 +++ b/src/core/extensions/messaging_delegate_qt.h
-@@ -27,6 +27,18 @@
+@@ -27,6 +27,18 @@ public:
      // RooTitanium (0314)
      content::WebContents *GetWebContentsByTabId(content::BrowserContext *browser_context,
                                                  int tab_id) override;

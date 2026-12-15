@@ -12,29 +12,8 @@ Attiva di default; RT_NOSHAREGROUP=1 la spegne. Se il driver rifiuta il
 contesto condiviso si sgancia Qt e l'output device ripiega sull'EGLImage (0307).
 Nessuna estensione richiesta: vale per Adreno/Mali/PowerVR.
 
---- a/src/core/ozone/gl_ozone_qt.h
-+++ b/src/core/ozone/gl_ozone_qt.h
-@@ -59,10 +59,20 @@
-     bool LoadGLES2Bindings(const gl::GLImplementationParts &implementation) override;
- };
- 
-+// RooTitanium/SFOS (patch 0308): true se i contesti GL di Chromium sono nello
-+// share group del contesto globale di Qt (l'output device usa allora l'ID nudo
-+// della texture invece dell'EGLImage)
-+bool sfosQtShareGroupActive();
-+
- class GLOzoneEGLQt : public GLOzoneQt
- {
- public:
-     void ShutdownGL(gl::GLDisplay *display) override;
-+    // RooTitanium/SFOS (patch 0308): primo contesto del gruppo condiviso col
-+    // contesto globale di Qt, come faceva la 6.8 (GetInProcessGpuShareGroup)
-+    scoped_refptr<gl::GLContext> CreateGLContext(gl::GLShareGroup *share_group,
-+                                                 gl::GLSurface *compatible_surface,
-+                                                 const gl::GLContextAttribs &attribs) override;
- 
- protected:
-     bool LoadGLES2Bindings(const gl::GLImplementationParts &implementation) override;
+diff --git a/src/core/ozone/gl_ozone_qt.cpp b/src/core/ozone/gl_ozone_qt.cpp
+index db6b76c..0530078 100644
 --- a/src/core/ozone/gl_ozone_qt.cpp
 +++ b/src/core/ozone/gl_ozone_qt.cpp
 @@ -13,9 +13,18 @@
@@ -56,7 +35,7 @@ Nessuna estensione richiesta: vale per Adreno/Mali/PowerVR.
  #include "ui/gl/gl_display.h"
  #include "ui/gl/gl_surface.h"
  #include "ui/gl/gl_utils.h"
-@@ -158,6 +167,100 @@
+@@ -158,6 +167,100 @@ bool GLOzoneANGLEQt::LoadGLES2Bindings(const gl::GLImplementationParts & /*imple
      return true;
  }
  
@@ -157,3 +136,28 @@ Nessuna estensione richiesta: vale per Adreno/Mali/PowerVR.
  void GLOzoneEGLQt::ShutdownGL(gl::GLDisplay *display)
  {
      GLOzoneEGL::ShutdownGL(display);
+diff --git a/src/core/ozone/gl_ozone_qt.h b/src/core/ozone/gl_ozone_qt.h
+index a645068..7bc7b03 100644
+--- a/src/core/ozone/gl_ozone_qt.h
++++ b/src/core/ozone/gl_ozone_qt.h
+@@ -59,10 +59,20 @@ protected:
+     bool LoadGLES2Bindings(const gl::GLImplementationParts &implementation) override;
+ };
+ 
++// RooTitanium/SFOS (patch 0308): true se i contesti GL di Chromium sono nello
++// share group del contesto globale di Qt (l'output device usa allora l'ID nudo
++// della texture invece dell'EGLImage)
++bool sfosQtShareGroupActive();
++
+ class GLOzoneEGLQt : public GLOzoneQt
+ {
+ public:
+     void ShutdownGL(gl::GLDisplay *display) override;
++    // RooTitanium/SFOS (patch 0308): primo contesto del gruppo condiviso col
++    // contesto globale di Qt, come faceva la 6.8 (GetInProcessGpuShareGroup)
++    scoped_refptr<gl::GLContext> CreateGLContext(gl::GLShareGroup *share_group,
++                                                 gl::GLSurface *compatible_surface,
++                                                 const gl::GLContextAttribs &attribs) override;
+ 
+ protected:
+     bool LoadGLES2Bindings(const gl::GLImplementationParts &implementation) override;

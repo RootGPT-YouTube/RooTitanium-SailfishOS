@@ -1,6 +1,8 @@
+diff --git a/src/3rdparty/chromium/third_party/blink/renderer/core/script/html_parser_script_runner.cc b/src/3rdparty/chromium/third_party/blink/renderer/core/script/html_parser_script_runner.cc
+index 5ccdb65..3b78c99 100644
 --- a/src/3rdparty/chromium/third_party/blink/renderer/core/script/html_parser_script_runner.cc
 +++ b/src/3rdparty/chromium/third_party/blink/renderer/core/script/html_parser_script_runner.cc
-@@ -261,6 +261,16 @@
+@@ -261,6 +261,16 @@ void HTMLParserScriptRunner::PendingScriptFinished(
      return;
    }
  

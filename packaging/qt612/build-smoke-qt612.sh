@@ -17,8 +17,8 @@ INC="-I$I -I$I/QtCore -I$I/QtGui -I$I/QtQml -I$I/QtDBus -I$I/QtGui/$V -I$I/QtGui
 # Link visitati (blocco RT_VISITED_LINKS in main.cpp): header privati del
 # profilo QML (installati) + header interni del core, che cmake --install non
 # copia: si prendono dai sorgenti da cui e' compilato QUESTO motore.
-WV=6.140.0
-INC="$INC -I$I/QtWebEngineCore/$WV -I$I/QtWebEngineCore/$WV/QtWebEngineCore -I$I/QtWebEngineCore/$WV/QtWebEngineCore/private -I$I/QtWebEngineQuick/$WV -I$I/QtWebEngineQuick/$WV/QtWebEngineQuick -I$R/scratch/qtwebengine-6.140/src/core"
+WV=6.140.1
+INC="$INC -I$I/QtWebEngineCore/$WV -I$I/QtWebEngineCore/$WV/QtWebEngineCore -I$I/QtWebEngineCore/$WV/QtWebEngineCore/private -I$I/QtWebEngineQuick/$WV -I$I/QtWebEngineQuick/$WV/QtWebEngineQuick -I$R/scratch/qtwebengine-$WV/src/core"
 sb2 -t $T /usr/$L/qt6/libexec/moc $INC main.cpp -o main.moc
 sb2 -t $T c++ -std=c++17 -fPIC -O2 $INC main.cpp -o webengine-smoke \
   -L/usr/$L -lQt6WebEngineQuick -lQt6WebEngineCore -lQt6Qml -lQt6Network -lQt6Sql -lQt6DBus -lQt6Gui -lQt6Core -lwayland-client

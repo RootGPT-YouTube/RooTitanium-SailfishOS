@@ -169,7 +169,7 @@ Window {
 
     // versione mostrata nella pagina «Informazioni». ⚠️ Tenere allineata al campo
     // Version dello spec RPM (packaging/harbour-rootitanium/harbour-rootitanium.spec).
-    readonly property string appVersion: "3.6.1"
+    readonly property string appVersion: "3.7"
 
     // --- Accept-Language dei profili: derivato dal locale reale ---
     // Era fisso su italiano: siccome pilota anche navigator.languages, i siti
@@ -3856,7 +3856,7 @@ h2{color:var(--accent);font-size:14px;font-weight:600;margin:28px 0 12px}
 <a class="crlnk" href="https://doc.qt.io/qt-6/qtwebengine-index.html">${win.t("Apri Qt WebEngine", "Open Qt WebEngine")}</a>
 <div class="cr">${win.t("Il motore che disegna le pagine è Chromium. Copyright The Chromium Authors, disponibile secondo la licenza BSD.", "The engine that draws the pages is Chromium. Copyright The Chromium Authors, available under the BSD license.")}</div>
 <a class="crlnk" href="https://www.chromium.org/">${win.t("Apri il sito di Chromium", "Open the Chromium website")}</a>
-<div class="cr">${win.t("Questa versione monta Qt WebEngine 6.140: il motore è Chromium 140, con le correzioni di sicurezza retroportate fino alla 154.0.8037.93. Quel lavoro di backport è del progetto Chromium e di The Qt Company. Grazie a chi tiene al sicuro un motore che nessuno di noi potrebbe presidiare da solo.", "This release ships Qt WebEngine 6.140: the engine is Chromium 140, carrying the security fixes backported up to 154.0.8037.93. That backporting work is done by the Chromium project and by The Qt Company. Thanks to those who keep an engine secure that none of us could watch over alone.")}</div>
+<div class="cr">${win.t("Questa versione monta Qt WebEngine 6.140: il motore è Chromium 140, con le correzioni di sicurezza retroportate fino alla 158.0.8127.89. Quel lavoro di backport è del progetto Chromium e di The Qt Company. Grazie a chi tiene al sicuro un motore che nessuno di noi potrebbe presidiare da solo.", "This release ships Qt WebEngine 6.140: the engine is Chromium 140, carrying the security fixes backported up to 158.0.8127.89. That backporting work is done by the Chromium project and by The Qt Company. Thanks to those who keep an engine secure that none of us could watch over alone.")}</div>
 <a class="crlnk" href="https://chromereleases.googleblog.com/">${win.t("Apri gli annunci di sicurezza di Chrome", "Open the Chrome security releases")}</a>
 <div class="cr">${win.t("Le correzioni che fanno funzionare il motore su Sailfish OS — EGL, compositor a texture condivise, aarch64 — sono di Rinigus, che cura il packaging del motore per la community, con i contributi di Adam Pigg (piggz) e Peter G. (nephros). Senza il loro lavoro questo browser non esisterebbe. Con Chromium 140 il motore ha smesso di condividere da solo la GPU con Qt e le pagine restavano nere: la patch che rimette insieme i due (la 0308) è di RooTitanium.", "The fixes that make the engine work on Sailfish OS — EGL, shared GL texture compositor, aarch64 — are by Rinigus, who maintains the engine packaging for the community, with contributions from Adam Pigg (piggz) and Peter G. (nephros). Without their work this browser would not exist. With Chromium 140 the engine stopped sharing the GPU with Qt on its own and pages stayed black: the patch that brings the two back together (0308) is by RooTitanium.")}</div>
 <a class="crlnk" href="https://github.com/sailfishos-chum/qt6-qtwebengine">${win.t("Apri il packaging del motore", "Open the engine packaging")}</a>

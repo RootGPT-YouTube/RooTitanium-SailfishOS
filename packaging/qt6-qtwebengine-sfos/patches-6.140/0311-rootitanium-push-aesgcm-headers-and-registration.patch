@@ -1,7 +1,8 @@
 diff --git a/src/core/rt_push.h b/src/core/rt_push.h
+index 4e9db01..04ab22f 100644
 --- a/src/core/rt_push.h
 +++ b/src/core/rt_push.h
-@@ -27,6 +27,13 @@
+@@ -27,6 +27,13 @@ Q_WEBENGINECORE_EXPORT void rtpush_endpoint(const char *token, const char *endpo
  Q_WEBENGINECORE_EXPORT void rtpush_failed(const char *token);
  Q_WEBENGINECORE_EXPORT void rtpush_message(const char *token, const char *body, int length);
  Q_WEBENGINECORE_EXPORT void rtpush_unregistered(const char *token);
@@ -16,6 +17,7 @@ diff --git a/src/core/rt_push.h b/src/core/rt_push.h
  // motore -> app: clients.openWindow() di un service worker (tocco su una
  // notifica push). L'app apre l'URL in una scheda.
 diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
+index 5d101c6..7e8cf98 100644
 --- a/src/core/rt_push_driver.cpp
 +++ b/src/core/rt_push_driver.cpp
 @@ -35,6 +35,7 @@
@@ -26,7 +28,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
  
  namespace {
  
-@@ -42,8 +43,11 @@
+@@ -42,8 +43,11 @@ RtPushRegisterCb g_register = nullptr;
  RtPushUnregisterCb g_unregister = nullptr;
  RtOpenUrlCb g_openUrl = nullptr;
  
@@ -40,7 +42,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
  
  } // namespace
  
-@@ -53,7 +57,7 @@
+@@ -53,7 +57,7 @@ class RtPushDriver;
  static RtPushDriver *g_driver = nullptr;
  
  // Messaggi arrivati prima che il profilo esista (avvio da sveglia D-Bus).
@@ -49,7 +51,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
  static QList<RtPushQueued> &rtPushQueue()
  {
      static QList<RtPushQueued> q;
-@@ -76,7 +80,7 @@
+@@ -76,7 +80,7 @@ public:
          const QList<RtPushQueued> queued = std::move(rtPushQueue());
          rtPushQueue().clear();
          for (const RtPushQueued &q : queued)
@@ -58,7 +60,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
      }
  
      ~RtPushDriver() override
-@@ -88,12 +92,14 @@
+@@ -88,12 +92,14 @@ public:
      base::WeakPtr<RtPushDriver> weakPtr() { return m_weak.GetWeakPtr(); }
  
      // 0 = endpoint, 1 = fallita, 2 = messaggio, 3 = deregistrata
@@ -75,7 +77,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
          case 3: onUnregistered(token.toStdString()); break;
          }
      }
-@@ -103,11 +109,22 @@
+@@ -103,11 +109,22 @@ public:
                    const std::string &scope, base::TimeDelta, GetTokenCallback callback) override
      {
          for (const auto &[token, e] : m_entries) {
@@ -100,7 +102,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
          }
          if (!g_register) {
              qWarning("RTPUSH: nessun distributore UnifiedPush collegato, sottoscrizione rifiutata");
-@@ -116,7 +133,7 @@
+@@ -116,7 +133,7 @@ public:
          }
          const std::string token = base::Uuid::GenerateRandomV4().AsLowercaseString();
          m_entries[token] = Entry{ app_id, authorized_entity, scope, std::string() };
@@ -109,7 +111,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
          save();
          qInfo("RTPUSH: Register token %s per %s", token.c_str(), app_id.c_str());
          g_register(token.c_str(), authorized_entity.c_str(), "RooTitanium");
-@@ -146,7 +163,14 @@
+@@ -146,7 +163,14 @@ public:
                  && (scope == "*" || e.scope == scope)) {
                  if (g_unregister)
                      g_unregister(it->first.c_str());
@@ -125,7 +127,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
                  it = m_entries.erase(it);
              } else {
                  ++it;
-@@ -236,7 +260,7 @@
+@@ -236,7 +260,7 @@ private:
          auto it = m_pending.find(token);
          if (it == m_pending.end())
              return;
@@ -134,7 +136,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
          m_pending.erase(it);
          if (dropEntry) {
              qWarning("RTPUSH: registrazione %s non riuscita", token.c_str());
-@@ -245,14 +269,20 @@
+@@ -245,14 +269,20 @@ private:
              if (g_unregister)
                  g_unregister(token.c_str());
          }
@@ -157,7 +159,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
              return;
          }
          // Un endpoint cambiato rende non valida la vecchia sottoscrizione
-@@ -263,7 +293,7 @@
+@@ -263,7 +293,7 @@ private:
          finishPending(token, endpoint, GCMClient::SUCCESS, false);
      }
  
@@ -166,7 +168,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
      {
          auto it = m_entries.find(token);
          if (it == m_entries.end()) {
-@@ -272,12 +302,25 @@
+@@ -272,12 +302,25 @@ private:
          }
          IncomingMessage msg;
          msg.sender_id = it->second.entity;
@@ -195,7 +197,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
          DispatchMessage(it->second.app_id, msg);
      }
  
-@@ -337,7 +380,7 @@
+@@ -337,7 +380,7 @@ private:
  
      QString m_file;
      std::map<std::string, Entry> m_entries;          // token -> registrazione
@@ -204,7 +206,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
      std::map<std::string, std::pair<std::string, std::string>> m_iid;
      base::WeakPtrFactory<RtPushDriver> m_weak{ this };
  };
-@@ -351,14 +394,15 @@
+@@ -351,14 +394,15 @@ std::unique_ptr<GCMDriver> CreateRtPushDriver(
  
  } // namespace gcm
  
@@ -223,7 +225,7 @@ diff --git a/src/core/rt_push_driver.cpp b/src/core/rt_push_driver.cpp
  }
  
  extern "C" {
-@@ -374,6 +418,15 @@
+@@ -374,6 +418,15 @@ void rtpush_failed(const char *token) { rtPushDeliver(1, token, QByteArray()); }
  void rtpush_message(const char *token, const char *body, int length) { rtPushDeliver(2, token, QByteArray(body, length)); }
  void rtpush_unregistered(const char *token) { rtPushDeliver(3, token, QByteArray()); }
  

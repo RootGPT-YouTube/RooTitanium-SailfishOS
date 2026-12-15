@@ -1,6 +1,8 @@
+diff --git a/src/3rdparty/chromium/extensions/renderer/native_extension_bindings_system.cc b/src/3rdparty/chromium/extensions/renderer/native_extension_bindings_system.cc
+index ba34f43..5838720 100644
 --- a/src/3rdparty/chromium/extensions/renderer/native_extension_bindings_system.cc
 +++ b/src/3rdparty/chromium/extensions/renderer/native_extension_bindings_system.cc
-@@ -545,6 +545,18 @@
+@@ -574,6 +574,18 @@ void NativeExtensionBindingsSystem::UpdateBindingsForContext(
    if (chrome.IsEmpty()) {
      return;
    }
@@ -19,7 +21,7 @@
  
    bool is_webpage = false;
    switch (context->context_type()) {
-@@ -590,6 +602,22 @@
+@@ -619,6 +631,25 @@ void NativeExtensionBindingsSystem::UpdateBindingsForContext(
          v8::Maybe<bool> chrome_success = chrome->SetLazyDataProperty(
              v8_context, api_name, &BindingAccessor, api_name);
          if (!chrome_success.IsJust() || !chrome_success.FromJust()) {
@@ -27,7 +29,10 @@
 +          // diceva solo «Failed to create API» e non quale API né dove.
 +          v8::Local<v8::Value> desc;
 +          std::string why = chrome->IsProxy() ? "chrome is a Proxy" : "chrome is an object";
-+          if (chrome->GetOwnPropertyDescriptor(v8_context, api_name).ToLocal(&desc) &&
++          // Mai su un Proxy: GetOwnPropertyDescriptor ne eseguirebbe la trap,
++          // cioè codice della pagina durante l'aggancio (CVE-2026-130909).
++          if (!chrome->IsProxy() &&
++              chrome->GetOwnPropertyDescriptor(v8_context, api_name).ToLocal(&desc) &&
 +              desc->IsObject()) {
 +            v8::Local<v8::Value> conf;
 +            bool c = desc.As<v8::Object>()
@@ -42,7 +47,7 @@
            return false;
          }
  
-@@ -650,8 +678,10 @@
+@@ -679,8 +710,10 @@ void NativeExtensionBindingsSystem::UpdateBindingsForContext(
            is_any_feature_available_to_page = true;
          }
          if (!set_accessor(feature_name)) {
@@ -55,7 +60,7 @@
          }
        }
      }
-@@ -710,8 +740,15 @@
+@@ -739,8 +772,15 @@ void NativeExtensionBindingsSystem::UpdateBindingsForContext(
          GetFirstDifferentAPIName(feature, std::string_view());
      last_accessor = accessor_name;
      if (!set_accessor(accessor_name)) {
@@ -73,7 +78,7 @@
      }
    }
  
-@@ -728,8 +765,9 @@
+@@ -757,8 +797,9 @@ void NativeExtensionBindingsSystem::UpdateBindingsForContext(
      // for the root API object and restricting the whole API.
      DCHECK_EQ(accessor_name, feature);
      if (!set_restricted_accessor(accessor_name)) {
