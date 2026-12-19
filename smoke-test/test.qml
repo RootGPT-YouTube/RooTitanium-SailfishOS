@@ -2138,42 +2138,64 @@ Window {
 
     // Voci chrome.contextMenus delle estensioni (patch 0317 del motore): il motore
     // dice quali voci valgono per il punto toccato (rtmenus_query), qui si
-    // disegnano in fondo al menù e il tocco torna al motore (rtmenus_click), che
-    // manda contextMenus.onClicked all'estensione. Più voci della stessa
-    // estensione stanno sotto il suo nome, come in Chrome.
+    // disegnano nel menù e il tocco torna al motore (rtmenus_click), che manda
+    // contextMenus.onClicked all'estensione. Più voci della stessa estensione
+    // stanno in un sottomenù col suo nome, come in Chrome.
     property string ctxExtInfo: "{}"
     function extMenuItems(info) {
         if (typeof rtNative === "undefined" || !rtNative.extMenusAvailable()) return []
         ctxExtInfo = JSON.stringify(info)
         var l = []
         try { l = JSON.parse(rtNative.extMenuQuery(ctxExtInfo) || "[]") } catch (e) { return [] }
-        var perExt = {}, ordine = []
+        // Dall'elenco piatto (figli subito dopo il padre, con «depth») all'albero:
+        // una voce con figli apre un sottomenù, come in Chrome, e non manda clic.
+        var radici = [], perExt = {}, ordine = []
         for (var i = 0; i < l.length; i++) {
-            if (!perExt[l[i].ext]) { perExt[l[i].ext] = []; ordine.push(l[i].ext) }
-            perExt[l[i].ext].push(l[i])
-        }
-        var out = []
-        for (var k = 0; k < ordine.length; k++) {
-            var voci = perExt[ordine[k]]
-            // come Chrome: il nome dell'estensione fa da titolo solo se ha più
-            // voci di primo livello (con una sola, quella è già il suo «menù»)
-            var primo = voci.filter(function(x) { return x.depth === 0 }).length
-            var gruppo = primo > 1
-            if (gruppo) out.push({ l: voci[0].extName, dis: true, hdr: true })
-            for (var j = 0; j < voci.length; j++) {
-                var v = voci[j]
-                if (v.type === "separator") { out.push({ sep: true }); continue }
-                // una voce con figli in Chrome apre un sottomenù e non manda clic:
-                // qui è un'etichetta, con i figli rientrati sotto
-                var padre = j + 1 < voci.length && voci[j + 1].depth > v.depth
+            var v = l[i]
+            if (!perExt[v.ext]) { perExt[v.ext] = { nome: v.extName, voci: [], pila: [] }; ordine.push(v.ext) }
+            var g = perExt[v.ext], it
+            if (v.type === "separator") it = { sep: true }
+            else {
                 var segno = v.type === "checkbox" ? (v.checked ? "☑ " : "☐ ")
                           : v.type === "radio" ? (v.checked ? "◉ " : "○ ") : ""
-                var rientro = new Array((gruppo ? 1 : 0) + v.depth + 1).join("   ")
-                out.push(padre ? { l: rientro + v.title, dis: true, hdr: true }
-                               : { l: rientro + segno + v.title, a: "ext\t" + v.ext + "\t" + v.key, dis: !v.enabled })
+                it = { l: segno + v.title, a: "ext\t" + v.ext + "\t" + v.key, dis: !v.enabled, ext: true, sub: [] }
             }
+            g.pila.length = Math.min(g.pila.length, v.depth)
+            if (g.pila.length) g.pila[g.pila.length - 1].sub.push(it); else g.voci.push(it)
+            if (!it.sep) g.pila.push(it)
         }
+        for (var k = 0; k < ordine.length; k++) {
+            var e = perExt[ordine[k]], voci = ctxTidy(e.voci)
+            // come Chrome: più voci di primo livello stanno sotto il nome
+            // dell'estensione, una sola va direttamente nel menù
+            if (voci.length > 1) radici.push({ l: e.nome, ext: true, sub: voci })
+            else radici = radici.concat(voci)
+        }
+        return radici
+    }
+    // niente separatori in testa, in coda o doppi (restano quando le voci vicine
+    // non valgono per il punto toccato); lo stesso nei sottomenù
+    function ctxTidy(voci) {
+        var out = []
+        for (var i = 0; i < voci.length; i++) {
+            if (voci[i].sep && (!out.length || out[out.length - 1].sep)) continue
+            if (voci[i].sub) voci[i].sub = ctxTidy(voci[i].sub)
+            out.push(voci[i])
+        }
+        if (out.length && out[out.length - 1].sep) out.pop()
         return out
+    }
+    // Sottomenù: stesso riquadro, con in cima la riga che torna indietro.
+    property var ctxPrev: []
+    function ctxOpenSub(entry) {
+        ctxPrev = ctxPrev.concat([ctxModel])
+        ctxModel = [{ l: entry.l, back: true }, { sep: true }].concat(entry.sub)
+    }
+    function ctxBack() {
+        var p = ctxPrev.slice()
+        var m = p.pop()
+        ctxPrev = p
+        if (m) ctxModel = m
     }
 
     function showContext(view, req) {
@@ -5800,8 +5822,11 @@ ${histCss}
         // true = è il menù della selezione touch (non quello di longpress):
         // lo strato di chiusura si comporta in modo diverso, vedi sotto
         property bool touchSel: false
-        width: 320 * win.u
-        height: ctxCol.height + 16 * win.u
+        // più largo quando ci sono voci delle estensioni: i loro titoli sono lunghi
+        readonly property bool wide: win.ctxModel.some(function(e) { return e.ext === true || e.back === true })
+        width: Math.min(appRoot.width - 16 * win.u, (wide ? 430 : 320) * win.u)
+        height: Math.min(ctxCol.height + 16 * win.u, appRoot.height - 16 * win.u)
+        onOpenChanged: if (open) win.ctxPrev = []
         x: Math.max(8*win.u, Math.min(px, appRoot.width  - width  - 8*win.u))
         y: Math.max(8*win.u, Math.min(py, appRoot.height - height - 8*win.u))
         color: win.pal.card; border.color: win.pal.border; border.width: 1; radius: 14 * win.u
@@ -5811,14 +5836,22 @@ ${histCss}
         InOut on opacity {}
         scale: open || !win.cfgAnim ? 1 : 0.6
         InOut on scale { inEasing: Easing.OutBack }
-        Column {
-            id: ctxCol; width: parent.width; y: 8 * win.u
-            Repeater {
-                model: win.ctxModel
-                delegate: Loader {
-                    width: ctxCol.width
-                    sourceComponent: modelData.sep === true ? sepComp : ctxRowComp
-                    onLoaded: if (modelData.sep !== true) item.entry = modelData
+        // più alto dello schermo = si scorre (prima le ultime voci finivano fuori)
+        Flickable {
+            id: ctxFlick
+            anchors.fill: parent; anchors.topMargin: 8 * win.u; anchors.bottomMargin: 8 * win.u
+            contentHeight: ctxCol.height; clip: true
+            interactive: contentHeight > height; boundsBehavior: Flickable.StopAtBounds
+            Connections { target: win; function onCtxModelChanged() { ctxFlick.contentY = 0 } }
+            Column {
+                id: ctxCol; width: ctxFlick.width
+                Repeater {
+                    model: win.ctxModel
+                    delegate: Loader {
+                        width: ctxCol.width
+                        sourceComponent: modelData.sep === true ? sepComp : ctxRowComp
+                        onLoaded: if (modelData.sep !== true) item.entry = modelData
+                    }
                 }
             }
         }
@@ -5828,23 +5861,45 @@ ${histCss}
         id: ctxRowComp
         Rectangle {
             property var entry
-            height: 58 * win.u
-            color: (entry && entry.dis === true) ? "transparent" : (crma.pressed ? win.pal.line : "transparent")
+            readonly property bool off: entry ? entry.dis === true : false
+            readonly property bool isBack: entry ? entry.back === true : false
+            readonly property bool hasSub: entry && entry.sub ? entry.sub.length > 0 : false
+            height: Math.max(58 * win.u, ctxTxt.implicitHeight + 24 * win.u)
+            color: !off && crma.pressed ? win.pal.line : "transparent"
             Text {
+                id: ctxBackTxt
+                visible: isBack
                 anchors.left: parent.left; anchors.leftMargin: 24*win.u
-                anchors.right: parent.right; anchors.rightMargin: 20*win.u
+                anchors.verticalCenter: parent.verticalCenter
+                text: "‹"; color: win.pal.muted; font.pixelSize: 30*win.u
+            }
+            Text {
+                id: ctxTxt
+                anchors.left: parent.left; anchors.leftMargin: (isBack ? 48 : 24)*win.u
+                anchors.right: parent.right; anchors.rightMargin: (hasSub ? 48 : 20)*win.u
                 anchors.verticalCenter: parent.verticalCenter
                 text: entry ? entry.l : ""
-                // hdr = titolo di gruppo delle voci delle estensioni (non toccabile
-                // ma non «disabilitato»: attenuato e in grassetto)
-                color: (entry && entry.hdr === true) ? win.pal.muted
-                     : (entry && entry.dis === true) ? win.pal.faint : win.pal.fg
-                font.bold: entry ? entry.hdr === true : false
-                font.pixelSize: 21*win.u; elide: Text.ElideRight
+                // titolo del sottomenù: attenuato e in grassetto
+                color: isBack ? win.pal.muted : off ? win.pal.faint : win.pal.fg
+                font.bold: isBack
+                font.pixelSize: 21*win.u
+                wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+            }
+            Text {
+                visible: hasSub
+                anchors.right: parent.right; anchors.rightMargin: 20*win.u
+                anchors.verticalCenter: parent.verticalCenter
+                text: "›"; color: win.pal.muted; font.pixelSize: 30*win.u
             }
             MouseArea { id: crma; anchors.fill: parent
-                enabled: !(entry && entry.dis === true)
-                onClicked: win.ctxAction(entry.a) }
+                enabled: !off
+                // callLater: cambiare il modello distrugge questa riga nel mezzo del suo clic
+                onClicked: {
+                    var e = entry
+                    if (isBack) Qt.callLater(win.ctxBack)
+                    else if (hasSub) Qt.callLater(win.ctxOpenSub, e)
+                    else win.ctxAction(e.a)
+                } }
         }
     }
 

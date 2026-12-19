@@ -1,0 +1,219 @@
+diff --git a/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc b/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc
+--- a/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc
++++ b/src/3rdparty/chromium/extensions/browser/api/runtime/runtime_api.cc
+@@ -1006,9 +1006,17 @@
+     context.context_type = context_type;
+     context.context_id =
+         ExtensionApiFrameIdMap::GetContextId(host).AsLowercaseString();
+-    context.tab_id = extension_misc::kUnknownTabId;
++    // RooTitanium (patch 0332): ID veri per le schede (-1 per pannello e documenti nascosti);
++    // Bitwarden passa windowId a windows.get per sapere se la sua scheda è in uso
++    int tab_id = extension_misc::kUnknownTabId;
++    int window_id = extension_misc::kUnknownWindowId;
++    if (context_type == api::runtime::ContextType::kTab) {
++      ExtensionsBrowserClient::Get()->GetTabAndWindowIdForWebContents(
++          web_contents, &tab_id, &window_id);
++    }
++    context.tab_id = tab_id;
+     context.frame_id = GetFrameId(*host);
+-    context.window_id = extension_misc::kUnknownWindowId;
++    context.window_id = window_id;
+     context.document_id =
+         ExtensionApiFrameIdMap::GetDocumentId(host).ToString();
+     context.document_url = host->GetLastCommittedURL().spec();
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.cc
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/context_menus/context_menus_api.cc
+@@ -420,8 +420,9 @@
+ }  // namespace extensions
+ 
+ // Voci di menù delle estensioni accese adatte al punto toccato, in JSON:
+-// [{"ext","extName","key","title","type","checked","enabled","depth"}…] nell'ordine
+-// di creazione, figli subito dopo il padre. Va liberata con rtmenus_free.
++// [{"ext","extName","key","parent","title","type","checked","enabled","depth"}…]: i figli
++// subito dopo il padre, i fratelli nell'ordine di creazione; «parent» = key del padre, ""
++// se di primo livello. Va liberata con rtmenus_free.
+ extern "C" __attribute__((visibility("default"))) char* rtmenus_query(const char* json) {
+   using namespace extensions;
+   const Tocco t = LeggiTocco(json);
+@@ -432,21 +433,36 @@
+     if (!context || voci.empty()) continue;
+     const Extension* e = ExtensionRegistry::Get(context)->enabled_extensions().GetByID(ext);
+     if (!e) continue;
+-    // padre visibile e adatto → figli; profondità per il rientro nel menù
+-    std::map<std::string, int> profondita;
+-    for (const auto& v : voci) {
+-      int depth = 0;
+-      if (!v.parent.is_none()) {
+-        auto it = profondita.find(Chiave(v.parent));
+-        if (it == profondita.end()) continue;  // padre nascosto o non adatto
+-        depth = it->second + 1;
+-      }
+-      if (!VoceAdatta(v, t, ctx)) continue;
+-      profondita[Chiave(v.id)] = depth;
++    // RooTitanium (patch 0332): visita dell'albero. Prima le voci uscivano nell'ordine di
++    // creazione: Bitwarden crea tutti i padri e poi i figli, che finivano tutti sotto
++    // l'ultimo padre. Un padre nascosto o non adatto si porta via i figli.
++    std::map<std::string, std::vector<const Voce*>> figli;
++    for (const auto& v : voci)
++      if (VoceAdatta(v, t, ctx))
++        figli[v.parent.is_none() ? std::string() : Chiave(v.parent)].push_back(&v);
++    struct Passo {
++      raw_ptr<const Voce> voce;
++      int depth;
++    };
++    std::vector<Passo> pila;
++    auto impila = [&](const std::string& padre, int depth) {
++      auto it = figli.find(padre);
++      if (it == figli.end()) return;
++      for (auto f = it->second.rbegin(); f != it->second.rend(); ++f)
++        pila.push_back({*f, depth});
++      figli.erase(it);  // ogni gruppo una volta sola, anche con ID ripetuti
++    };
++    impila(std::string(), 0);
++    while (!pila.empty()) {
++      const Voce& v = *pila.back().voce;
++      const int depth = pila.back().depth;
++      pila.pop_back();
++      impila(Chiave(v.id), depth + 1);
+       base::Value::Dict d;
+       d.Set("ext", ext);
+       d.Set("extName", e->name());
+       d.Set("key", Chiave(v.id));
++      d.Set("parent", v.parent.is_none() ? std::string() : Chiave(v.parent));
+       d.Set("title", Titolo(v, t));
+       d.Set("type", v.type);
+       d.Set("checked", v.checked);
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/tabs/tab_registry.cc
+@@ -105,7 +105,10 @@
+   if (!action)
+     return false;
+   const GURL popup = action->GetPopupUrl(ExtensionAction::kDefaultTabId);
+-  return popup.is_valid() && popup.path() == url.path();
++  // RooTitanium (patch 0332): anche la query deve coincidere. La stessa pagina con una query
++  // è una scheda (Bitwarden: popup/index.html?uilocation=popout&singleActionPopout=…); prima
++  // passava per il pannello e tabs.query non la trovava. Stesso criterio di getContexts (0330).
++  return popup.is_valid() && popup.GetWithoutRef() == url.GetWithoutRef();
+ }
+ 
+ bool IsTabViewType(content::WebContents* web_contents) {
+diff --git a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.cc b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.cc
+--- a/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.cc
++++ b/src/3rdparty/chromium/qtwebengine/browser/extensions/api/windows/windows_api.cc
+@@ -3,15 +3,20 @@
+ 
+ #include "qtwebengine/browser/extensions/api/windows/windows_api.h"
+ 
++#include <map>
++#include <set>
+ #include <string>
+ #include <vector>
+ 
++#include "base/no_destructor.h"
+ #include "base/strings/string_number_conversions.h"
+ #include "content/public/browser/browser_context.h"
+ #include "content/public/browser/web_contents.h"
+ #include "extensions/common/error_utils.h"
+ #include "extensions/common/extension.h"
++#include "extensions/common/extension_id.h"
+ #include "qtwebengine/browser/extensions/api/tabs/tab_registry.h"
++#include "ui/gfx/geometry/rect.h"
+ #include "url/gurl.h"
+ 
+ namespace extensions {
+@@ -34,6 +39,17 @@
+   window.Set("alwaysOnTop", false);
+   window.Set("type", "normal");
+   window.Set("state", "fullscreen");
++  // RooTitanium (patch 0332): posizione e dimensioni. Sono facoltative nello schema, ma le
++  // estensioni ci fanno i conti: Bitwarden calcola left = w.left + w.width - larghezza e
++  // senza questi campi passava NaN a windows.create, che lo rifiuta («Invalid type:
++  // expected integer, found number»): nessuna delle sue finestre a parte si apriva.
++  gfx::Rect bounds;
++  if (content::WebContents* active = tab_registry::GetActiveTab(function->browser_context()))
++    bounds = active->GetContainerBounds();
++  window.Set("left", 0);
++  window.Set("top", 0);
++  window.Set("width", bounds.width() > 0 ? bounds.width() : 360);
++  window.Set("height", bounds.height() > 0 ? bounds.height() : 640);
+   if (populate) {
+     base::Value::List tabs;
+     for (content::WebContents* contents : tab_registry::GetAllTabs()) {
+@@ -46,6 +62,14 @@
+   return window;
+ }
+ 
++// RooTitanium (patch 0332): pagine dell'estensione aperte con windows.create({type: "popup"}),
++// senza il frammento. Da noi sono schede della finestra unica, ma l'estensione le chiude con
++// windows.remove (Bitwarden a fine accesso): qui si ricorda quali sono.
++std::map<ExtensionId, std::set<GURL>>& PopupPages() {
++  static base::NoDestructor<std::map<ExtensionId, std::set<GURL>>> pages;
++  return *pages;
++}
++
+ bool IsOurWindow(int window_id) {
+   return window_id == tab_registry::kWindowId || window_id == kWindowIdCurrent;
+ }
+@@ -78,6 +102,7 @@
+ ExtensionFunction::ResponseAction WindowsCreateFunction::Run() {
+   std::vector<std::string> urls;
+   bool focused = true;
++  bool popup = false;
+   if (!args().empty() && args()[0].is_dict()) {
+     const base::Value::Dict& data = args()[0].GetDict();
+     if (const std::string* url = data.FindString("url")) {
+@@ -89,6 +114,8 @@
+       }
+     }
+     focused = data.FindBool("focused").value_or(true);
++    const std::string* type = data.FindString("type");
++    popup = type && *type == "popup";
+   }
+   // Niente finestre nuove: ogni URL diventa una scheda (il popup di tipo "popup" di
+   // un'estensione, es. il report di uBO Lite, si apre come scheda).
+@@ -98,6 +125,8 @@
+       url = extension()->GetResourceURL(urls[i]);
+     if (!url.is_valid())
+       return RespondNow(Error(ErrorUtils::FormatErrorMessage("Invalid url: \"*\".", urls[i])));
++    if (popup && extension() && extension()->origin().IsSameOriginWith(url))
++      PopupPages()[extension()->id()].insert(url.GetWithoutRef());
+     tab_registry::OpenInNewTab(browser_context(), url, focused && i == 0);
+   }
+   return RespondNow(WithArguments(WindowValue(this, true)));
+@@ -114,7 +143,33 @@
+ }
+ 
+ ExtensionFunction::ResponseAction WindowsRemoveFunction::Run() {
+-  return RespondNow(Error("Closing the window is not supported."));
++  EXTENSION_FUNCTION_VALIDATE(!args().empty() && args()[0].is_int());
++  const int window_id = args()[0].GetInt();
++  if (!IsOurWindow(window_id))
++    return RespondNow(Error(ErrorUtils::FormatErrorMessage(
++        "No window with id: *.", base::NumberToString(window_id))));
++  // RooTitanium (patch 0332): la finestra dell'app non si chiude; si chiudono le schede che
++  // l'estensione aveva aperto come finestre a parte. Se a chiedere è una di loro, solo quella.
++  std::vector<content::WebContents*> to_close;
++  if (extension()) {
++    const std::set<GURL>& pages = PopupPages()[extension()->id()];
++    content::WebContents* sender = GetSenderWebContents();
++    for (content::WebContents* contents : tab_registry::GetAllTabs()) {
++      if (contents->GetBrowserContext() != browser_context() ||
++          !pages.contains(contents->GetLastCommittedURL().GetWithoutRef()))
++        continue;
++      if (contents == sender) {
++        to_close.assign(1, contents);
++        break;
++      }
++      to_close.push_back(contents);
++    }
++  }
++  if (to_close.empty())
++    return RespondNow(Error("Closing the window is not supported."));
++  for (content::WebContents* contents : to_close)
++    contents->ClosePage();
++  return RespondNow(NoArguments());
+ }
+ 
+ }  // namespace extensions
