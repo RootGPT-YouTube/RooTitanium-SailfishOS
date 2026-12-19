@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.7
+Version:    3.7.1
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,19 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sat Dec 19 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.7.1-1
+- Privacy option "Don't send the referrer to external sites": it also
+  removed the login credentials (Authorization header) from requests to
+  other sites. With the option on, Bitwarden with a self-hosted server was
+  logged out right after the password, and sites with their API on another
+  domain could fail to log in. Only the referrer is removed now
+- Extensions: the separate windows opened by extensions now work. Before,
+  Bitwarden could not open its login window from the long-press menu
+- Long-press menu: extensions with several submenus are now shown as real
+  submenus. Before, all the entries were listed under the last submenu, so
+  many of them had the same name. Long names use two lines, and the menu
+  scrolls when it does not fit the screen
+
 * Tue Dec 15 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.7-1
 - Engine updated to the Qt WebEngine 6.140.1 branch: still Chromium 140, now
   with the security fixes backported by Qt up to Chromium 158.0.8127.89

@@ -185,7 +185,7 @@ public:
             info.setHttpHeader("Sec-GPC", "1");
         }
 
-        // --- task 1.3 §B: Referer e Authorization cross-origin ---
+        // --- task 1.3 §B: Referer cross-origin ---
         // Il valore non è nascondere quale pagina si stava leggendo (lo copre già
         // strict-origin-when-cross-origin): è che ogni terza parte incorporata
         // riceve "Referer: https://quel-sito/" a ogni pixel, font o script, e
@@ -195,8 +195,10 @@ public:
         // Documentation/TASK-1.3-hardening.md).
         if (g_privacy.noReferrer.load(std::memory_order_relaxed) && isCrossSite(info)) {
             info.setHttpHeader("Referer", QByteArray());
-            // credenziali che non devono seguire un redirect verso un altro sito
-            info.setHttpHeader("Authorization", QByteArray());
+            // 19 dic 2026: qui si svuotava anche Authorization. Toglieva le credenziali
+            // a OGNI richiesta verso un altro sito, non solo ai redirect: l'estensione
+            // Bitwarden riceveva 401 dal proprio server e disconnetteva subito dopo la
+            // password; lo stesso per i siti con le API su un altro dominio.
         }
     }
 

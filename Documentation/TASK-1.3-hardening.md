@@ -61,7 +61,7 @@ produce un bug invisibile dai lanci da icona.
 |---|---|
 | `DNT: 1` + `Sec-GPC: 1` | **Oggi il toggle "Non tenere traccia" (`cfgDnt`) è solo JS**: imposta `navigator.doNotTrack`/`globalPrivacyControl` ma NON manda alcun header. Qui diventa un segnale vero. Il toggle resta quello, il comportamento migliora. |
 | `Referer` azzerato sulle navigazioni cross-origin | Confronto `requestUrl()` con `firstPartyUrl()`; entrambi disponibili nell'API 6.8.3. |
-| `Authorization` rimosso sui redirect cross-origin | Stessa logica. |
+| `Authorization` rimosso sui redirect cross-origin | Stessa logica. ⚠️ Tolto nella 3.7.1: svuotava le credenziali a ogni richiesta cross-site, non solo ai redirect (che Chromium cura da sé). |
 
 ### Perché il referrer conta (motivazione dell'utente, 20 lug)
 
