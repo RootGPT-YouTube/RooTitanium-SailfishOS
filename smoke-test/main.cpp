@@ -27,6 +27,8 @@
 #include <QTimer>
 #include <QDebug>
 #include <atomic>
+#include <functional>
+#include <utility>
 #include <thread>
 #include <chrono>
 #include <signal.h>
@@ -1123,6 +1125,7 @@ public slots:
     // e' di un processo precedente il click va al sito tramite il suo id
     void rtPersistentClicked(const QString &key, const QString &origin, const QString &id)
     {
+        if (!m_uiReady) { m_pending.append([this, key, origin, id] { rtPersistentClicked(key, origin, id); }); return; }
         if (g_wakeHidden.exchange(false)) emit wakeShow();
         if (g_notifier && g_notifier->activate(key)) emit notificationClicked(origin);
         else if (g_notifier && g_notifier->clickPersistent(id, origin)) emit persistentClicked(origin);
@@ -1134,6 +1137,7 @@ public slots:
     // tocco su una notifica di un sito (remote action di lipstick, task 2.7 #1)
     void rtNotificationClicked(const QString &key, const QString &origin)
     {
+        if (!m_uiReady) { m_pending.append([this, key, origin] { rtNotificationClicked(key, origin); }); return; }
         if (g_wakeHidden.exchange(false)) emit wakeShow();
         // notifica di un'estensione (chrome.notifications): il tocco va all'estensione
         // (onClicked), che apre da sé quello che vuole; la sua origine
@@ -1145,6 +1149,18 @@ public slots:
             qWarning("[rt] primo piano non richiesto: finestra o protocollo assenti");
     }
 
+public:
+    // Prudenza (20 dic 2026): il nome DBus e' registrato prima di engine.load(); una
+    // richiesta servita prima che il QML ascolti andrebbe persa. Mai osservato: la pagina
+    // bianca a freddo era il blocco da estensioni (extRelaunch in test.qml). Fino a
+    // uiReady() le richieste si accodano. (Non e' uno slot: niente esportazione DBus.)
+    void uiReady()
+    {
+        m_uiReady = true;
+        const auto pending = std::exchange(m_pending, {});
+        for (const auto &f : pending) f();
+    }
+
 signals:
     void openRequested(const QString &url);   // → QML: apri in NUOVA scheda
     void notificationClicked(const QString &origin);   // → QML: vai alla scheda del sito
@@ -1152,9 +1168,12 @@ signals:
     void wakeShow();   // → QML: la sveglia diventa l'app vera (finestra + sessione)
 
 private:
+    bool m_uiReady = false;
+    QList<std::function<void()>> m_pending;
     void handle(const QString &uri)
     {
         if (uri.isEmpty()) return;
+        if (!m_uiReady) { m_pending.append([this, uri] { handle(uri); }); return; }
         if (g_wakeHidden.exchange(false)) emit wakeShow();
         emit openRequested(uri);
         // in cover l'utente non vedrebbe la scheda nuova (task 2.5 #3)
@@ -2433,6 +2452,7 @@ int main(int argc, char **argv)
     engine.load(QUrl::fromLocalFile(base + "/test.qml"));
     if (engine.rootObjects().isEmpty())
         return -1;
+    openHandler.uiReady();   // i link arrivati durante il caricamento del QML
     // Il primo piano su un link lo chiede OpenHandler (RtWindowRaiser): lipstick
     // consegna l'URL via DBus (X-Maemo-* del .desktop) ma non porta avanti da
     // solo una finestra Qt6 in cover — misurato il 10 ott (task 2.5 #3).

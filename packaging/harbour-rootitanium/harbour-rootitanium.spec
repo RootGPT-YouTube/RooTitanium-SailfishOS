@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.7.1
+Version:    3.7.2
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,12 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Sun Dec 20 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.7.2-1
+- Links opened from another app while the browser is closed: with extensions
+  installed, the page could stay blank, loading forever. Extensions are
+  switched on at startup, and this could block or cancel the first page. The
+  browser now notices it and loads the page again by itself
+
 * Sat Dec 19 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.7.1-1
 - Privacy option "Don't send the referrer to external sites": it also
   removed the login credentials (Authorization header) from requests to

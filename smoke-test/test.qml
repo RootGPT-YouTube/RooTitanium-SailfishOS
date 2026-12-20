@@ -169,7 +169,7 @@ Window {
 
     // versione mostrata nella pagina «Informazioni». ⚠️ Tenere allineata al campo
     // Version dello spec RPM (packaging/harbour-rootitanium/harbour-rootitanium.spec).
-    readonly property string appVersion: "3.7.1"
+    readonly property string appVersion: "3.7.2"
 
     // --- Accept-Language dei profili: derivato dal locale reale ---
     // Era fisso su italiano: siccome pilota anche navigator.languages, i siti
@@ -2468,6 +2468,7 @@ Window {
         em.loadFinished.connect(function(e) {
             if (e.error) console.log("[ext] caricamento fallito: " + e.path + " → " + e.error)
             if (e.isLoaded && !e.isEnabled && extOn.indexOf(e.id) >= 0) em.setExtensionEnabled(e, true)
+            if (extPending > 0) { extPending--; extStall.restart() }
             // 3.6.1: estensione ricaricata (chrome.runtime.reload, patch 0330) col suo pannello
             // aperto: la pagina ha perso il contesto (Extension context invalidated) e in
             // Chrome il popup si chiude. Lo stesso qui
@@ -2511,6 +2512,40 @@ Window {
         }
     }
     property bool extScanned: false
+    // Accendere un'estensione mentre la prima pagina sta partendo puo' bloccarla
+    // (loading per sempre, avanzamento 0) o annullarla (ERR_ABORTED al primo redirect:
+    // google.it → google.com). Misurato sul POCO il 20 dic 2026: senza estensioni non
+    // succede. Finche' si caricano (circa 5 s all'avvio) la pagina si rilancia.
+    property int extPending: 0            // estensioni installate ancora da caricare
+    property bool extStarting: false      // dalla scansione a poco dopo l'ultima accensione
+    Timer {
+        id: extStall
+        interval: 1000
+        onTriggered: {
+            var v = win.currentView
+            if (v && v.loading && v.localPage === "" && v.loadProgress < 20 && v.startNav !== "")
+                win.extRelaunch(v)
+            if (win.extPending <= 0) win.extStarting = false
+        }
+    }
+    // un attimo di attesa: se l'annullamento era un download, un rifiuto nostro o
+    // una navigazione nuova, startNav e' gia' stato azzerato o la pagina riparte da se'
+    Timer {
+        id: extAbort
+        property var view: null
+        interval: 300
+        onTriggered: { if (view && !view.loading) win.extRelaunch(view); view = null }
+    }
+    function extRelaunch(v) {
+        if (!v || v.startNav === "" || v.startTries >= 3) return
+        v.startTries++
+        var u = v.startNav
+        console.warn("[rt] pagina ferma durante l'avvio delle estensioni: la rilancio")
+        v.relaunching = true
+        v.stop()
+        v.relaunching = false
+        v.url = u
+    }
     property string extScanDir: ""
     function extLoadInstalled() {
         if (!extMgr || extScanned) return
@@ -2518,7 +2553,7 @@ Window {
         var loaded = extMgr.extensions.map(function(e) { return "" + e.path })
         for (var i = 0; i < extDirModel.count; i++) {
             var dir = "" + extDirModel.get(i, "filePath")
-            if (loaded.indexOf(dir) < 0) extMgr.loadExtension(dir)
+            if (loaded.indexOf(dir) < 0) { extPending++; extStarting = true; extMgr.loadExtension(dir) }
         }
     }
     function extSetOn(id, on) {
@@ -3066,7 +3101,11 @@ ${a.c}
         // senza, l'header Accept-Language MANCAVA del tutto (nessun browser
         // vero fa così: altro segnale bot per #7); pilota anche navigator.languages
         httpAcceptLanguage: win.acceptLang
-        onDownloadRequested: function(download) { win.handleDownload(download, false) }
+        onDownloadRequested: function(download) {
+            // un link che diventa download annulla la pagina: non e' un guasto da rilanciare
+            if (win.currentView) win.currentView.startNav = ""
+            win.handleDownload(download, false)
+        }
         // installa (dal C++) l'interceptor header Sec-CH-UA. QQuickWebEngineProfile
         // espone setUrlRequestInterceptor come metodo C++ pubblico → rtNative lo
         // chiama passando questo profilo (non è raggiungibile da QML puro).
@@ -5076,7 +5115,7 @@ ${histCss}
                     id: bma; anchors.fill: parent
                     onClicked: {
                         if (!win.currentView) return
-                        if (backBtn.loading) win.currentView.stop()
+                        if (backBtn.loading) { win.currentView.startNav = ""; win.currentView.stop() }
                         else if (backBtn.canBack) win.currentView.goBack()
                     }
                 }
@@ -5429,7 +5468,19 @@ ${histCss}
                         })
                     }
                     // pagine caricate mentre siamo già in landscape: sincronizza lo spoof
+                    // prima pagina web della scheda, finche' non e' arrivata (vedi extRelaunch)
+                    property string startNav: ""
+                    property int startTries: 0
+                    property bool relaunching: false
                     onLoadingChanged: function(li) {
+                        if (win.extStarting && !relaunching) {
+                            if (li.status === WebEngineView.LoadStartedStatus) {
+                                if (/^https?:/.test("" + li.url)) startNav = "" + li.url
+                            } else if (li.status === WebEngineView.LoadStoppedStatus && startNav !== "") {
+                                extAbort.view = webView
+                                extAbort.restart()
+                            } else startNav = ""
+                        }
                         if (li.status === WebEngineView.LoadStartedStatus) {
                             if (rtTranslated && win.trBusy && win.trBusyView === webView) { win.trGen++; win.trBusy = false }
                             rtTranslated = false
@@ -5454,11 +5505,11 @@ ${histCss}
                         // si fa dopo, a richiesta chiusa (Qt.callLater).
                         var u = "" + request.url
                         if (/^https:\/\/(history|bookmarks|downloads|settings|permissions|reader|permsapp|about|pushhelp|import)\.local\//.test(u)) {
-                            request.reject()
+                            request.reject(); startNav = ""   // rifiuto voluto: niente rilancio
                             var view = this
                             Qt.callLater(function() { win.internalNav(view, u) })
                         } else if (win.antiHijackStop(this, request, u)) {
-                            request.reject()
+                            request.reject(); startNav = ""   // rifiuto voluto: niente rilancio
                             var hv = this
                             Qt.callLater(function() { win.antiHijackAsk(hv, u) })
                         } else if (/^https:\/\/play\.google\.com\/store\/apps\/details/i.test(u)
@@ -5467,19 +5518,19 @@ ${histCss}
                             // un sito che ci SPINGE sul Play Store (non un link toccato
                             // dall'utente): app Android che qui non si installano.
                             // Caso tipico: «Avvia» di Google Maps (task 2.6 #4)
-                            request.reject()
+                            request.reject(); startNav = ""   // rifiuto voluto: niente rilancio
                             var pv = this
                             Qt.callLater(function() { win.androidAppOnly(u, pv) })
                         } else if (!/^(https?|about|data|blob|file|qrc|chrome|view-source|javascript):/i.test(u)
                                    && !/^intent:/i.test(u) && request.userInitiated !== true) {
                             // schema esterno (tel:, mailto:, …) senza tocco dell'utente:
                             // bloccato come faceva la policy di default
-                            request.reject()
+                            request.reject(); startNav = ""   // rifiuto voluto: niente rilancio
                         } else if (/^intent:/i.test(u)) {
                             // link per un'app Android (task 2.6 #4: Indicazioni di
                             // Google Maps reindirizza a intent://): Chromium non lo
                             // apre → si fa come Chrome senza l'app, URL di riserva
-                            request.reject()
+                            request.reject(); startNav = ""   // rifiuto voluto: niente rilancio
                             // Yandex Maps tenta un intent:// da solo al caricamento del
                             // percorso (né pacchetto né URL di riserva): senza tocco si
                             // scarta muto. NB: un intent arrivato per redirect qui NON
