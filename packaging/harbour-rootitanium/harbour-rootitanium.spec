@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.7.2
+Version:    3.8
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,23 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Tue Dec 22 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.8-1
+- Text selection: new "Search" entry that searches the selected text with the
+  search engine chosen in Settings, in a new tab
+- Text selection: the menu is now a small bar that never covers the
+  selection handles, and the handles are much easier to grab: a touch near a
+  handle takes it
+- Text selection: a magnifier shows the text under your finger while you drag
+  a handle (Settings, on by default)
+- Optional tab bar under the address bar, optional tab groups with a name, and
+  swipe on the address bar to switch tab. All three are off by default, in the
+  new Settings section "Address bar and tabs"
+- "Reopen tabs on startup" (off by default) now lives in the same section and
+  also brings back the tab groups. It is the old "Close all tabs on exit"
+  privacy option, so your choice is kept
+- Closing a tab before the current one in the tab switcher no longer moves
+  you to another tab
+
 * Sun Dec 20 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.7.2-1
 - Links opened from another app while the browser is closed: with extensions
   installed, the page could stay blank, loading forever. Extensions are

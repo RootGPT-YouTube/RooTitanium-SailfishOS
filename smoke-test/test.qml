@@ -149,7 +149,7 @@ Window {
     // rispondiamo «sì» così il menù si comporta come prima, mai peggio.
     function onTouchHandle(x, y) {
         if (!touchHandles.length) return true
-        var slop = 18
+        var slop = handleGrab
         for (var i = 0; i < touchHandles.length; i++) {
             var it = touchHandles[i]
             if (!it || !it.visible) continue
@@ -158,6 +158,56 @@ Window {
              && y >= p.y - slop && y <= p.y + it.height + slop) return true
         }
         return false
+    }
+
+    // Zona di presa dei pallini (task 3.8): il dito che cade entro questa
+    // distanza da un pallino (ai lati e sotto) lo aggancia. Il lavoro vero lo fa
+    // NativeHelper::eventFilter in main.cpp, che sposta il tocco sul pallino;
+    // qui gli mandiamo i rettangoli dei pallini visibili, in coordinate di finestra.
+    readonly property real handleGrab: 26 * u
+    property bool handleRectsQueued: false
+    function queueHandleRects() {
+        if (handleRectsQueued) return
+        handleRectsQueued = true
+        Qt.callLater(pushHandleRects)
+    }
+    function pushHandleRects() {
+        handleRectsQueued = false
+        if (typeof rtNative === "undefined" || !rtNative.setTouchHandleRects) return
+        var a = []
+        for (var i = 0; i < touchHandles.length; i++) {
+            var it = touchHandles[i]
+            // visible è quello effettivo: i pallini delle schede dietro non contano
+            if (!it || !it.visible || it.opacity < 0.05 || it.width <= 0) continue
+            var p = it.mapToItem(null, 0, 0)
+            a.push(p.x, p.y, it.width, it.height)
+        }
+        var pg = pageArea.mapToItem(null, 0, 0)
+        var avoid = []
+        if (ctxMenu.open) { var m = ctxMenu.mapToItem(null, 0, 0); avoid.push(m.x, m.y, ctxMenu.width, ctxMenu.height) }
+        rtNative.setTouchHandleRects(a, handleGrab, Qt.rect(pg.x, pg.y, pageArea.width, pageArea.height), avoid)
+    }
+    // Trascinamento di un pallino in corso (segnale handleDrag di main.cpp):
+    // dragX/dragY = dove Chromium vede il dito, in coordinate di finestra.
+    // Serve alla lente.
+    property bool handleDragging: false
+    property real dragX: 0
+    property real dragY: 0
+    // bordo alto del pallino più vicino al dito: la riga di testo sta lì sopra
+    property real dragLineY: 0
+    function onHandleDrag(active, x, y) {
+        if (!active) { handleDragging = false; return }
+        dragX = x; dragY = y
+        var best = -1, top = y - 30 * u
+        for (var i = 0; i < touchHandles.length; i++) {
+            var it = touchHandles[i]
+            if (!it || !it.visible) continue
+            var p = it.mapToItem(null, it.width / 2, 0)
+            var d = Math.abs(p.x - x) + Math.abs(p.y - y)
+            if (best < 0 || d < best) { best = d; top = p.y }
+        }
+        dragLineY = top
+        handleDragging = true
     }
 
     // --- lingua UI: italiano se il dispositivo è italiano, altrimenti inglese ---
@@ -169,7 +219,7 @@ Window {
 
     // versione mostrata nella pagina «Informazioni». ⚠️ Tenere allineata al campo
     // Version dello spec RPM (packaging/harbour-rootitanium/harbour-rootitanium.spec).
-    readonly property string appVersion: "3.7.2"
+    readonly property string appVersion: "3.8"
 
     // --- Accept-Language dei profili: derivato dal locale reale ---
     // Era fisso su italiano: siccome pilota anche navigator.languages, i siti
@@ -475,6 +525,7 @@ Window {
     property int findTot: 0
     // un solo handler per segnale: QML rifiuta i duplicati
     onCurrentTabChanged: { closeFind(); videoPollSaysPlaying = false; swipeF = 0; barShow()
+                           if (currentTab >= 0 && currentTab < tabsModel.count) tabsModel.setProperty(currentTab, "seen", Date.now())
                            if (cfgAnim) tabSwitchAnim.restart() }
     ParallelAnimation {
         id: tabSwitchAnim
@@ -498,21 +549,179 @@ Window {
     property bool currentPrivate: currentView ? currentView.priv : false
 
     function refreshCurrent() { currentView = tabsRepeater.itemAt(currentTab) }
-    function newTab(priv) {
+    function newTab(priv, gid) {
         menu.open = false
-        tabsModel.append({ priv: priv, start: priv ? "incognito" : "home", murl: "", mtitle: priv ? "Incognito" : "Home" })
+        tabsModel.append({ priv: priv, start: priv ? "incognito" : "home", murl: "", mtitle: priv ? "Incognito" : "Home", grp: gid || grpForNew(), seen: Date.now() })
         currentTab = tabsModel.count - 1
         switcher.open = false
         Qt.callLater(refreshCurrent)
     }
     function closeTab(i) {
+        var g = tabsModel.get(i).grp, p = tabsModel.get(i).priv
         tabsModel.remove(i)
+        // Chiusa la scheda attiva coi gruppi accesi: si resta nel suo gruppo, sulla
+        // scheda usata più di recente. Chiusa una scheda PRIMA di quella attiva:
+        // l'indice scala di uno, altrimenti in primo piano finiva la vicina.
+        if (i === currentTab && cfgTabStrip && cfgTabGroups) {
+            var best = -1, seen = -1
+            for (var k = 0; k < tabsModel.count; k++) {
+                var t = tabsModel.get(k)
+                if (t.grp === g && t.priv === p && t.seen > seen) { seen = t.seen; best = k }
+            }
+            if (best >= 0) { currentTab = best; Qt.callLater(refreshCurrent) }
+        } else if (i < currentTab) currentTab--
+        pruneGroups()
         saveSession()
         if (tabsModel.count === 0) { newTab(false); return }   // ultima scheda chiusa → HOME
         if (currentTab >= tabsModel.count) currentTab = tabsModel.count - 1
         Qt.callLater(refreshCurrent)
     }
     function switchTab(i) { currentTab = i; switcher.open = false; Qt.callLater(refreshCurrent) }
+
+    // ===================== BARRA DELLE SCHEDE E GRUPPI (task 3.8) =====================
+    // Richiesta utenti (20 dic, stile Vivaldi): fila delle schede sotto la barra
+    // degli indirizzi e, sotto, fila dei gruppi con un nome. Tutto opzionale e
+    // SPENTO di default (scelta utente). Ogni scheda ha il ruolo grp (id del
+    // gruppo) e seen (ultima volta in primo piano: toccando un gruppo si torna
+    // alla sua scheda più recente). I gruppi stanno in kv «tab_groups»; quello
+    // di ogni scheda della sessione in «session_tabgrp», accanto agli url.
+    // Nome vuoto = nome predefinito tradotto («Generale» / «Gruppo N»).
+    property var tabGroups: [{ id: 1, n: "" }]
+    // ListModel.get() non è reattivo: tabRev sale a ogni cambio di ruolo
+    property int tabRev: 0
+    Connections { target: tabsModel; function onDataChanged() { win.tabRev++ } }
+    readonly property int curGrp: (tabRev, tabsModel.count, currentTab < tabsModel.count && currentTab >= 0)
+                                  ? (tabsModel.get(currentTab).grp || 0) : 0
+    function groupById(id) {
+        for (var i = 0; i < tabGroups.length; i++) if (tabGroups[i].id === id) return tabGroups[i]
+        return null
+    }
+    function grpName(g) {
+        if (!g) return ""
+        if (g.n && g.n.length) return g.n
+        return g.id === 1 ? win.t("Generale", "General") : win.t("Gruppo ", "Group ") + g.id
+    }
+    function grpForNew() {
+        if (currentTab >= 0 && currentTab < tabsModel.count) {
+            var g = tabsModel.get(currentTab).grp
+            if (g && groupById(g)) return g
+        }
+        return tabGroups[0].id
+    }
+    function saveGroups() { kvSet("tab_groups", JSON.stringify(tabGroups)) }
+    // via i gruppi rimasti senza schede; se ne resta sempre almeno uno
+    function pruneGroups() {
+        var used = {}
+        for (var i = 0; i < tabsModel.count; i++) used[tabsModel.get(i).grp] = true
+        var keep = tabGroups.filter(function(g) { return used[g.id] === true })
+        if (!keep.length) keep = [tabGroups.length ? tabGroups[0] : { id: 1, n: "" }]
+        if (keep.length !== tabGroups.length) { tabGroups = keep; saveGroups() }
+    }
+    // schede della fila: stesso modo (normale/anonimo) e, coi gruppi, stesso gruppo
+    function stripShows(priv, grp) {
+        return priv === currentPrivate && (!cfgTabGroups || grp === curGrp)
+    }
+    function stripOrder() {
+        var a = []
+        for (var i = 0; i < tabsModel.count; i++) { var t = tabsModel.get(i); if (stripShows(t.priv, t.grp)) a.push(i) }
+        return a
+    }
+    // gruppi da mostrare: quelli con almeno una scheda nel modo corrente
+    readonly property var stripGroups: {
+        var dep = tabRev + tabsModel.count, pr = currentPrivate, n = {}
+        for (var i = 0; i < tabsModel.count; i++) { var t = tabsModel.get(i); if (t.priv === pr) n[t.grp] = (n[t.grp] || 0) + 1 }
+        var out = []
+        for (var k = 0; k < tabGroups.length; k++) if (n[tabGroups[k].id]) out.push({ id: tabGroups[k].id, name: grpName(tabGroups[k]), count: n[tabGroups[k].id] })
+        return out
+    }
+    function switchGroup(gid) {
+        var best = -1, seen = -1
+        for (var i = 0; i < tabsModel.count; i++) {
+            var t = tabsModel.get(i)
+            if (t.grp === gid && t.priv === currentPrivate && t.seen >= seen) { seen = t.seen; best = i }
+        }
+        if (best >= 0) switchTab(best)
+    }
+    function newGroup(moveTab) {
+        var max = 0
+        for (var i = 0; i < tabGroups.length; i++) max = Math.max(max, tabGroups[i].id)
+        var id = max + 1
+        askText(win.t("Nuovo gruppo", "New group"), win.t("Nome del gruppo", "Group name"),
+                win.t("Gruppo ", "Group ") + id, function(name) {
+            name = ("" + name).trim().slice(0, 40)
+            tabGroups = tabGroups.concat([{ id: id, n: name }])
+            saveGroups()
+            if (moveTab !== undefined && moveTab >= 0 && moveTab < tabsModel.count) moveTabToGroup(moveTab, id)
+            else newTab(currentPrivate, id)
+        })
+    }
+    function renameGroup(gid) {
+        var g = groupById(gid); if (!g) return
+        askText(win.t("Rinomina gruppo", "Rename group"), win.t("Nome del gruppo", "Group name"), grpName(g), function(name) {
+            name = ("" + name).trim().slice(0, 40)
+            tabGroups = tabGroups.map(function(x) { return x.id === gid ? { id: x.id, n: name } : x })
+            saveGroups()
+        })
+    }
+    function closeGroup(gid) {
+        for (var i = tabsModel.count - 1; i >= 0; i--) {
+            var t = tabsModel.get(i)
+            if (t.grp === gid && t.priv === currentPrivate) closeTab(i)
+        }
+    }
+    function moveTabToGroup(i, gid) {
+        tabsModel.setProperty(i, "grp", gid)
+        pruneGroups()
+        saveSession()
+    }
+    // swipe sulla barra degli indirizzi (dir +1 = scheda a destra)
+    function swipeTab(dir) {
+        var a = stripOrder(), p = a.indexOf(currentTab)
+        if (p < 0 || p + dir < 0 || p + dir >= a.length) return
+        switchTab(a[p + dir])
+    }
+    property real pillDx: 0
+    // menù di una scheda o di un gruppo della fila (long press)
+    function showStripMenu(items, x) {
+        menu.open = false
+        ctxView = null
+        ctxModel = items
+        var h = items.length * 58 * u + 16 * u
+        ctxMenu.px = x - 40 * u
+        ctxMenu.py = cfgBarBottom ? tabStrip.y - h - 4 * u : tabStrip.y + tabStrip.height + 4 * u
+        ctxMenu.touchSel = false
+        ctxMenu.open = true
+    }
+    function tabMenu(i, x) {
+        var items = [{ l: win.t("Chiudi scheda", "Close tab"), a: "tab_close\t" + i }]
+        if (cfgTabGroups) {
+            var sub = []
+            for (var k = 0; k < tabGroups.length; k++)
+                if (tabGroups[k].id !== tabsModel.get(i).grp)
+                    sub.push({ l: grpName(tabGroups[k]), a: "tab_mv\t" + i + "\t" + tabGroups[k].id })
+            sub.push({ l: win.t("Nuovo gruppo…", "New group…"), a: "tab_mvnew\t" + i })
+            items.push({ l: win.t("Sposta nel gruppo", "Move to group"), sub: sub })
+        }
+        showStripMenu(items, x)
+    }
+    function groupMenu(gid, x) {
+        showStripMenu([
+            { l: win.t("Nuova scheda nel gruppo", "New tab in group"), a: "grp_newtab\t" + gid },
+            { l: win.t("Rinomina", "Rename"), a: "grp_ren\t" + gid },
+            { l: win.t("Chiudi il gruppo e le sue schede", "Close group and its tabs"), a: "grp_close\t" + gid }
+        ], x)
+    }
+    // false = non era un'azione della fila
+    function stripAction(a) {
+        var p = a.split("\t")
+        if (p[0] === "tab_close")  { closeTab(+p[1]); return true }
+        if (p[0] === "tab_mv")     { moveTabToGroup(+p[1], +p[2]); return true }
+        if (p[0] === "tab_mvnew")  { newGroup(+p[1]); return true }
+        if (p[0] === "grp_newtab") { newTab(currentPrivate, +p[1]); return true }
+        if (p[0] === "grp_ren")    { renameGroup(+p[1]); return true }
+        if (p[0] === "grp_close")  { closeGroup(+p[1]); return true }
+        return false
+    }
     // Renderer ucciso (segnalazione XA2 6/11: con AppSupport acceso il killer di
     // memoria di Android chiude i processi di Chromium): senza questo la scheda
     // restava nera per sempre, con la sola barra viva. Si ricarica da soli una
@@ -742,6 +951,10 @@ Window {
     // attivare»); ACCESO di default dalla 2.9.1 (decisione utente 31 ott)
     property bool cfgAntiHijack: true
     property bool cfgForceZoom: true        // pinch anche dove il sito lo vieta col <meta viewport> (come Safari iOS; acceso di default, 31 ott)
+    property bool cfgLoupe: true            // lente mentre si trascina un pallino di selezione (task 3.8)
+    property bool cfgTabStrip: false        // barra delle schede sotto la barra degli indirizzi (task 3.8, SPENTA di default: scelta utente 22 dic)
+    property bool cfgTabGroups: false       // gruppi di schede nella barra delle schede (spenti di default)
+    property bool cfgUrlSwipe: false        // scorri la barra degli indirizzi per cambiare scheda (spento di default)
     property bool cfgSwipeNav: true         // swipe orizzontale dal centro = Indietro/Avanti (acceso di default: scelta utente 19 set, dopo il collaudo)
     // --- task 1.3: hardening privacy. Erano tutti e tre spenti di default (20
     // lug): sono le misure che possono rompere siti. Il 17 set i cookie di terze
@@ -928,6 +1141,11 @@ Window {
         cfgFarble       = kvGet("set_farble", "0") === "1"
         cfgNoCookieBanner = kvGet("set_nocookie", "1") === "1"
         cfgSwipeNav     = kvGet("set_swipenav", "1") === "1"
+        cfgLoupe        = kvGet("set_loupe", "1") === "1"
+        cfgTabStrip     = kvGet("set_tabstrip", "0") === "1"
+        cfgTabGroups    = kvGet("set_tabgroups", "0") === "1"
+        cfgUrlSwipe     = kvGet("set_urlswipe", "0") === "1"
+        try { var tg = JSON.parse(kvGet("tab_groups", "[]")); if (tg && tg.length) tabGroups = tg } catch(e) {}
         cfgForceZoom    = kvGet("set_forcezoom", "1") === "1"
         cfgAntiHijack   = kvGet("set_antihijack", "1") === "1"
         cfgPermCam      = kvGet("set_perm_cam", "0") === "1"
@@ -1043,9 +1261,17 @@ Window {
         else if (k === "startprivate") { cfgStartPrivate = on; kvSet("set_startprivate", v) }
         else if (k === "closetabs")    { cfgCloseTabs = on;    kvSet("set_closetabs", v)
                                          if (on) kvSet("session_tabs", "[]"); else saveSession() }
+        // la stessa impostazione detta in positivo, nella sezione «Barra degli
+        // indirizzi e schede» (22 dic): acceso = riapri = NON chiudere
+        else if (k === "restoretabs")  { cfgCloseTabs = !on;   kvSet("set_closetabs", on ? "0" : "1")
+                                         if (!on) kvSet("session_tabs", "[]"); else saveSession() }
         else if (k === "farble")   { cfgFarble = on;   kvSet("set_farble", v); applyViewPrefs() }
         else if (k === "nocookie") { cfgNoCookieBanner = on; kvSet("set_nocookie", v); applyViewPrefs() }
         else if (k === "swipenav") { cfgSwipeNav = on; kvSet("set_swipenav", v); applyViewPrefs() }
+        else if (k === "loupe")     { cfgLoupe = on;     kvSet("set_loupe", v) }
+        else if (k === "tabstrip")  { cfgTabStrip = on;  kvSet("set_tabstrip", v) }
+        else if (k === "tabgroups") { cfgTabGroups = on; kvSet("set_tabgroups", v) }
+        else if (k === "urlswipe")  { cfgUrlSwipe = on;  kvSet("set_urlswipe", v) }
         else if (k === "forcezoom") { cfgForceZoom = on; kvSet("set_forcezoom", v); applyViewPrefs() }
         else if (k === "antihijack") { cfgAntiHijack = on; kvSet("set_antihijack", v); applyViewPrefs() }
         else if (k === "permcam")   { cfgPermCam = on;      kvSet("set_perm_cam", v) }
@@ -1060,12 +1286,13 @@ Window {
     // affidabile (swipe-close di lipstick può uccidere il processo)
     function saveSession() {
         if (cfgCloseTabs) return
-        var urls = []
+        var urls = [], grps = []
         for (var i = 0; i < tabsModel.count; i++) {
             var t = tabsModel.get(i)
-            if (!t.priv && /^https?:\/\//i.test(t.murl) && !/^https?:\/\/[^\/]*\.local(\/|$)/i.test(t.murl)) urls.push("" + t.murl)
+            if (!t.priv && /^https?:\/\//i.test(t.murl) && !/^https?:\/\/[^\/]*\.local(\/|$)/i.test(t.murl)) { urls.push("" + t.murl); grps.push(t.grp || 0) }
         }
         kvSet("session_tabs", JSON.stringify(urls))
+        kvSet("session_tabgrp", JSON.stringify(grps))
     }
 
     // intent://HOST/PATH#Intent;scheme=https;S.browser_fallback_url=…;end
@@ -1097,7 +1324,7 @@ Window {
     property var adoptOpener: null
     property var adoptPopup: null
     function adoptLoginPopup(view, request, u) {
-        tabsModel.append({ priv: view.priv, start: "adopt:", murl: u, mtitle: "…" })
+        tabsModel.append({ priv: view.priv, start: "adopt:", murl: u, mtitle: "…", grp: grpForNew(), seen: Date.now() })
         var v = tabsRepeater.itemAt(tabsModel.count - 1)
         if (!v) { tabsModel.remove(tabsModel.count - 1); return false }
         adoptOpener = view
@@ -2107,7 +2334,7 @@ Window {
     // apre una scheda su un URL specifico (per "apri link in nuova scheda")
     function newTabUrl(priv, u) {
         menu.open = false
-        tabsModel.append({ priv: priv, start: "" + u, murl: "" + u, mtitle: "…" })
+        tabsModel.append({ priv: priv, start: "" + u, murl: "" + u, mtitle: "…", grp: grpForNew(), seen: Date.now() })
         currentTab = tabsModel.count - 1
         switcher.open = false
         Qt.callLater(refreshCurrent)
@@ -2122,7 +2349,7 @@ Window {
     function openInternalInNewTab(kind, title) {
         menu.open = false
         switcher.open = false
-        tabsModel.append({ priv: false, start: "internal:" + kind, murl: "", mtitle: title })
+        tabsModel.append({ priv: false, start: "internal:" + kind, murl: "", mtitle: title, grp: grpForNew(), seen: Date.now() })
         currentTab = tabsModel.count - 1
         Qt.callLater(refreshCurrent)
     }
@@ -2133,6 +2360,8 @@ Window {
 
     property var ctxView: null
     property string ctxLink: ""
+    // testo selezionato del menù di longpress («Cerca»); vuoto = va chiesto alla pagina
+    property string ctxSelText: ""
     property string ctxImg: ""
     property var ctxModel: []
 
@@ -2204,6 +2433,7 @@ Window {
         ctxLink = "" + (req.linkUrl || "")
         ctxImg  = (req.mediaType === ContextMenuRequest.MediaTypeImage) ? ("" + req.mediaUrl) : ""
         var sel = "" + (req.selectedText || "")
+        ctxSelText = sel
         var editable = req.isContentEditable === true
 
         var items = []
@@ -2222,6 +2452,7 @@ Window {
         if (sel !== "") {
             if (items.length) items.push({ sep: true })
             items.push({ l: win.t("Copia", "Copy"), a: "copy" })
+            items.push({ l: win.t("Cerca", "Search"), a: "search" })
             if (editable) items.push({ l: win.t("Taglia", "Cut"), a: "cut" })
         }
         if (editable) {
@@ -2272,43 +2503,101 @@ Window {
 
         menu.open = false
         ctxView = view
-        ctxLink = ""; ctxImg = ""
+        ctxLink = ""; ctxImg = ""; ctxSelText = ""
         var f = req.touchSelectionCommandFlags
         var items = []
         if (f & TouchSelectionMenuRequest.Copy)  items.push({ l: win.t("Copia", "Copy"),   a: "copy" })
+        // «Cerca» col motore scelto nelle Impostazioni (richiesta utenti 21 dic):
+        // c'è testo selezionato esattamente quando Chromium offre Copia
+        if (f & TouchSelectionMenuRequest.Copy)  items.push({ l: win.t("Cerca", "Search"), a: "search" })
         if (f & TouchSelectionMenuRequest.Cut)   items.push({ l: win.t("Taglia", "Cut"),  a: "cut" })
         if (f & TouchSelectionMenuRequest.Paste) items.push({ l: win.t("Incolla", "Paste"), a: "paste" })
         items.push({ l: win.t("Seleziona tutto", "Select all"), a: "selall" })
         ctxModel = items
         // voci delle estensioni per la selezione: il testo selezionato va chiesto
-        // alla pagina (la richiesta del menù touch non lo porta)
+        // alla pagina (la richiesta del menù touch non lo porta). Nella barra
+        // orizzontale stanno tutte sotto «Altro», che apre il menù a elenco.
         if (typeof rtNative !== "undefined" && rtNative.extMenusAvailable()) {
             var editabile = (f & TouchSelectionMenuRequest.Paste) !== 0
             view.runJavaScript("String(window.getSelection())", function(testo) {
                 if (!ctxMenu.open || !ctxMenu.touchSel || ctxView !== view || !testo) return
                 var ext = win.extMenuItems({ pageUrl: "" + view.url, selectionText: "" + testo,
                                              editable: editabile })
-                if (ext.length) ctxModel = ctxModel.concat([{ sep: true }]).concat(ext)
+                if (ext.length) ctxModel = ctxModel.concat([{ l: win.t("Altro", "More"), sub: ext }])
             })
         }
 
-        // selectionBounds è relativo alla WebEngineView e NON comprende i pallini:
-        // quelli scendono altri 26 px sotto il bordo inferiore della selezione
-        // (immagine 24x24 di Chromium + kSelectionHandleVerticalVisualOffset=2,
-        // misurato sul POCO). Il menù stava a +8*u = 16 px, quindi ne copriva gli
-        // ultimi 10 px — e siccome sta a z:60 sopra la pagina, si prendeva lui il
-        // tocco: i pallini diventavano inafferrabili dal basso. Ora il franco è
-        // pieno; se sotto non entra, il menù va SOPRA la selezione (i pallini
-        // stanno sempre sotto la riga, quindi lassù non c'è nulla da coprire).
+        // Barra orizzontale compatta (task 3.8): il vecchio elenco verticale era
+        // alto 5 x 58*u e finiva spesso sopra i pallini o sulla selezione.
+        // Posto: prima SOPRA la selezione (lassù i pallini non ci sono mai: stanno
+        // sotto la riga), poi sotto i pallini, poi in cima o in fondo alla pagina;
+        // si scarta ogni posto che copre un pallino o la sua zona di presa.
+        // selectionBounds è relativo alla WebEngineView e NON comprende i pallini.
         var topOff = pageArea.y
-        var menuH = items.length * 58 * u + 16 * u
-        var below = req.selectionBounds.y + req.selectionBounds.height + topOff + win.touchHandleClearance + 8 * u
-        ctxMenu.px = req.selectionBounds.x
-        ctxMenu.py = (below + menuH <= appRoot.height - 8 * u)
-                     ? below
-                     : Math.max(8 * u, req.selectionBounds.y + topOff - menuH - 8 * u)
+        var barH = ctxMenu.barH, gap = 10 * u
+        var sb = req.selectionBounds
+        var selTop = sb.y + topOff, selBot = sb.y + sb.height + topOff
+        var hs = []
+        var handlesBot = selBot + win.touchHandleClearance
+        for (var i = 0; i < win.touchHandles.length; i++) {
+            var it = win.touchHandles[i]
+            if (!it || !it.visible) continue
+            var p = it.mapToItem(appRoot, 0, 0)
+            hs.push({ t: p.y - 4 * u, b: p.y + it.height + win.handleGrab })
+            handlesBot = Math.max(handlesBot, p.y + it.height)
+        }
+        var pTop = pageArea.y + 4 * u, pBot = pageArea.y + pageArea.height - 4 * u
+        var cands = [selTop - gap - barH, handlesBot + gap, pTop + 4 * u, pBot - barH - 4 * u]
+        var pick = -1
+        for (var c = 0; c < cands.length && pick < 0; c++) {
+            var y0 = cands[c], y1 = y0 + barH
+            if (y0 < pTop || y1 > pBot) continue
+            var hit = false
+            for (var h = 0; h < hs.length; h++) if (y1 > hs[h].t && y0 < hs[h].b) hit = true
+            if (!hit) pick = y0
+        }
+        if (pick < 0) pick = pTop + 4 * u
+        ctxMenu.cx = sb.x + sb.width / 2
+        ctxMenu.px = sb.x
+        ctxMenu.py = pick
         ctxMenu.touchSel = true
         ctxMenu.open = true
+    }
+
+    // «Cerca» sulla selezione: scheda nuova accanto, col motore delle Impostazioni.
+    // Il testo: quello del longpress se c'è, altrimenti lo si chiede alla pagina
+    // (anche dentro input e textarea, che getSelection() non vede). Se la pagina
+    // non risponde (iframe di un altro sito) si passa dagli appunti.
+    function searchSelection(v) {
+        var go = function(txt) {
+            txt = ("" + (txt || "")).replace(/\s+/g, " ").trim()
+            if (!txt.length) { toast.show(win.t("Nessun testo selezionato", "No text selected")); return }
+            if (txt.length > 400) txt = txt.slice(0, 400)
+            newTabUrl(v.priv, searchUrl(txt))
+        }
+        if (ctxSelText.length) { go(ctxSelText); return }
+        v.runJavaScript("(function(){var a=document.activeElement;"
+            + "if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')&&a.selectionStart!=null&&a.selectionEnd>a.selectionStart)"
+            + "return a.value.substring(a.selectionStart,a.selectionEnd);"
+            + "return String(window.getSelection())})()", function(r) {
+            if (r && ("" + r).trim().length) { go(r); return }
+            v.triggerWebAction(WebEngineView.Copy)
+            searchClipTimer.view = v
+            searchClipTimer.restart()
+        })
+    }
+    Timer {
+        id: searchClipTimer
+        property var view: null
+        interval: 200
+        onTriggered: {
+            clipHelper.text = ""
+            clipHelper.paste()
+            var txt = ("" + clipHelper.text).replace(/\s+/g, " ").trim()
+            clipHelper.text = ""
+            if (!txt.length || !view) { toast.show(win.t("Nessun testo selezionato", "No text selected")); return }
+            win.newTabUrl(view.priv, win.searchUrl(txt.slice(0, 400)))
+        }
     }
 
     // ===================== MENÙ A TENDINA (<select>) =====================
@@ -2366,8 +2655,21 @@ Window {
         jsDlg.input = "" + (req.defaultText || "")
         jsDlg.open = true
     }
+    // stesso dialogo per una domanda nostra (es. nome di un gruppo di schede):
+    // cb(testo) solo con OK
+    property var jsCb: null
+    function askText(title, msg, def, cb) {
+        jsReq = null
+        jsCb = cb
+        jsDlg.dtype = JavaScriptDialogRequest.DialogTypePrompt
+        jsDlg.host = title
+        jsDlg.msg = msg
+        jsDlg.input = def
+        jsDlg.open = true
+    }
     function jsDialogDone(ok) {
         jsDlg.open = false
+        if (jsCb) { var cb = jsCb; jsCb = null; if (ok) cb("" + jsDlg.input); return }
         if (!jsReq) return
         if (ok) jsReq.dialogAccept(jsDlg.dtype === JavaScriptDialogRequest.DialogTypePrompt ? jsDlg.input : "")
         else jsReq.dialogReject()
@@ -3049,6 +3351,7 @@ ${a.c}
         if (a === "ub_selall") { urlbar.forceActiveFocus(); urlbar.selectAll(); return }
         if (a === "ub_copy")   { if (urlbar.selectedText.length === 0) urlbar.selectAll(); urlbar.copy(); toast.show(win.t("Copiato negli appunti", "Copied to clipboard")); return }
         if (a === "ub_paste")  { urlbar.forceActiveFocus(); urlbar.paste(); return }
+        if (/^(tab|grp)_/.test(a) && stripAction(a)) return
         if (a.indexOf("ext\t") === 0) {
             var parti = a.split("\t")
             rtNative.extMenuClick(parti[1], parti[2], ctxExtInfo)
@@ -3064,6 +3367,7 @@ ${a.c}
         else if (a === "img_copy")    v.triggerWebAction(WebEngineView.CopyImageToClipboard)
         else if (a === "img_save")    v.triggerWebAction(WebEngineView.DownloadImageToDisk)
         else if (a === "copy")        v.triggerWebAction(WebEngineView.Copy)
+        else if (a === "search")      searchSelection(v)
         else if (a === "cut")         v.triggerWebAction(WebEngineView.Cut)
         else if (a === "paste")       v.triggerWebAction(WebEngineView.Paste)
         else if (a === "selall")      v.triggerWebAction(WebEngineView.SelectAll)
@@ -3487,7 +3791,8 @@ ${body}
                  + "if(a){var d=a.querySelector('.rad');if(d)d.classList.add('on');}})();"
         }
         var bools = ["js","cookies","popups","dnt","cookies3p","noreferrer",
-                     "storage3p","dark","startprivate","closetabs","farble","nocookie","barautohide","homenewtab","anim","swipenav","barbottom","pushsites","antihijack","gpuraster"]
+                     "storage3p","dark","startprivate","closetabs","farble","nocookie","barautohide","homenewtab","anim","swipenav","barbottom","pushsites","antihijack","gpuraster",
+                     "loupe","tabstrip","tabgroups","urlswipe","restoretabs"]
         if (bools.indexOf(k) >= 0) {           // toggle: commuta .on e inverte l'href
             var on = v === "1"
             return "(function(){var a=document.getElementById('r_" + k + "');if(!a)return;"
@@ -3497,6 +3802,7 @@ ${body}
                  // c'e' sempre, qui si mostra o si nasconde (prima si ricaricava
                  // la pagina, che tornava in cima)
                  + (k === "barbottom" ? "var h=document.getElementById('r_barautohide');if(h)h.style.display='" + (on ? "" : "none") + "';" : "")
+                 + (k === "tabstrip" ? "var g=document.getElementById('r_tabgroups');if(g)g.style.display='" + (on ? "" : "none") + "';" : "")
                  + "})();"
         }
         return ""
@@ -3625,7 +3931,6 @@ ${engines}
 </form>
 <div class="sd" style="padding:8px 2px 0">${win.t("Esempio: https://it.wikipedia.org/w/index.php?search=%s", "Example: https://en.wikipedia.org/w/index.php?search=%s")}</div>
 <h2>Privacy</h2>
-${sToggle("closetabs", cfgCloseTabs, win.t("Chiudi tutte le schede all'uscita", "Close all tabs on exit"), win.t("Spento: al riavvio ritrovi le schede aperte", "Off: your open tabs are restored on restart"))}
 ${sToggle("startprivate", cfgStartPrivate, win.t("Avvia in navigazione privata", "Start in private browsing"), "")}
 ${sToggle("dnt", cfgDnt, win.t("Non tenere traccia", "Do Not Track"), win.t("Chiede ai siti di non tracciarti (DNT)", "Asks sites not to track you (DNT)"))}
 ${sToggle("js", cfgJs, win.t("Attiva JavaScript", "Enable JavaScript"), win.t("Consentito, raccomandato", "Allowed, recommended"))}
@@ -3663,11 +3968,16 @@ ${dldirs}
 <a class="srow" href="https://settings.local/set?k=uitheme&v=dark"><span class="rad${win.uiDark ? ' on' : ''}"></span><span class="sbody"><span class="st">${win.t("Scuro", "Dark")}</span></span></a>
 <a class="srow" href="https://settings.local/set?k=uitheme&v=light"><span class="rad${!win.uiDark ? ' on' : ''}"></span><span class="sbody"><span class="st">${win.t("Chiaro", "Light")}</span></span></a>
 ${sToggle("anim", cfgAnim, win.t("Animazioni fluide", "Smooth animations"), win.t("Menù, dialoghi e pagine compaiono e spariscono con una breve transizione", "Menus, dialogs and pages fade and slide in and out"))}
-<h2>${win.t("Barra degli indirizzi", "Address bar")}</h2>
+<h2>${win.t("Barra degli indirizzi e schede", "Address bar and tabs")}</h2>
 ${sToggle("barbottom", cfgBarBottom, win.t("Barra degli indirizzi in basso", "Address bar at the bottom"), win.t("Più comoda da raggiungere col pollice", "Easier to reach with your thumb"))}
 ${sToggle("barautohide", cfgBarAutoHide, win.t("Nascondi scorrendo", "Hide while scrolling"), win.t("Scorrendo in giù la barra si nasconde, scorrendo in su ricompare", "Scrolling down hides the bar, scrolling up brings it back")).replace('<a class="srow"', cfgBarBottom ? '<a class="srow"' : '<a style="display:none" class="srow"')}
+${sToggle("urlswipe", cfgUrlSwipe, win.t("Scorri la barra per cambiare scheda", "Swipe the bar to switch tabs"), win.t("Trascina la barra degli indirizzi verso sinistra o destra per passare alla scheda accanto", "Drag the address bar left or right to go to the next or previous tab"))}
+${sToggle("tabstrip", cfgTabStrip, win.t("Barra delle schede", "Tab bar"), win.t("Le schede aperte in una fila sotto la barra degli indirizzi: tocca per passare, ✕ per chiudere, + per aprirne una nuova", "Open tabs in a row under the address bar: tap to switch, ✕ to close, + to open a new one"))}
+${sToggle("tabgroups", cfgTabGroups, win.t("Gruppi di schede", "Tab groups"), win.t("Una seconda fila con i gruppi: ognuno ha le sue schede e un nome. Tieni premuto un gruppo per rinominarlo o chiuderlo, una scheda per spostarla in un altro gruppo", "A second row with groups: each one has its own tabs and a name. Long-press a group to rename or close it, a tab to move it to another group")).replace('<a class="srow"', cfgTabStrip ? '<a class="srow"' : '<a style="display:none" class="srow"')}
+${sToggle("restoretabs", !cfgCloseTabs, win.t("Riapri le schede all'avvio", "Reopen tabs on startup"), win.t("Alla riapertura di RooTitanium ritrovi le schede aperte alla chiusura, ognuna nel suo gruppo. Le schede anonime non si riaprono mai", "When RooTitanium starts again you get back the tabs that were open when you closed it, each in its group. Private tabs are never reopened"))}
 <h2>${win.t("Pagine web", "Web pages")}</h2>
 ${sToggle("dark", cfgDark, win.t("Forza pagine scure", "Force dark web pages"), win.t("Scurisce anche i siti dal tema chiaro (indipendente dal tema dell'app)", "Also darkens light-themed sites (independent of the app theme)"))}
+${sToggle("loupe", cfgLoupe, win.t("Lente sulla selezione", "Magnifier on selection"), win.t("Mentre trascini un pallino della selezione, il testo sotto il dito compare ingrandito sopra", "While you drag a selection handle, the text under your finger is shown enlarged above it"))}
 ${sToggle("swipenav", cfgSwipeNav, win.t("Swipe per Indietro e Avanti", "Swipe for Back and Forward"), win.t("Trascina dal centro della pagina: verso destra torni indietro, verso sinistra vai avanti", "Drag from the middle of the page: right goes back, left goes forward"))}
 ${sToggle("forcezoom", cfgForceZoom, win.t("Zoom su tutti i siti", "Zoom on all websites"), win.t("Allarga e rimpicciolisci con due dita anche le pagine che lo vietano", "Pinch to zoom in and out even on pages that block it"))}
 ${sToggle("gpuraster", cfgGpuRaster, win.t("Disegna le pagine con la GPU", "Draw pages with the GPU"), (typeof rtNative !== "undefined" && rtNative.gpuRasterAutoOff() ? win.t("Spento in automatico su questa GPU, che disegna strisce sulle pagine. ", "Turned off automatically on this GPU, which draws stripes on pages. ") : "") + win.t("Spegnilo se le pagine mostrano strisce o riquadri sbagliati. Attivo al prossimo avvio dell'app", "Turn it off if pages show stripes or wrong blocks. Takes effect next time the app starts"))}
@@ -5033,17 +5343,26 @@ ${histCss}
         // URL passato dal chooser di sistema (main.cpp → rtOpenUrl via .desktop %u).
         // typeof: la property manca se il binario è più vecchio del test.qml (scp).
         var initUrl = (typeof rtOpenUrl !== "undefined" && rtOpenUrl) ? takeAutoFs(rtOpenUrl) : ""
-        if (cfgStartPrivate && initUrl === "") { newTab(true); return }
+        if (cfgStartPrivate && initUrl === "") { tabGroups = [{ id: 1, n: "" }]; saveGroups(); newTab(true); return }
         var urls = []
         if (!cfgCloseTabs) { try { urls = JSON.parse(kvGet("session_tabs", "[]")) } catch(e) { urls = [] } }
         if (!urls) urls = []
+        // Niente schede da riaprire (opzione spenta, o sessione vuota): via anche
+        // i gruppi della volta scorsa, si riparte dal solo «Generale». Altrimenti
+        // la scheda nuova finiva nel primo gruppo rimasto in elenco, magari uno
+        // creato dall'utente e chiuso da tempo.
+        if (!urls.length) { tabGroups = [{ id: 1, n: "" }]; saveGroups() }
         // Avvio con un link (task 2.5 #3): le schede della sessione restano e il
         // link si apre in una scheda IN PIÙ, attiva. Prima il link sostituiva
         // l'intera sessione e le schede aperte sparivano.
-        if (!urls.length && initUrl === "") { newTab(false); return }
+        if (!urls.length && initUrl === "") { newTab(false, tabGroups[0].id); pruneGroups(); return }
+        var gs = []
+        if (urls.length) { try { gs = JSON.parse(kvGet("session_tabgrp", "[]")) || [] } catch(e) { gs = [] } }
         for (var i = 0; i < urls.length; i++)
-            tabsModel.append({ priv: false, start: "" + urls[i], murl: "" + urls[i], mtitle: "…" })
-        if (initUrl !== "") tabsModel.append({ priv: false, start: initUrl, murl: initUrl, mtitle: "…" })
+            tabsModel.append({ priv: false, start: "" + urls[i], murl: "" + urls[i], mtitle: "…",
+                               grp: groupById(gs[i]) ? gs[i] : tabGroups[0].id, seen: 0 })
+        if (initUrl !== "") tabsModel.append({ priv: false, start: initUrl, murl: initUrl, mtitle: "…", grp: grpForNew(), seen: Date.now() })
+        pruneGroups()
         currentTab = initUrl !== "" ? tabsModel.count - 1 : 0
         if (initUrl !== "") saveSession()
         Qt.callLater(refreshCurrent)
@@ -5066,8 +5385,11 @@ ${histCss}
             height: 78 * win.u
             // in basso: sopra la tastiera virtuale interna, e scivola giù di
             // barHide altezze quando l'auto-hide la nasconde
+            // con la barra delle schede (task 3.8) sotto c'è anche quella, e
+            // l'auto-hide le porta giù insieme
             y: win.cfgBarBottom
-               ? appRoot.height - (inputPanel.active ? inputPanel.height : 0) - height + win.barHide * height
+               ? appRoot.height - (inputPanel.active ? inputPanel.height : 0) - height - tabStrip.height
+                 + win.barHide * (height + tabStrip.height)
                : 0
             z: 2   // durante lo scivolamento passa SOPRA la pagina
             visible: !win.videoFS     // video a tutto schermo → via la toolbar
@@ -5191,6 +5513,9 @@ ${histCss}
                 height: 54 * win.u; radius: height / 2; clip: true
                 color: urlbar.activeFocus ? win.pal.card : (win.currentPrivate ? win.pal.incPill : win.pal.surface)
                 border.color: urlbar.activeFocus ? win.pal.focus : win.pal.border; border.width: 1
+                transform: Translate { x: win.pillDx * 0.35
+                    Behavior on x { enabled: win.pillDx === 0; NumberAnimation { duration: 160; easing.type: Easing.OutCubic } } }
+                opacity: 1 - Math.min(Math.abs(win.pillDx) / (400 * win.u), 0.4)
 
                 // icona: lucchetto (normale) o incognito (privata)
                 Item {
@@ -5240,15 +5565,183 @@ ${histCss}
 
                 // unica MouseArea sempre attiva su TUTTA la pillola: il TextInput da solo
                 // è una striscia alta quanto il testo e il longpress mancava il bersaglio
+                // Swipe orizzontale (opzione, stile Vivaldi, task 3.8): passa alla
+                // scheda accanto nell'ordine della barra delle schede. Il clic che
+                // chiude uno swipe non deve aprire la tastiera.
                 MouseArea {
                     anchors.fill: parent
+                    property real sx: 0
+                    property bool swiping: false
+                    onPressed: function(mouse) { sx = mouse.x; swiping = false }
+                    onPositionChanged: function(mouse) {
+                        if (!win.cfgUrlSwipe || urlbar.activeFocus) return
+                        var dx = mouse.x - sx
+                        if (!swiping && Math.abs(dx) > 16 * win.u) swiping = true
+                        if (swiping) win.pillDx = dx
+                    }
+                    onReleased: function(mouse) {
+                        if (!swiping) return
+                        var dx = mouse.x - sx
+                        win.pillDx = 0
+                        if (Math.abs(dx) > 70 * win.u) win.swipeTab(dx < 0 ? 1 : -1)
+                    }
+                    onCanceled: { swiping = false; win.pillDx = 0 }
                     onClicked: function(mouse) {
+                        if (swiping) { swiping = false; return }
                         if (urlbar.activeFocus) {
                             var p = mapToItem(urlbar, mouse.x, mouse.y)
                             urlbar.cursorPosition = urlbar.positionAt(p.x, p.y)
                         } else urlbar.forceActiveFocus()
                     }
-                    onPressAndHold: { urlbar.forceActiveFocus(); win.showUrlbarMenu() }
+                    onPressAndHold: { if (swiping) return; urlbar.forceActiveFocus(); win.showUrlbarMenu() }
+                }
+            }
+        }
+
+        // ===================== BARRA DELLE SCHEDE (task 3.8) =====================
+        // Sempre subito SOTTO la barra degli indirizzi, che stia in alto o in
+        // basso (come nella foto di Vivaldi mandata dall'utente): prima fila le
+        // schede del gruppo, seconda fila i gruppi. Si scorrono in orizzontale;
+        // tocco = passa, ✕ = chiude (solo sulla scheda attiva, come Vivaldi),
+        // long press = menù (chiudi, sposta nel gruppo / rinomina, chiudi gruppo).
+        // Con la tastiera aperta sparisce, per lasciare spazio alla pagina.
+        Rectangle {
+            id: tabStrip
+            readonly property real rowH: 50 * win.u
+            // (inputPanel.active è il Loader della tastiera interna, non dice se è aperta)
+            readonly property bool shown: win.cfgTabStrip && toolbar.visible && !Qt.inputMethod.visible
+            width: parent.width
+            height: shown ? (win.cfgTabGroups ? 2 : 1) * rowH + 6 * win.u : 0
+            y: toolbar.y + toolbar.height
+            z: 2
+            visible: shown
+            clip: true
+            color: win.currentPrivate ? win.pal.incBar : win.pal.bg
+            Rectangle { anchors.top: parent.top; width: parent.width; height: 1; color: win.pal.border }
+
+            Column {
+                anchors.fill: parent; anchors.topMargin: 3 * win.u; anchors.bottomMargin: 3 * win.u
+                // --- schede ---
+                Item {
+                    width: parent.width; height: tabStrip.rowH
+                    ListView {
+                        id: stripTabs
+                        anchors.left: parent.left; anchors.leftMargin: 4 * win.u
+                        anchors.right: stripNewTab.left
+                        height: parent.height
+                        orientation: ListView.Horizontal
+                        clip: true; boundsBehavior: Flickable.StopAtBounds
+                        model: tabsModel
+                        function follow() { if (win.currentTab >= 0 && win.currentTab < count) positionViewAtIndex(win.currentTab, ListView.Contain) }
+                        Connections { target: win; function onCurrentTabChanged() { Qt.callLater(stripTabs.follow) }
+                                                   function onCurGrpChanged() { Qt.callLater(stripTabs.follow) } }
+                        onCountChanged: Qt.callLater(follow)
+                        delegate: Item {
+                            id: stripTab
+                            readonly property bool shown: win.stripShows(model.priv, model.grp)
+                            readonly property bool cur: index === win.currentTab
+                            readonly property var view: (tabsRepeater.count, tabsRepeater.itemAt(index))
+                            width: shown ? 176 * win.u : 0
+                            height: ListView.view ? ListView.view.height : 0
+                            visible: shown
+                            Rectangle {
+                                anchors.fill: parent; anchors.margins: 3 * win.u
+                                radius: 10 * win.u
+                                color: stma.pressed ? win.pal.line : (stripTab.cur ? win.pal.card : win.pal.surface)
+                                border.color: stripTab.cur ? win.pal.focus : win.pal.border
+                                border.width: stripTab.cur ? 2 * win.u : 1
+                                MouseArea { id: stma; anchors.fill: parent
+                                    onClicked: win.switchTab(index)
+                                    onPressAndHold: win.tabMenu(index, stripTab.mapToItem(appRoot, 0, 0).x) }
+                                Image {
+                                    id: stripFav
+                                    anchors.left: parent.left; anchors.leftMargin: 10 * win.u; anchors.verticalCenter: parent.verticalCenter
+                                    width: 22 * win.u; height: 22 * win.u; sourceSize: Qt.size(width, height)
+                                    source: stripTab.view && stripTab.view.icon ? stripTab.view.icon : ""
+                                    visible: status === Image.Ready
+                                }
+                                // senza favicon: l'iniziale del titolo in un cerchio
+                                Rectangle {
+                                    visible: !stripFav.visible
+                                    anchors.centerIn: stripFav; width: stripFav.width; height: width; radius: width / 2
+                                    color: model.priv ? win.pal.incAccent : win.pal.accent
+                                    Text { anchors.centerIn: parent; color: "white"; font.pixelSize: 13 * win.u; font.bold: true
+                                        text: ("" + (model.mtitle || "?")).replace(/^[^A-Za-z0-9À-ÿ]+/, "").charAt(0).toUpperCase() }
+                                }
+                                Text {
+                                    anchors.left: stripFav.right; anchors.leftMargin: 8 * win.u
+                                    anchors.right: stripClose.visible ? stripClose.left : parent.right; anchors.rightMargin: 8 * win.u
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: model.mtitle; color: win.pal.fg; font.pixelSize: 17 * win.u; elide: Text.ElideRight
+                                }
+                                Text {
+                                    id: stripClose
+                                    visible: stripTab.cur
+                                    anchors.right: parent.right; anchors.rightMargin: 10 * win.u; anchors.verticalCenter: parent.verticalCenter
+                                    text: "✕"; color: win.pal.fg2; font.pixelSize: 18 * win.u
+                                    MouseArea { anchors.fill: parent; anchors.margins: -12 * win.u; onClicked: win.closeTab(index) }
+                                }
+                            }
+                        }
+                    }
+                    Item {
+                        id: stripNewTab
+                        anchors.right: parent.right; width: 52 * win.u; height: parent.height
+                        Text { anchors.centerIn: parent; text: "+"; color: win.pal.fg; font.pixelSize: 32 * win.u }
+                        PressHalo { pressed: sntma.pressed }
+                        MouseArea { id: sntma; anchors.fill: parent; onClicked: { urlbar.focus = false; win.newTab(win.currentPrivate) } }
+                    }
+                }
+                // --- gruppi ---
+                Item {
+                    width: parent.width; height: tabStrip.rowH
+                    visible: win.cfgTabGroups
+                    ListView {
+                        id: stripGroupsView
+                        anchors.left: parent.left; anchors.leftMargin: 4 * win.u
+                        anchors.right: stripNewGrp.left
+                        height: parent.height
+                        orientation: ListView.Horizontal
+                        clip: true; boundsBehavior: Flickable.StopAtBounds
+                        model: win.stripGroups
+                        delegate: Item {
+                            id: grpChip
+                            readonly property bool cur: modelData.id === win.curGrp
+                            width: Math.min(220 * win.u, Math.max(120 * win.u, grpTxt.implicitWidth + grpCnt.implicitWidth + 44 * win.u))
+                            height: ListView.view ? ListView.view.height : 0
+                            Rectangle {
+                                anchors.fill: parent; anchors.margins: 3 * win.u
+                                radius: 10 * win.u
+                                color: sgma.pressed ? win.pal.line : (grpChip.cur ? win.pal.card : win.pal.surface)
+                                border.color: grpChip.cur ? win.pal.focus : win.pal.border
+                                border.width: grpChip.cur ? 2 * win.u : 1
+                                MouseArea { id: sgma; anchors.fill: parent
+                                    onClicked: win.switchGroup(modelData.id)
+                                    onPressAndHold: win.groupMenu(modelData.id, grpChip.mapToItem(appRoot, 0, 0).x) }
+                                Text {
+                                    id: grpTxt
+                                    anchors.left: parent.left; anchors.leftMargin: 12 * win.u
+                                    anchors.right: grpCnt.left; anchors.rightMargin: 8 * win.u
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.name; color: win.pal.fg; font.pixelSize: 17 * win.u
+                                    font.bold: grpChip.cur; elide: Text.ElideRight
+                                }
+                                Text {
+                                    id: grpCnt
+                                    anchors.right: parent.right; anchors.rightMargin: 12 * win.u
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: modelData.count; color: win.pal.muted; font.pixelSize: 15 * win.u
+                                }
+                            }
+                        }
+                    }
+                    Item {
+                        id: stripNewGrp
+                        anchors.right: parent.right; width: 52 * win.u; height: parent.height
+                        Text { anchors.centerIn: parent; text: "+"; color: win.pal.fg; font.pixelSize: 32 * win.u }
+                        PressHalo { pressed: sngma.pressed }
+                        MouseArea { id: sngma; anchors.fill: parent; onClicked: { urlbar.focus = false; win.newGroup() } }
+                    }
                 }
             }
         }
@@ -5257,13 +5750,15 @@ ${histCss}
         Item {
             id: pageArea
             width: parent.width
+            onYChanged: win.queueHandleRects()
+            onHeightChanged: win.queueHandleRects()
             // Con l'auto-hide la pagina si allunga SUBITO quando la barra parte
             // verso il basso, e si accorcia solo quando la barra è tornata del
             // tutto: un solo resize atomico per verso (la barra scorre sopra la
             // pagina nel frattempo), niente reflow a ogni fotogramma.
             readonly property real barSpace: !toolbar.visible ? 0
                 : (win.cfgBarBottom && (win.barAutoHideOn && win.barAutoHidden && !win.barPinned || win.barHide > 0.001)) ? 0
-                : toolbar.height
+                : toolbar.height + tabStrip.height
             y: win.cfgBarBottom ? 0 : barSpace
             height: appRoot.height - barSpace - (inputPanel.active ? inputPanel.height : 0)
             // animazione SOLO per la tastiera: durante fullscreen/rotazione il
@@ -5385,8 +5880,13 @@ ${histCss}
                     touchHandleDelegate: Component {
                         Item {
                             id: touchHandleItem
-                            Component.onCompleted: win.regTouchHandle(touchHandleItem)
-                            Component.onDestruction: win.unregTouchHandle(touchHandleItem)
+                            Component.onCompleted: { win.regTouchHandle(touchHandleItem); win.queueHandleRects() }
+                            Component.onDestruction: { win.unregTouchHandle(touchHandleItem); win.queueHandleRects() }
+                            onXChanged: win.queueHandleRects()
+                            onYChanged: win.queueHandleRects()
+                            onWidthChanged: win.queueHandleRects()
+                            onVisibleChanged: win.queueHandleRects()
+                            onOpacityChanged: win.queueHandleRects()
                             Rectangle {
                                 anchors.fill: parent
                                 radius: width / 2
@@ -5843,6 +6343,45 @@ ${histCss}
     // Per il menù di longpress (link, immagini, barra indirizzi) resta invece
     // com'era: il tocco viene consumato, così chiudere il menù non fa partire
     // per sbaglio il link che c'è sotto.
+    // ===================== LENTE DELLA SELEZIONE (task 3.8) =====================
+    // Mentre un dito trascina un pallino (segnale handleDrag di main.cpp) la riga
+    // di testo sopra il pallino compare ingrandita, più in alto del dito che la
+    // coprirebbe: come in SailfishOS e RooTelegram. ShaderEffectSource vivo solo
+    // finché la lente è visibile; fuori dal trascinamento non costa nulla.
+    Rectangle {
+        id: loupe
+        readonly property real zoom: 1.8
+        readonly property bool shown: win.cfgLoupe && win.handleDragging && win.currentView !== null && !win.videoFS
+        readonly property var view: shown ? win.currentView : null
+        // centro della sorgente: la riga sopra il pallino, alla x del dito
+        readonly property point src: view ? view.mapFromItem(null, win.dragX, win.dragLineY - 10 * win.u) : Qt.point(0, 0)
+        width: Math.min(parent.width - 16 * win.u, 200 * win.u); height: 70 * win.u
+        radius: 14 * win.u
+        x: Math.max(8 * win.u, Math.min(win.dragX - width / 2, parent.width - width - 8 * win.u))
+        // sopra la riga; se in cima non c'è posto, sotto il dito
+        y: (win.dragLineY - 40 * win.u - height >= 8 * win.u)
+           ? win.dragLineY - 40 * win.u - height
+           : Math.min(parent.height - height - 8 * win.u, win.dragY + 60 * win.u)
+        z: 58
+        visible: shown
+        color: win.pal.card; border.color: win.pal.border; border.width: 2 * win.u
+        SoftShadow { r: loupe.radius }
+        ShaderEffectSource {
+            anchors.fill: parent; anchors.margins: 4 * win.u
+            sourceItem: loupe.view
+            live: loupe.shown
+            hideSource: false
+            smooth: true
+            sourceRect: Qt.rect(loupe.src.x - width / loupe.zoom / 2, loupe.src.y - height / loupe.zoom / 2,
+                                width / loupe.zoom, height / loupe.zoom)
+        }
+    }
+    Connections {
+        target: (typeof rtNative !== "undefined") ? rtNative : null
+        ignoreUnknownSignals: true
+        function onHandleDrag(active, x, y) { win.onHandleDrag(active, x, y) }
+    }
+
     MouseArea {
         anchors.fill: parent; z: 59; enabled: ctxMenu.open
         onPressed: function(mouse) {
@@ -5873,12 +6412,21 @@ ${histCss}
         // true = è il menù della selezione touch (non quello di longpress):
         // lo strato di chiusura si comporta in modo diverso, vedi sotto
         property bool touchSel: false
+        // menù della selezione al primo livello = barra orizzontale compatta
+        // (task 3.8), centrata su cx; i sottomenù («Altro») tornano a elenco
+        property real cx: 0
+        readonly property real barH: 60 * win.u
+        readonly property bool horiz: touchSel && win.ctxPrev.length === 0
         // più largo quando ci sono voci delle estensioni: i loro titoli sono lunghi
         readonly property bool wide: win.ctxModel.some(function(e) { return e.ext === true || e.back === true })
-        width: Math.min(appRoot.width - 16 * win.u, (wide ? 430 : 320) * win.u)
-        height: Math.min(ctxCol.height + 16 * win.u, appRoot.height - 16 * win.u)
-        onOpenChanged: if (open) win.ctxPrev = []
-        x: Math.max(8*win.u, Math.min(px, appRoot.width  - width  - 8*win.u))
+        width: horiz ? Math.min(appRoot.width - 16 * win.u, ctxRow.width + 12 * win.u)
+                     : Math.min(appRoot.width - 16 * win.u, (wide ? 430 : 320) * win.u)
+        height: horiz ? barH : Math.min(ctxCol.height + 16 * win.u, appRoot.height - 16 * win.u)
+        onOpenChanged: { if (open) win.ctxPrev = []; win.queueHandleRects() }
+        onXChanged: if (open) win.queueHandleRects()
+        onYChanged: if (open) win.queueHandleRects()
+        onHeightChanged: if (open) win.queueHandleRects()
+        x: Math.max(8*win.u, Math.min(horiz ? cx - width / 2 : px, appRoot.width  - width  - 8*win.u))
         y: Math.max(8*win.u, Math.min(py, appRoot.height - height - 8*win.u))
         color: win.pal.card; border.color: win.pal.border; border.width: 1; radius: 14 * win.u
         SoftShadow { r: ctxMenu.radius }
@@ -5889,7 +6437,27 @@ ${histCss}
         InOut on scale { inEasing: Easing.OutBack }
         // più alto dello schermo = si scorre (prima le ultime voci finivano fuori)
         Flickable {
+            id: ctxHFlick
+            visible: ctxMenu.horiz
+            anchors.fill: parent; anchors.leftMargin: 6 * win.u; anchors.rightMargin: 6 * win.u
+            contentWidth: ctxRow.width; clip: true
+            flickableDirection: Flickable.HorizontalFlick
+            interactive: contentWidth > width; boundsBehavior: Flickable.StopAtBounds
+            Row {
+                id: ctxRow; height: ctxHFlick.height
+                Repeater {
+                    model: ctxMenu.horiz ? win.ctxModel : []
+                    delegate: Loader {
+                        height: ctxRow.height
+                        sourceComponent: modelData.sep === true ? null : ctxChipComp
+                        onLoaded: { item.first = index === 0; item.entry = modelData }
+                    }
+                }
+            }
+        }
+        Flickable {
             id: ctxFlick
+            visible: !ctxMenu.horiz
             anchors.fill: parent; anchors.topMargin: 8 * win.u; anchors.bottomMargin: 8 * win.u
             contentHeight: ctxCol.height; clip: true
             interactive: contentHeight > height; boundsBehavior: Flickable.StopAtBounds
@@ -5897,7 +6465,7 @@ ${histCss}
             Column {
                 id: ctxCol; width: ctxFlick.width
                 Repeater {
-                    model: win.ctxModel
+                    model: ctxMenu.horiz ? [] : win.ctxModel
                     delegate: Loader {
                         width: ctxCol.width
                         sourceComponent: modelData.sep === true ? sepComp : ctxRowComp
@@ -5905,6 +6473,31 @@ ${histCss}
                     }
                 }
             }
+        }
+    }
+
+    // voce della barra orizzontale della selezione
+    Component {
+        id: ctxChipComp
+        Item {
+            property var entry
+            property bool first: false
+            readonly property bool hasSub: entry && entry.sub ? entry.sub.length > 0 : false
+            width: chipTxt.implicitWidth + 34 * win.u
+            height: parent ? parent.height : 60 * win.u
+            Rectangle { anchors.fill: parent; anchors.margins: 6 * win.u; radius: 10 * win.u
+                color: chma.pressed ? win.pal.line : "transparent" }
+            Rectangle { visible: !first; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
+                width: 1; height: parent.height * 0.45; color: win.pal.border }
+            Text { id: chipTxt; anchors.centerIn: parent
+                text: entry ? entry.l + (hasSub ? " ›" : "") : ""
+                color: win.pal.fg; font.pixelSize: 20 * win.u }
+            MouseArea { id: chma; anchors.fill: parent
+                onClicked: {
+                    var e = entry
+                    if (hasSub) Qt.callLater(win.ctxOpenSub, e)
+                    else win.ctxAction(e.a)
+                } }
         }
     }
 
@@ -6948,7 +7541,7 @@ ${histCss}
         visible: open || opacity > 0; z: 90
         opacity: open ? 1 : 0; enabled: open
         InOut on opacity {}
-        onOpenChanged: if (open && isPrompt) jsInput.forceActiveFocus()
+        onOpenChanged: if (open && isPrompt) { jsInput.forceActiveFocus(); if (win.jsCb) jsInput.selectAll() }
         MouseArea { anchors.fill: parent; onPressAndHold: {} }   // modale: blocca i gesti sotto
 
         Rectangle {

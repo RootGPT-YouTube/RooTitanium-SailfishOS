@@ -41,6 +41,9 @@
 #include <QEventPoint>
 #include <QInputDevice>
 #include <QPointingDevice>
+#include <QTouchEvent>
+#include <QRectF>
+#include <QtGui/private/qeventpoint_p.h>
 #include <qpa/qwindowsysteminterface.h>
 #include <QHash>
 #include <QOffscreenSurface>
@@ -2074,6 +2077,74 @@ public:
         });
     }
 
+    // --- pallini di selezione più facili da prendere (task 3.8) ---
+    // Chromium aggancia un pallino solo se il dito cade nel suo rettangolo di
+    // 24x24 px della view (~1,6 mm sul POCO) più un raggio preso da
+    // ellipseDiameters, che su SailfishOS non è mai stato misurato. Qui il
+    // dito che scende VICINO a un pallino (zona larga «grab» px ai lati e sotto,
+    // pochissimo sopra per non rubare la riga di testo) viene spostato sul
+    // pallino, e tutto il resto di quel tocco viene spostato dello stesso
+    // scarto: il pallino segue il dito senza salti. I rettangoli li manda il
+    // QML (touchHandleDelegate) in coordinate di finestra.
+    // page = rettangolo della pagina: fuori (barre, menù) il tocco non si sposta
+    // mai; avoid = rettangoli sopra la pagina da lasciare stare (menù della selezione)
+    Q_INVOKABLE void setTouchHandleRects(const QVariantList &r, qreal grab,
+                                         const QRectF &page, const QVariantList &avoid)
+    {
+        m_handlePage = page;
+        m_handleAvoid.clear();
+        for (int i = 0; i + 3 < avoid.size(); i += 4)
+            m_handleAvoid.append(QRectF(avoid.at(i).toReal(), avoid.at(i + 1).toReal(),
+                                        avoid.at(i + 2).toReal(), avoid.at(i + 3).toReal()));
+        m_handleRects.clear();
+        for (int i = 0; i + 3 < r.size(); i += 4) {
+            const QRectF rc(r.at(i).toReal(), r.at(i + 1).toReal(),
+                            r.at(i + 2).toReal(), r.at(i + 3).toReal());
+            if (rc.width() > 0 && rc.height() > 0) m_handleRects.append(rc);
+        }
+        m_handleGrab = std::max<qreal>(0, grab);
+    }
+
+    bool eventFilter(QObject *obj, QEvent *e) override
+    {
+        const QEvent::Type t = e->type();
+        if (t != QEvent::TouchBegin && t != QEvent::TouchUpdate
+            && t != QEvent::TouchEnd && t != QEvent::TouchCancel)
+            return QObject::eventFilter(obj, e);
+        auto *te = static_cast<QTouchEvent *>(e);
+        if (t == QEvent::TouchBegin) {
+            m_grabId = -1;
+            if (te->pointCount() == 1 && !m_handleRects.isEmpty())
+                startHandleGrab(te->point(0).scenePosition(), te->point(0).id());
+        }
+        if (m_grabId < 0) return QObject::eventFilter(obj, e);
+        bool ended = (t == QEvent::TouchEnd || t == QEvent::TouchCancel);
+        for (qsizetype i = 0; i < te->pointCount(); ++i) {
+            QEventPoint &pt = te->point(i);
+            if (pt.id() != m_grabId) continue;
+            if (!m_grabDelta.isNull()) {
+                // detach: il punto è condiviso con lo stato persistente del
+                // dispositivo, che deve restare quello vero
+                QMutableEventPoint::detach(pt);
+                QMutableEventPoint::setPosition(pt, pt.position() + m_grabDelta);
+                QMutableEventPoint::setScenePosition(pt, pt.scenePosition() + m_grabDelta);
+                QMutableEventPoint::setGlobalPosition(pt, pt.globalPosition() + m_grabDelta);
+                QMutableEventPoint::setGlobalPressPosition(pt, pt.globalPressPosition() + m_grabDelta);
+                QMutableEventPoint::setGlobalGrabPosition(pt, pt.globalGrabPosition() + m_grabDelta);
+                QMutableEventPoint::setGlobalLastPosition(pt, pt.globalLastPosition() + m_grabDelta);
+            }
+            if (pt.state() == QEventPoint::Released) ended = true;
+            // la lente solo quando il dito si muove: un tocco secco non la fa lampeggiare
+            else if (t == QEvent::TouchUpdate)
+                emit handleDrag(true, pt.scenePosition().x(), pt.scenePosition().y());
+        }
+        if (ended) {
+            m_grabId = -1;
+            emit handleDrag(false, 0, 0);
+        }
+        return QObject::eventFilter(obj, e);
+    }
+
     Q_INVOKABLE void quitApp()
     {
         std::thread([] {
@@ -2088,8 +2159,39 @@ signals:
     void translationFileFetched(const QString &pair, const QString &name, bool ok, const QString &error);
     void translationFetchProgress(const QString &pair, const QString &name, qint64 received, qint64 total);
     void storeExtensionFetched(const QString &id, bool ok, const QString &zipPath, const QString &error);
+    // un dito sta trascinando un pallino di selezione: x,y = dove lo vede
+    // Chromium (dito + scarto), in coordinate di finestra. active=false a fine tocco
+    void handleDrag(bool active, qreal x, qreal y);
 
 private:
+    void startHandleGrab(const QPointF &p, int id)
+    {
+        // Sopra il pallino si concede pochissimo: lì c'è la riga di testo, e
+        // Chromium stesso rifiuta i tocchi sopra il bordo alto del pallino.
+        const qreal above = 4;
+        if (!m_handlePage.contains(p)) return;
+        for (const QRectF &a : std::as_const(m_handleAvoid))
+            if (a.contains(p)) return;
+        qreal best = -1;
+        QPointF target;
+        for (const QRectF &r : std::as_const(m_handleRects)) {
+            const QRectF zone = r.adjusted(-m_handleGrab, -above, m_handleGrab, m_handleGrab);
+            if (!zone.contains(p)) continue;
+            // punto del pallino più vicino al dito (rientrato di 2 px):
+            // lo scarto è il minimo indispensabile
+            const QRectF in = r.adjusted(2, 2, -2, -2);
+            const QPointF q(std::clamp(p.x(), in.left(), std::max(in.left(), in.right())),
+                            std::clamp(p.y(), in.top(), std::max(in.top(), in.bottom())));
+            const qreal d = (q - p).manhattanLength();
+            if (best < 0 || d < best) { best = d; target = q; }
+        }
+        if (best < 0) return;
+        // il bersaglio deve stare nella pagina anche lui
+        if (!m_handlePage.contains(target)) return;
+        m_grabId = id;
+        m_grabDelta = target - p;
+    }
+
     void pauseBlanking() { mceCall(QStringLiteral("req_display_blanking_pause")); }
 
     static void mceCall(const QString &method)
@@ -2105,6 +2207,12 @@ private:
     QNetworkAccessManager *m_nam = nullptr;
     RtMaliitContainer *m_maliit = nullptr;
     bool m_keepDisplayOn = false;
+    QList<QRectF> m_handleRects;
+    QList<QRectF> m_handleAvoid;
+    QRectF m_handlePage;
+    qreal m_handleGrab = 0;
+    int m_grabId = -1;
+    QPointF m_grabDelta;
 };
 
 // ===================== istanze fantasma (task 2.5 #7) =====================
@@ -2453,6 +2561,10 @@ int main(int argc, char **argv)
     if (engine.rootObjects().isEmpty())
         return -1;
     openHandler.uiReady();   // i link arrivati durante il caricamento del QML
+    // pallini di selezione: il filtro vede i tocchi prima della consegna alla
+    // scena (vedi NativeHelper::eventFilter)
+    for (QObject *ro : engine.rootObjects())
+        if (auto *w = qobject_cast<QWindow *>(ro)) w->installEventFilter(&native);
     // Il primo piano su un link lo chiede OpenHandler (RtWindowRaiser): lipstick
     // consegna l'URL via DBus (X-Maemo-* del .desktop) ma non porta avanti da
     // solo una finestra Qt6 in cover — misurato il 10 ott (task 2.5 #3).
