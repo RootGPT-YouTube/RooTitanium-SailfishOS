@@ -219,7 +219,7 @@ Window {
 
     // versione mostrata nella pagina «Informazioni». ⚠️ Tenere allineata al campo
     // Version dello spec RPM (packaging/harbour-rootitanium/harbour-rootitanium.spec).
-    readonly property string appVersion: "3.8"
+    readonly property string appVersion: "3.8.1"
 
     // --- Accept-Language dei profili: derivato dal locale reale ---
     // Era fisso su italiano: siccome pilota anche navigator.languages, i siti
@@ -7325,6 +7325,10 @@ ${histCss}
                 sourceComponent: WebEngineView {
                     id: extPopupView
                     profile: normalProfile
+                    // «Copia» delle estensioni (navigator.clipboard.writeText) passa da
+                    // permissionRequested, che qui nessuno gestisce: restava appesa senza errori.
+                    // Solo nel pannello: nelle schede i siti continuano a chiedere il permesso
+                    settings.javascriptCanAccessClipboard: true
                     url: extPopupBox.url
                     backgroundColor: win.pal.card
                     // stesso zoom delle schede (senza, testo minuscolo: le pagine delle

@@ -17,7 +17,7 @@
 %define __brp_strip_comment_note %{nil}
 
 Name:       harbour-rootitanium
-Version:    3.8
+Version:    3.8.1
 Release:    1
 Summary:    RooTitanium — browser Qt6 WebEngine per SailfishOS
 License:    GPLv3+ and LGPLv3 and BSD
@@ -138,6 +138,11 @@ install -m0644 %{stagingdir}/NOTICE.md %{buildroot}%{_defaultlicensedir}/%{name}
 %{_datadir}/icons/hicolor/*/apps/harbour-rootitanium.png
 
 %changelog
+* Wed Dec 30 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.8.1-1
+- Extensions: the "Copy" buttons in an extension's panel could do nothing,
+  with no error (for example in password managers). They now copy to the
+  clipboard. Web pages still ask for permission before using the clipboard
+
 * Tue Dec 22 2026 RootGPT <166707820+RootGPT-YouTube@users.noreply.github.com> - 3.8-1
 - Text selection: new "Search" entry that searches the selected text with the
   search engine chosen in Settings, in a new tab
